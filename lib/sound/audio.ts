@@ -25,6 +25,8 @@ export interface AudioDeps {
 export const LATE_PLAY_MS = 1500;
 /** 동시에 울릴 수 있는 소리 수. 넘으면 가장 오래된 소리를 멈춘다 */
 export const MAX_VOICES = 12;
+/** 잠든 컨텍스트를 깨우기를 기다려 보는 시간. 이 안에 안 깨면 HTMLAudio 로 낸다 */
+export const RESUME_WAIT_MS = 80;
 
 const browserDeps = (): AudioDeps => ({
   createContext: () => {
@@ -123,6 +125,7 @@ export const createSamplePack = (options: { id: string; label: string; url: stri
       }
     };
     source.onended = release;
+    (source as unknown as { __release?: () => void }).__release = release;
     while (voices.length > MAX_VOICES) {
       const oldest = voices.shift();
       try {
@@ -130,6 +133,8 @@ export const createSamplePack = (options: { id: string; label: string; url: stri
       } catch {
         // 이미 끝남
       }
+      // 잠든 컨텍스트에서는 onended 가 오지 않을 수 있어 직접 정리한다
+      (oldest as unknown as { __release?: () => void } | undefined)?.__release?.();
     }
     source.start(0);
   };
@@ -178,11 +183,24 @@ export const createSamplePack = (options: { id: string; label: string; url: stri
     return resuming;
   };
 
+  /** HTMLAudio 예비 재생용 작은 풀 */
+  const pool: HTMLAudioElement[] = [];
+  let poolIndex = 0;
+  const POOL_SIZE = 6;
+
   const playFallback = (volume: number) => {
     fallback ??= deps.createAudio?.(options.url) ?? null;
     if (!fallback) return;
     try {
-      const a = fallback.cloneNode(true) as HTMLAudioElement;
+      if (pool.length < POOL_SIZE) pool.push(pool.length === 0 ? fallback : (fallback.cloneNode(true) as HTMLAudioElement));
+      const a = pool[poolIndex % pool.length];
+      poolIndex++;
+      try {
+        a.pause();
+        a.currentTime = 0;
+      } catch {
+        // 무시
+      }
       a.volume = Math.min(1, Math.max(0, volume));
       void a.play()?.catch(() => {});
     } catch {
@@ -264,16 +282,51 @@ export const createSamplePack = (options: { id: string; label: string; url: stri
         playFallback(volume);
         return;
       }
-      if (stateOf(ctx) !== "running") {
-        replayOnNewContext = buffer ? volume : null;
-        void resume(ctx);
+      if (!buffer) {
+        pending = { volume, at: now() };
+        if (stateOf(ctx) !== "running") void resume(ctx);
+        void decode();
+        return;
       }
-      if (buffer) {
+      const state = stateOf(ctx);
+      if (state === "running") {
         startSafely(ctx, volume);
         return;
       }
-      pending = { volume, at: now() };
-      void decode();
+      // 잠들어 있음(suspended / 사파리 interrupted).
+      // resume 이 곧 성공하면 그때 Web Audio 로 내고, 깨어나지 않으면 바로 HTMLAudio 로 낸다.
+      // 잠든 컨텍스트에 start 해 두면 나중에 깨어날 때 밀린 소리가 한꺼번에 울릴 수 있어 그렇게 하지 않는다.
+      replayOnNewContext = null;
+      let played = false;
+      const viaFallback = () => {
+        if (played) return;
+        played = true;
+        playFallback(volume);
+      };
+      const viaWebAudio = () => {
+        if (played) return;
+        const current = getContext();
+        if (current && stateOf(current) === "running") {
+          played = true;
+          startSafely(current, volume);
+        }
+      };
+      const timer = setTimeout(() => {
+        viaWebAudio();
+        viaFallback();
+      }, RESUME_WAIT_MS);
+      void resume(ctx).then(() => {
+        // resume 이 빨리 끝났으면 결과를 보고 바로 낸다
+        const current = getContext();
+        if (current && stateOf(current) === "running") {
+          clearTimeout(timer);
+          viaWebAudio();
+        } else if (!resuming) {
+          // 깨우지 못했다
+          clearTimeout(timer);
+          viaFallback();
+        }
+      });
     },
   };
 };

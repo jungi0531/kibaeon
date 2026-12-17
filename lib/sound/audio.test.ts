@@ -44,6 +44,7 @@ describe("createSamplePack", () => {
 
     pack.play(0.3);
     expect(ctx.resume).toHaveBeenCalled();
+    await flush();
     expect(starts.length).toBe(1);
   });
 
@@ -171,6 +172,7 @@ describe("오디오가 잠들거나 닫힌 뒤 복구", () => {
     await flush();
     a.ctx.state = "closed";
     pack.play(0.3);
+    await flush();
     expect(b.starts.length).toBe(1);
     expect(b.ctx.resume).toHaveBeenCalled();
   });
@@ -188,7 +190,6 @@ describe("오디오가 잠들거나 닫힌 뒤 복구", () => {
       throw new Error("resume failed");
     };
     pack.play(0.3);
-    expect(a.starts.length).toBe(1);
     await flush();
     await flush();
     expect(b.starts.length).toBe(1);
@@ -205,5 +206,84 @@ describe("오디오가 잠들거나 닫힌 뒤 복구", () => {
     await pack.preload?.();
     for (let i = 0; i < 30; i++) pack.play(0.3);
     expect(a.starts.length).toBe(30);
+  });
+});
+
+describe("잠든 동안에도 소리가 나게 (HTMLAudio 예비)", () => {
+  const mkAudio = () => {
+    const plays: number[] = [];
+    const make = () => {
+      const el = {
+        preload: "",
+        volume: 1,
+        currentTime: 0,
+        paused: true,
+        ended: false,
+        play: vi.fn(async () => {
+          plays.push(el.volume);
+          el.paused = false;
+        }),
+        pause: vi.fn(() => {
+          el.paused = true;
+        }),
+        cloneNode: () => make(),
+      };
+      return el;
+    };
+    return { plays, createAudio: () => make() as unknown as HTMLAudioElement };
+  };
+
+  it("interrupted 인데 resume 이 계속 안 깨우면 그 누름은 HTMLAudio 로 낸다", async () => {
+    const a = controllable("running");
+    const fb = mkAudio();
+    const pack = createSamplePack({ id: "t", label: "t", url: "/s.wav" }, {
+      createContext: () => a.ctx as unknown as AudioContext,
+      fetchBytes: async () => new ArrayBuffer(8),
+      createAudio: fb.createAudio,
+    });
+    await pack.preload?.();
+    pack.play(0.3);
+    expect(a.starts.length).toBe(1);
+    expect(fb.plays.length).toBe(0);
+
+    a.ctx.state = "interrupted";
+    a.ctx.resumeImpl = async () => {}; // 깨어나지 않음
+    pack.play(0.4);
+    expect(a.ctx.resume).toHaveBeenCalled();
+    await flush();
+    expect(fb.plays).toEqual([0.4]);
+    // 잠든 컨텍스트에 쌓아 두지 않는다(나중에 한꺼번에 울리지 않게)
+    expect(a.starts.length).toBe(1);
+  });
+
+  it("suspended 에서 resume 이 곧 성공하면 Web Audio 로만 낸다", async () => {
+    const a = controllable("suspended");
+    const fb = mkAudio();
+    const pack = createSamplePack({ id: "t", label: "t", url: "/s.wav" }, {
+      createContext: () => a.ctx as unknown as AudioContext,
+      fetchBytes: async () => new ArrayBuffer(8),
+      createAudio: fb.createAudio,
+    });
+    await pack.preload?.();
+    pack.play(0.3);
+    await flush();
+    expect(a.starts.length).toBe(1);
+    expect(fb.plays.length).toBe(0);
+  });
+
+  it("잠든 채로 여러 번 눌러도 소리 수 제한 때문에 멈추지 않는다", async () => {
+    const a = controllable("running");
+    const fb = mkAudio();
+    const pack = createSamplePack({ id: "t", label: "t", url: "/s.wav" }, {
+      createContext: () => a.ctx as unknown as AudioContext,
+      fetchBytes: async () => new ArrayBuffer(8),
+      createAudio: fb.createAudio,
+    });
+    await pack.preload?.();
+    a.ctx.state = "interrupted";
+    a.ctx.resumeImpl = async () => {};
+    for (let i = 0; i < 30; i++) pack.play(0.3);
+    await flush();
+    expect(fb.plays.length).toBe(30);
   });
 });
