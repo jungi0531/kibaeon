@@ -90,6 +90,12 @@ describe("applyInput — 키 입력 집계", () => {
     expect(s.startedAt).toBe(700);
   });
 
+  it("시작 시각을 정해 두면(대결) 첫 입력 시각으로 바꾸지 않는다", () => {
+    const s = applyInput(createSession("가", 500), "ㄱ", 900).session;
+    expect(s.startedAt).toBe(500);
+    expect(finishSession(applyInput(s, "가", 2500).session, 2500).timeMs).toBe(2000);
+  });
+
   it("added 를 돌려준다(키 소리 재생용)", () => {
     const s = createSession("가");
     expect(applyInput(s, "가", 0).added).toBe(2);

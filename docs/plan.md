@@ -22,12 +22,22 @@
 - 키보드 사운드(`lib/sound`): `SoundPack { id, label, play(volume), prepare? }` 인터페이스. 지금은 `retro` 하나와 끄기. 설정은 `localStorage`의 `kibaeon:sound`(`{ pack, volume }`)에 저장하고, 화면 위쪽 토글로 바꾼다. 재생은 옛 `utils/sound.ts` 방식(Web Audio API, 첫 상호작용 후 `AudioContext` 생성, 버퍼 디코딩 후 매번 새 `BufferSource`+`GainNode`, `localStorage`에 on/off·볼륨) 이식. 파일 경로는 `/sounds/retro/vintage_keyboard_sound.wav`. SSR에서 `document`/`AudioContext`를 건드리지 않도록 클라이언트 전용으로.
 - 모바일 390px / 데스크톱 1440px 동시 대응.
 
-### Stage 2 — 1:1 대결 (`/duel`, `/r/[code]`)
+### Stage 2 — 1:1 대결 (`/duel`, `/duel/[code]`) (완료)
 
-- 방 만들기 → 초대 링크 복사/공유(`navigator.share` 지원 시).
-- 게스트 닉네임 입장 → 대기실(presence) → 둘 다 준비 → 카운트다운 → 경기(상대 진행도 실시간) → 결과 → 재대결.
-- Supabase 실시간 어댑터 + BroadcastChannel 데모 어댑터.
-- `rooms` 테이블 + RLS. 선택적으로 `match_results`.
+- `/duel`: 닉네임 입력 → **방 만들기**(코드 생성, `rooms`에 기록 시도 후 이동) 또는 **코드로 들어가기**.
+- `/duel/[code]`: 닉네임이 없으면 닉네임만 받고 입장(회원가입 없음). 잘못된 코드는 404.
+  - **대기실**: 초대 링크 공유(`navigator.share` 지원 시) / 복사(클립보드), 참가자 2칸(방장·준비 표시), 준비 토글, 닉네임 바꾸기.
+  - **경기**: 3·2·1 카운트다운(그동안 입력창 읽기 전용) → 연습 모드와 같은 입력·IME·채점(`components/typing.tsx`의 `useTypingSession`) → 나/상대 진행률 막대. 데스크톱은 왼쪽 내 영역, 오른쪽 진행 상황 패널. 모바일은 진행률 막대를 위에 두고 문장·입력창을 키보드 위에 둔다.
+  - **결과**: 승패·무승부·부전승, 두 사람의 타수·정확도·시간(미완주 표시), 다시 하기(재대결) / 홈으로.
+  - 세 번째 입장자: "방이 가득 찼어요".
+- 코드 구성:
+  - `lib/duel/protocol.ts`: 페이로드 타입·검증·상수
+  - `lib/duel/machine.ts`: 상태 머신 리듀서·선택자
+  - `lib/duel/room-code.ts`, `lib/duel/identity.ts`, `lib/duel/guest-store.ts`
+  - `lib/realtime/`: 어댑터 인터페이스, `supabase.ts`, `demo.ts`
+  - `lib/duel/records.ts`: 선택적 DB 기록
+  - `components/duel/use-duel-room.ts`: 연결과 리듀서를 잇는 훅
+- `supabase/migrations/`: `rooms`, `match_results` + RLS.
 
 ### 이후 (미정)
 
@@ -90,68 +100,96 @@
 
 | 컬럼 | 타입 | 설명 |
 | --- | --- | --- |
-| `id` | `uuid` PK | |
-| `room_code` | `text` FK → rooms | |
-| `sentence_id` | `int` | |
-| `player_id` | `uuid` | 게스트 uuid |
-| `nickname` | `text` | |
-| `wpm` | `int` | 타/분 |
-| `accuracy` | `int` | % |
-| `time_ms` | `int` | |
-| `created_at` | `timestamptz` | |
+| `id` | `uuid` PK default `gen_random_uuid()` | |
+| `room_code` | `text` | 방 코드 형식 check. `rooms` FK는 두지 않는다(방 기록이 실패해도 결과는 남도록) |
+| `nickname` | `text` | 1~12자 |
+| `wpm` | `int` | 타/분, 0~5000 |
+| `accuracy` | `int` | %, 0~100 |
+| `time_ms` | `int` | 0~3600000 |
+| `won` | `boolean` | |
+| `created_at` | `timestamptz` default `now()` | |
 
-- RLS: `anon` `insert`만 허용(값 범위 check 제약), `select`는 같은 방 코드로만. 신뢰할 수 없는 클라이언트 값이므로 랭킹 용도로 쓰지 않는다.
+- 각자 자기 결과만 한 줄씩 기록한다(완주했을 때만).
+- RLS: `anon`은 `insert`와 최근 7일 행 `select`만 가능, `update`/`delete` 정책 없음(권한도 회수). 신뢰할 수 없는 클라이언트 값이므로 랭킹 용도로 쓰지 않는다.
+- `rooms`의 RLS: `insert`(시각 값 범위 check)와 최근 1일 `select`만.
+- **테이블이 없거나 기록이 실패해도 대결은 그대로 동작한다**(`lib/duel/records.ts`가 오류를 무시).
 
 ## 4. 실시간 프로토콜
 
 ### 채널
 
-- 채널 이름: **`room:{code}`** (예: `room:K7P2QX`).
-- Supabase: `supabase.channel('room:K7P2QX', { config: { presence: { key: playerId }, broadcast: { self: false } } })`.
-- 데모 모드: `new BroadcastChannel('kibaeon:room:K7P2QX')` 위에 같은 인터페이스(presence 흉내: 입장 시 `hello`, 주기적 heartbeat, `beforeunload` 시 `bye`)를 구현.
+- 채널 이름: **`room:{code}`** (예: `room:K7P2QX`). 방 코드는 6자리 대문자/숫자이고, 헷갈리는 `0 O 1 I`는 쓰지 않는다.
+- Supabase: `supabase.channel('room:K7P2QX', { config: { presence: { key: playerId }, broadcast: { self: false } } })`. 모든 경기 이벤트는 broadcast 이벤트 이름 **`duel`** 하나로 보내고, 종류는 `payload.type`으로 구분한다.
+- 내가 보낸 이벤트는 돌아오지 않으므로(`self: false`) 보낸 쪽은 같은 이벤트를 자기 리듀서에 직접 넣는다.
+- 데모 모드: `new BroadcastChannel('kibaeon:room:K7P2QX')`.
+  - presence 흉내: 입장 시 `hello`(받은 쪽은 즉시 자기 presence로 답함), **1초마다 heartbeat**, **3초 동안 소식이 없으면 이탈**, `pagehide`·`leave` 때 `bye`.
+- 받은 페이로드는 모두 검증(`parsePresenceMeta`, `parseDuelEvent`)하고, 형식이 틀리면 버린다.
 
 ### Presence 페이로드
 
 ```ts
-type PresenceState = {
+type PresenceMeta = {
   playerId: string;   // 게스트 uuid
   nickname: string;
-  ready: boolean;
-  joinedAt: number;   // epoch ms, 호스트 결정용
+  ready: boolean;     // 이 라운드에 준비했는지
+  joinedAt: number;   // epoch ms. 호스트·정원 순서 결정용. 같은 페이지에서는 재연결해도 유지
+  round: number;      // 지금 있는 라운드(재대결마다 +1)
 };
 ```
 
-### Broadcast 이벤트
+`round`를 둔 이유: 재대결 직후 상대의 presence가 아직 이전 라운드의 `ready: true`이면 바로 시작해 버릴 수 있다. 그래서 **`ready && round === 내 라운드`일 때만 준비한 것으로 본다**. 대기실에서 상대의 라운드가 더 크면(내가 늦게 들어옴) 그 라운드를 따라간다.
 
-| 이벤트 | 페이로드 | 보내는 쪽 | 설명 |
+### Broadcast 이벤트 (`event: "duel"`, 모든 페이로드에 `playerId`, `round`)
+
+| `type` | 추가 필드 | 보내는 쪽 | 설명 |
 | --- | --- | --- | --- |
-| `ready` | `{ playerId, ready: boolean }` | 각자 | 준비/취소. presence `ready`도 함께 갱신(늦게 들어온 사람은 presence로 상태를 얻음) |
-| `start` | `{ sentenceId, startAt }` | 호스트 | 둘 다 준비되면 호스트가 문장을 고르고 `startAt = Date.now() + 3000`(호스트 기준 epoch ms)을 보낸다. 양쪽 모두 `startAt`까지 카운트다운 후 입력 허용 |
-| `progress` | `{ playerId, typedJamo, correctJamo, progress }` | 각자 | `progress`는 0~1. 입력마다 보내되 **최대 10회/초로 스로틀**, 마지막 값은 반드시 전송 |
-| `finish` | `{ playerId, wpm, accuracy, timeMs }` | 각자 | 문장 완료 시. `timeMs`는 `startAt` 기준. 둘 다 finish하면 결과 화면(먼저 끝낸 사람 승) |
-| `rematch` | `{ playerId }` | 각자 | 재대결 요청. 둘 다 보내면 양쪽 `ready=false`로 초기화 후 대기실로 |
+| `ready` | `ready: boolean` | 각자 | 준비/취소. presence `ready`도 함께 갱신한다(이벤트는 즉시 반영용, presence는 늦게 들어온 사람용) |
+| `start` | `sentenceId`, `startAt` | 호스트 | 둘 다 준비되면 호스트가 0.4초 뒤(그 사이 취소하면 보내지 않음) 문장을 고르고(직전 문장 제외) `startAt = Date.now() + 3000`(호스트 시계 기준 epoch ms)을 보낸다 |
+| `progress` | `typedJamo`, `correctJamo`, `progress`(0~1) | 각자 | 입력마다, **최대 10회/초로 스로틀**(trailing, 완주 시 flush해서 마지막 값은 반드시 전송) |
+| `finish` | `wpm`, `accuracy`, `timeMs` | 각자 | 완주 시. `timeMs`는 내 시계로 보정한 `startAt` 기준 |
+| `rematch` | — | 각자 | 재대결 요청. 둘 다 보내면 대기실로 |
 
-- 모든 페이로드에 `playerId`를 넣어 보낸 사람을 식별한다. 알 수 없는 `playerId`(presence에 없는 사람)의 이벤트는 무시한다.
-- **시계 차이**: `startAt`은 호스트 시계 기준이다. 게스트는 수신 시 남은 시간을 계산하는데, 큰 차이가 나면 `max(0, startAt - Date.now())`가 0이 되거나 너무 길어질 수 있으므로, 수신 시각 기준으로 `min(3000, startAt - Date.now())` 범위로 보정한다. 기록 비교는 각자 로컬에서 잰 `timeMs`로 한다.
+- 알 수 없는 `playerId`(presence에 없는 사람)의 이벤트, 다른 라운드의 이벤트, 경기 명단 밖 사람의 `progress`/`finish`는 무시한다.
+- **동시 start**: presence가 잠깐 어긋나 두 사람이 모두 자기가 호스트라고 보고 start를 보낼 수 있다. 같은 라운드의 start가 카운트다운 중에 또 오면 **입장 순이 더 빠른 사람의 start로 바꾼다**. 그러면 양쪽 모두 같은 start로 맞춰진다.
+- **시계 차이 보정**: 원격 start를 받으면 남은 시간 `startAt - now`를 **[2000, 3000]ms로 잘라** 내 시계 기준 시작 시각으로 쓴다(`localStartAt`). 기록은 각자 로컬에서 잰 `timeMs`로 비교한다.
+
+### 상태 머신 (`lib/duel/machine.ts`)
+
+`lobby → countdown → playing → finished → (재대결) lobby`. 순수 리듀서이고, 입력은 `presence`, `event`, `setReady`, `tick`이다.
+
+- **lobby**: 참가자 = 입장 순 앞의 2명. 호스트이고, 둘 다 준비했으면 start.
+- **countdown**: start를 받으면 그 순간의 두 참가자를 **명단(roster)으로 고정**한다. 내 준비 상태는 풀린다. `now >= startAt`이면 playing.
+- **playing**: progress·finish를 기록한다.
+  - 첫 finish가 오면 **10초 유예**(`FINISH_GRACE_MS`)를 둔다.
+  - 둘 다 끝나거나 유예가 끝나면 finished.
+- **승자 판정**:
+  - 나간 사람이 있으면 남은 사람의 **부전승**.
+  - 아니면 완주한 사람 중 **`timeMs`가 가장 짧은 사람**이 이긴다. 같으면 **무승부**, 한 명만 완주했으면 그 사람이 이긴다.
+  - 유예가 끝난 뒤 늦게 도착한 기록도 결과에 표시한다.
+- **finished → lobby**: 두 사람이 모두 `rematch`를 보내면 대기실로 간다.
+  - 라운드 +1, 준비 해제, 기록 초기화. 새 라운드에서 호스트가 새 문장을 고른다.
+  - 상대가 이미 나갔다면 다시 하기 버튼은 "대기실로"가 되고, 혼자 대기실로 간다. 재대결을 기다리는 중에 상대가 나가도 대기실로 간다.
 
 ### 방 정원과 호스트
 
-- **정원 2명.** presence sync 시 `joinedAt` 오름차순(같으면 `playerId` 사전순)으로 정렬해 **앞의 2명만 참가자**로 본다.
-- **3번째 입장 거절**: 입장 직후 presence sync에서 자신이 3번째 이후면 "방이 가득 찼어요" 화면을 띄우고 즉시 `untrack`/채널 해제.
+- **정원 2명.** presence를 `joinedAt` 오름차순(같으면 `playerId` 사전순)으로 정렬해 **앞의 2명만 참가자**로 본다. 같은 `playerId`가 여럿이면 먼저 들어온 하나만 센다.
+- **3번째 입장 거절**: 자신이 3번째 이후로 보이면 "방이 가득 찼어요" 화면을 띄우고 즉시 채널에서 나간다. 경기 중에는 명단이 고정되어 있으므로 참가자는 밀려나지 않는다.
 - **호스트 = 먼저 들어온 사람**(정렬 1순위). 호스트만 `start`를 보낸다. 호스트가 나가면 남은 사람이 자동으로 호스트가 된다.
-- 같은 `playerId`가 탭 두 개로 들어오면 presence key가 같으므로 한 명으로 취급한다(데모 모드 테스트는 탭마다 다른 신원이 필요 → 데모 모드에서는 `sessionStorage`로 탭별 신원을 쓴다).
 
 ### 연결 끊김
 
-- presence `leave`로 상대 이탈 감지.
-  - 대기실: 상대 슬롯을 비우고 "친구를 기다리는 중" 표시.
-  - 경기 중: **10초 유예**. 그동안 돌아오면(presence `join`, 같은 `playerId`) 계속. 넘기면 "상대 연결이 끊겼어요" 표시, 남은 사람은 혼자 끝까지 치거나 대기실로 돌아갈 수 있다(기록은 무효 처리).
-- 내 쪽 끊김: 채널 상태가 `CHANNEL_ERROR`/`TIMED_OUT`/`CLOSED`면 "연결이 끊겼어요" 표시하고 재연결 시도. 재연결되면 presence 재 track.
-- 탭이 백그라운드로 가면(모바일) 연결이 끊길 수 있으므로 `visibilitychange`로 복귀 시 상태 재동기화.
+- **대기실**: 상대가 presence에서 빠지면 목록에서 사라지고 "친구를 기다리는 중…"을 표시한다.
+- **경기 중**(카운트다운 포함): 상대가 presence에서 빠지면 **10초 재접속 대기**(`RECONNECT_GRACE_MS`)하며 "상대 연결이 끊겼어요. n초 기다리는 중…"을 표시한다.
+  - 같은 세션(같은 `joinedAt`)으로 돌아오면 계속한다.
+  - 10초가 지나면 결과 화면으로 가서 "상대가 나갔어요 — 부전승이에요"를 표시한다.
+  - 상대가 **새로고침 등으로 새 세션(다른 `joinedAt`)으로 들어오면** 경기 상태를 잃은 것이므로 즉시 부전승으로 처리한다.
+- **내 쪽 끊김**(Supabase): 채널 상태가 `CHANNEL_ERROR`/`TIMED_OUT`이면 "연결이 끊겼어요. 다시 연결하는 중…"을 표시한다. supabase-js가 다시 붙고, `SUBSCRIBED`가 되면 presence를 다시 track한다. 탭이 백그라운드에서 돌아오면(`visibilitychange`) presence를 다시 track한다.
 
 ## 5. 게스트 신원
 
-- 첫 방문 시 `crypto.randomUUID()`로 `playerId` 생성, 닉네임과 함께 **`localStorage`**에 저장(키 예: `kibaeon:guest` → `{ playerId, nickname }`).
-- 닉네임: 공백 제거 후 1~12자. 입장 화면에서 수정 가능.
-- 회원가입/로그인 없음. Supabase Auth의 익명 로그인은 RLS 강화가 필요할 때 검토.
-- 데모 모드: 같은 브라우저 탭끼리 구분해야 하므로 `sessionStorage` 우선.
+- 닉네임을 처음 저장할 때 `crypto.randomUUID()`로 `playerId`를 만든다. 보안 컨텍스트가 아니라 `randomUUID`가 없으면 `getRandomValues`로 만든다.
+- `{ playerId, nickname }`을 키 `kibaeon:guest`에 저장한다.
+  - **Supabase 모드는 `localStorage`**: 같은 기기에서는 같은 사람으로 본다.
+  - **데모 모드는 `sessionStorage`**: 같은 브라우저의 탭끼리 다른 사람이어야 하므로. "탭 복제"는 sessionStorage까지 복사하므로 데모 테스트에는 새 탭에 주소를 붙여 넣는다.
+- 닉네임: 앞뒤 공백 제거, 연속 공백은 하나로, 최대 12자. 대기실에서 바꿀 수 있다(바꾸면 새 세션으로 다시 입장).
+- 회원가입/로그인 없음. Supabase Auth의 익명 로그인은 RLS 강화가 필요할 때 검토한다.

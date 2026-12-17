@@ -1,0 +1,79 @@
+/**
+ * 대결 실시간 프로토콜 (docs/plan.md 4장).
+ * 채널 `room:{code}` 의 presence 페이로드와 broadcast 이벤트(이벤트 이름은 모두 "duel", 종류는 payload.type).
+ */
+
+export interface PresenceMeta {
+  playerId: string;
+  nickname: string;
+  /** 이 라운드에 준비했는지 */
+  ready: boolean;
+  /** 입장 시각(epoch ms). 호스트·정원 순서 결정용. 같은 페이지에서 재연결해도 유지된다 */
+  joinedAt: number;
+  /** 이 사람이 있는 라운드. 재대결마다 1씩 오른다 */
+  round: number;
+}
+
+export type DuelEvent =
+  | { type: "ready"; playerId: string; round: number; ready: boolean }
+  | { type: "start"; playerId: string; round: number; sentenceId: number; startAt: number }
+  | { type: "progress"; playerId: string; round: number; typedJamo: number; correctJamo: number; progress: number }
+  | { type: "finish"; playerId: string; round: number; wpm: number; accuracy: number; timeMs: number }
+  | { type: "rematch"; playerId: string; round: number };
+
+export const BROADCAST_EVENT = "duel";
+export const channelName = (code: string) => `room:${code}`;
+
+export const ROOM_CAPACITY = 2;
+/** 시작 신호 후 카운트다운 길이 */
+export const COUNTDOWN_MS = 3000;
+/** 한 사람이 끝난 뒤 상대를 기다리는 시간 */
+export const FINISH_GRACE_MS = 10_000;
+/** 경기 중 상대 연결이 끊겼을 때 재접속을 기다리는 시간 */
+export const RECONNECT_GRACE_MS = 10_000;
+/** progress 이벤트 최소 간격(최대 10회/초) */
+export const PROGRESS_INTERVAL_MS = 100;
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
+const str = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 64;
+const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const int = (v: unknown, min: number, max: number): v is number =>
+  num(v) && Number.isInteger(v) && v >= min && v <= max;
+
+/** presence 페이로드 검증. 이상한 값은 null */
+export const parsePresenceMeta = (v: unknown): PresenceMeta | null => {
+  if (!isObj(v)) return null;
+  const { playerId, nickname, ready, joinedAt, round } = v;
+  if (!str(playerId) || typeof nickname !== "string" || typeof ready !== "boolean") return null;
+  if (!num(joinedAt) || !int(round, 0, 1_000_000)) return null;
+  const name = nickname.trim().slice(0, 12);
+  if (!name) return null;
+  return { playerId, nickname: name, ready, joinedAt, round };
+};
+
+/** broadcast 페이로드 검증. 신뢰할 수 없는 입력이므로 모든 필드를 확인한다 */
+export const parseDuelEvent = (v: unknown): DuelEvent | null => {
+  if (!isObj(v) || !str(v.playerId) || !int(v.round, 0, 1_000_000)) return null;
+  const { playerId, round } = v;
+  switch (v.type) {
+    case "ready":
+      return typeof v.ready === "boolean" ? { type: "ready", playerId, round, ready: v.ready } : null;
+    case "start":
+      return int(v.sentenceId, 1, 100_000) && num(v.startAt)
+        ? { type: "start", playerId, round, sentenceId: v.sentenceId, startAt: v.startAt }
+        : null;
+    case "progress":
+      return int(v.typedJamo, 0, 100_000) && int(v.correctJamo, 0, 100_000) && num(v.progress) && v.progress >= 0 && v.progress <= 1
+        ? { type: "progress", playerId, round, typedJamo: v.typedJamo, correctJamo: v.correctJamo, progress: v.progress }
+        : null;
+    case "finish":
+      return int(v.wpm, 0, 100_000) && int(v.accuracy, 0, 100) && int(v.timeMs, 0, 3_600_000)
+        ? { type: "finish", playerId, round, wpm: v.wpm, accuracy: v.accuracy, timeMs: v.timeMs }
+        : null;
+    case "rematch":
+      return { type: "rematch", playerId, round };
+    default:
+      return null;
+  }
+};

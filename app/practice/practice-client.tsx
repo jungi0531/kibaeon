@@ -4,18 +4,9 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { SentenceView } from "@/components/sentence-view";
 import { SoundToggle } from "@/components/sound-toggle";
-import {
-  applyInput,
-  canFinish,
-  createSession,
-  evaluateChars,
-  finishSession,
-  formatSeconds,
-  liveStats,
-  type PracticeResult,
-} from "@/lib/practice";
+import { TypingInput, useTypingSession } from "@/components/typing";
+import { formatSeconds, liveStats, type PracticeResult } from "@/lib/practice";
 import { getSentence, randomSentence, type Sentence } from "@/lib/sentences";
-import { playKeySound, prepareSound } from "@/lib/sound";
 
 export function PracticeClient({ initialSentenceId }: { initialSentenceId: number }) {
   const [sentence, setSentence] = useState<Sentence>(() => getSentence(initialSentenceId) ?? randomSentence());
@@ -59,11 +50,12 @@ function PracticeRound({
   onNext: () => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const composingRef = useRef(false);
-  const [session, setSession] = useState(() => createSession(sentence.text));
-  const [composing, setComposing] = useState(false);
   const [now, setNow] = useState(0);
   const [result, setResult] = useState<PracticeResult | null>(null);
+  const { session, inputProps, view } = useTypingSession(sentence.text, {
+    onChange: () => setNow(Date.now()),
+    onComplete: (r) => setResult(r),
+  });
 
   // 경과 시간·타수 실시간 갱신
   useEffect(() => {
@@ -77,73 +69,21 @@ function PracticeRound({
     inputRef.current?.focus();
   }, []);
 
-  const handleValue = (value: string, isComposing: boolean) => {
-    if (result) return;
-    const at = Date.now();
-    const { session: next, added } = applyInput(session, value, at);
-    if (added > 0) playKeySound();
-    setSession(next);
-    setNow(at);
-    if (canFinish(sentence.text, value, isComposing)) setResult(finishSession(next, at));
-  };
-
   if (result) {
     return <ResultPanel result={result} onRetry={onRetry} onNext={onNext} />;
   }
 
   const stats = liveStats(session, now);
-  const { chars, extra } = evaluateChars(sentence.text, session.value, composing);
 
   return (
     <section className="flex flex-col gap-4 lg:gap-8">
       <Stats wpm={stats.wpm} accuracy={stats.accuracy} elapsedMs={stats.elapsedMs} progress={stats.progress} />
 
       <div className="rounded-xl border border-border bg-surface px-4 py-4 lg:px-10 lg:py-10">
-        <SentenceView text={sentence.text} chars={chars} extra={extra} />
+        <SentenceView text={sentence.text} chars={view.chars} extra={view.extra} />
       </div>
 
-      <input
-        ref={inputRef}
-        type="text"
-        value={session.value}
-        aria-label="문장 입력"
-        placeholder="위 문장을 따라 쳐 보세요"
-        lang="ko"
-        inputMode="text"
-        enterKeyHint="done"
-        autoComplete="off"
-        autoCorrect="off"
-        autoCapitalize="off"
-        spellCheck={false}
-        onFocus={prepareSound}
-        onPointerDown={prepareSound}
-        onPaste={(e) => e.preventDefault()}
-        onDrop={(e) => e.preventDefault()}
-        onCompositionStart={() => {
-          composingRef.current = true;
-          setComposing(true);
-        }}
-        onCompositionEnd={(e) => {
-          composingRef.current = false;
-          setComposing(false);
-          // 마지막 글자 확정 직후 완료 판정 (예: Enter 로 조합 확정)
-          handleValue(e.currentTarget.value, false);
-        }}
-        onChange={(e) => {
-          const native = e.nativeEvent as InputEvent;
-          handleValue(e.target.value, composingRef.current || native.isComposing === true);
-        }}
-        onKeyDown={(e) => {
-          if (e.key !== "Enter") return;
-          // 조합 중 Enter 는 IME 가 글자를 확정하도록 그대로 둔다(compositionend 에서 완료 판정).
-          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-          e.preventDefault();
-          if (canFinish(sentence.text, e.currentTarget.value, composingRef.current)) {
-            handleValue(e.currentTarget.value, false);
-          }
-        }}
-        className="w-full rounded-xl border border-border bg-bg px-4 py-3 text-lg outline-none placeholder:text-muted focus:border-fg lg:px-6 lg:py-4 lg:text-2xl"
-      />
+      <TypingInput ref={inputRef} placeholder="위 문장을 따라 쳐 보세요" {...inputProps} />
 
       <p className="hidden text-sm text-muted lg:block">
         틀린 글자는 지우고 다시 쳐야 완료돼요. 마지막 글자는 Enter로 확정할 수 있어요.

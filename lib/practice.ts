@@ -19,12 +19,13 @@ export interface PracticeSession {
   correctKeystrokes: number;
 }
 
-export const createSession = (target: string): PracticeSession => ({
+/** startedAt 을 주면(대결의 시작 시각) 첫 입력 시각 대신 그 시각부터 잰다 */
+export const createSession = (target: string, startedAt: number | null = null): PracticeSession => ({
   target,
   targetJamo: toJamo(target),
   value: "",
   jamo: [],
-  startedAt: null,
+  startedAt,
   keystrokes: 0,
   correctKeystrokes: 0,
 });
