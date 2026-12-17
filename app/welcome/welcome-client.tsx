@@ -1,6 +1,6 @@
 "use client";
+import { LivingCharacter } from "@/components/character/living-character";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -54,7 +54,7 @@ export function WelcomeClient({ next }: { next: string }) {
       <SketchPanel className="flex flex-col gap-5 p-5 lg:gap-6 lg:p-10">
         <div className="flex items-center gap-4">
           <div className="relative h-20 w-20 shrink-0 lg:h-28 lg:w-28">
-            <Image src={character.src} alt="" fill priority sizes="112px" className="object-contain motion-safe:animate-bob" />
+            <LivingCharacter id={character.id} alt="" priority sizes="112px" />
           </div>
           <div className="flex min-w-0 flex-col gap-1">
             <h1 className={`${titleClass} text-4xl lg:text-5xl`}>닉네임을 정해요</h1>

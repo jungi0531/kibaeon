@@ -1,4 +1,5 @@
 "use client";
+import { LivingCharacter } from "@/components/character/living-character";
 
 import Image from "next/image";
 import { useAuth } from "@/components/use-auth";
@@ -32,9 +33,7 @@ export function CharacterSection() {
           <svg aria-hidden viewBox="0 0 100 10" className="absolute bottom-0 left-1/2 h-2 w-3/5 -translate-x-1/2 text-muted">
             <path d="M3 6c14-3 30-3 47-2 16 0 31 1 46 0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
           </svg>
-          <div className="relative h-full w-full motion-safe:animate-bob">
-            <Image src={character.src} alt={`내 캐릭터 ${character.label}`} fill priority sizes="(min-width: 1024px) 208px, 128px" className="object-contain" />
-          </div>
+          <LivingCharacter id={selected} alt={`내 캐릭터 ${character.label}`} priority sizes="(min-width: 1024px) 208px, 128px" />
         </div>
         <p className={`${titleClass} text-3xl lg:text-4xl`}>{character.label}</p>
       </div>

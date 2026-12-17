@@ -171,7 +171,7 @@ describe("validateRecordInsert", () => {
 
 describe("duelRowToSave (누구의 기록으로 저장할지)", () => {
   const finished = () => run(playing(), fin(A.playerId, 5000), fin(B.playerId, 6000));
-  const member = { status: "signedIn", userId: USER, nickname: "가나", preview: false } as const;
+  const member = { status: "signedIn", userId: USER, nickname: "가나", preview: false, profileKnown: true } as const;
 
   it("로그인: 회원 기록(user_id 포함)", () => {
     const out = duelRowToSave({ state: finished(), roomCode: "K7P2QX", nickname: "가나", auth: member });

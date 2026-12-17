@@ -321,3 +321,41 @@ body {
   transition: transform 220ms ease-out;
   will-change: transform;
 }
+
+/* 살아 있는 키캡 캐릭터: 숨쉬기(발밑 기준 살짝 늘었다 줄었다) + 누르면 말랑 */
+.mascot-body {
+  transform-origin: 50% 88%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mascot-body {
+    animation: mascot-breathe 3.8s ease-in-out infinite;
+  }
+  .mascot-squish .mascot-body {
+    animation:
+      mascot-breathe 3.8s ease-in-out infinite,
+      mascot-squish 460ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+}
+@keyframes mascot-breathe {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(0.992, 1.02);
+  }
+}
+@keyframes mascot-squish {
+  0% {
+    transform: scale(1, 1);
+  }
+  30% {
+    transform: scale(1.07, 0.9);
+  }
+  60% {
+    transform: scale(0.97, 1.04);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}

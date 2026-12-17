@@ -1,6 +1,6 @@
 "use client";
+import { LivingCharacter } from "@/components/character/living-character";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useRef } from "react";
 import { DrawnKeycap } from "@/components/paper/drawn-keycap";
@@ -13,7 +13,7 @@ import { useCharacter } from "@/components/use-character";
 import { focus, titleClass } from "@/components/ui";
 import { withPreview } from "@/lib/auth/preview";
 import { signInWithGoogle } from "@/lib/auth/store";
-import { characterById } from "@/lib/characters";
+import { characterById, type CharacterId } from "@/lib/characters";
 import { lobbyDisplayName, lobbyStatItems } from "@/lib/lobby/profile";
 import { useMyRecords } from "./use-my-records";
 import { useParallax } from "./use-parallax";
@@ -40,7 +40,7 @@ export function CharacterPanel() {
       </p>
 
       <div className="flex items-center gap-4 lg:flex-col lg:gap-3">
-        <CharacterStage src={character.src} label={character.label} />
+        <CharacterStage characterId={characterId} label={character.label} />
 
         <div className="flex min-w-0 flex-1 flex-col gap-1.5 lg:w-full lg:items-center">
           <p className={`${titleClass} truncate text-3xl lg:text-4xl`} title={name}>
@@ -95,7 +95,7 @@ function LoginStatus() {
 }
 
 /** 큰 캐릭터 + (데스크톱) 떠다니는 키캡 소품. 둥실거림은 모바일에서도, 패럴랙스는 마우스에서만 */
-function CharacterStage({ src, label }: { src: string; label: string }) {
+function CharacterStage({ characterId, label }: { characterId: CharacterId; label: string }) {
   const area = useRef<HTMLDivElement>(null);
   useParallax(area);
 
@@ -112,9 +112,7 @@ function CharacterStage({ src, label }: { src: string; label: string }) {
         <path d="M14 8.4c11-1 25-1.2 38-.8 10 .2 21 .4 32-.2" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" opacity=".6" />
       </svg>
       <div data-depth="10" className="parallax-layer absolute inset-0">
-        <div className="relative h-full w-full motion-safe:animate-bob">
-          <Image src={src} alt={`내 캐릭터 ${label}`} fill priority sizes="(min-width: 1024px) 256px, 96px" className="object-contain" />
-        </div>
+        <LivingCharacter id={characterId} alt={`내 캐릭터 ${label}`} priority sizes="(min-width: 1024px) 256px, 96px" />
       </div>
     </div>
   );
