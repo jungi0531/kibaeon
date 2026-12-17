@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Analytics } from "@vercel/analytics/next";
 import { Gaegu, Nanum_Gothic_Coding, Noto_Sans_KR } from "next/font/google";
 import { NicknameGuard } from "@/components/nickname-guard";
 import { KeycapSound } from "@/components/paper/keycap-sound";
@@ -48,6 +49,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <SiteHeader />
         {children}
         <SiteFooter />
+        <Analytics />
       </body>
     </html>
   );
