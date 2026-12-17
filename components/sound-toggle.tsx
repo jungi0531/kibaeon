@@ -1,12 +1,12 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { soundToggleText } from "@/lib/sound/toggle-label";
 import { keycapClass } from "@/components/paper/keycap-class";
 import { SpeakerIcon } from "@/components/paper/icons";
 import {
   OFF,
   getServerSoundSettings,
-  getSoundPack,
   getSoundSettings,
   prepareSound,
   setSoundSettings,
@@ -17,7 +17,7 @@ import {
 export function SoundToggle() {
   const settings = useSyncExternalStore(subscribeSoundSettings, getSoundSettings, getServerSoundSettings);
   const on = settings.pack !== OFF;
-  const label = on ? (getSoundPack(settings.pack)?.label ?? "켜짐") : "꺼짐";
+  const label = soundToggleText(on);
 
   return (
     <button

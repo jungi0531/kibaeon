@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRef } from "react";
 import { DrawnKeycap } from "@/components/paper/drawn-keycap";
 import { SketchPanel } from "@/components/paper/sketch-panel";
+import { GoogleIcon } from "@/components/paper/icons";
 import { useGuest } from "@/components/duel/use-guest";
 import { useAuth } from "@/components/use-auth";
 import { useCharacter } from "@/components/use-character";
@@ -66,7 +67,7 @@ export function CharacterPanel() {
         </p>
         <Link
           href={withPreview("/me", preview)}
-          className="rounded-md font-medium underline decoration-2 underline-offset-4 hover:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+          className="inline-flex items-center gap-1.5 rounded-md font-medium underline decoration-2 underline-offset-4 hover:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
         >
           내 기록 보기
         </Link>
@@ -87,8 +88,9 @@ function LoginStatus() {
         <button
           type="button"
           onClick={() => void signInWithGoogle("/")}
-          className="rounded-md font-medium text-fg underline underline-offset-4 hover:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+          className="inline-flex items-center gap-1.5 rounded-md font-medium text-fg underline underline-offset-4 hover:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
         >
+          <GoogleIcon className="h-4 w-4" />
           구글로 로그인
         </button>
       )}

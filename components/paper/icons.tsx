@@ -109,3 +109,32 @@ export const KeyboardIcon = (p: P) => (
     <path d="M8 14c2.7.2 5.3.2 8-.1" />
   </Icon>
 );
+
+/**
+ * 구글 G: 색연필로 칠한 듯 살짝 바랜 네 색 선 + 바깥 잉크 테두리(currentColor 라 다크 모드에서도 보인다).
+ * 다른 선 아이콘과 같은 24 격자·둥근 끝. 장식용이라 버튼 글자("구글로 로그인")가 이름을 대신한다.
+ */
+export const GoogleIcon = ({ label, className = "h-4 w-4" }: P) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={`shrink-0 ${className}`}
+    role={label ? "img" : undefined}
+    aria-label={label}
+    aria-hidden={label ? undefined : true}
+  >
+    {/* 잉크 테두리 */}
+    <path
+      d="M17.5 7.3A7.1 6.9 0 1 0 19.2 12.2H12.6"
+      stroke="currentColor"
+      strokeWidth={4.6}
+    />
+    {/* 색 선: 빨강(위) → 노랑(왼쪽) → 초록(아래) → 파랑(오른쪽 + 가로획) */}
+    <path d="M17.5 7.3A7.1 6.9 0 0 0 5.9 8.6" stroke="#c95a4b" strokeWidth={2.3} />
+    <path d="M5.9 8.6A7 7.1 0 0 0 6 15.6" stroke="#d6a73e" strokeWidth={2.3} />
+    <path d="M6 15.6A7.1 6.9 0 0 0 17.4 16.4" stroke="#55965f" strokeWidth={2.3} />
+    <path d="M17.4 16.4A7.1 7 0 0 0 19.2 12.2H12.6" stroke="#4d7fbf" strokeWidth={2.3} />
+  </svg>
+);

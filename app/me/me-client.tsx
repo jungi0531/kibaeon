@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { NicknameForm } from "@/components/duel/nickname-form";
 import { Keycap, KeycapLink } from "@/components/paper/keycap";
 import { SketchPanel, SketchRule } from "@/components/paper/sketch-panel";
+import { GoogleIcon } from "@/components/paper/icons";
 import { cellClass, titleClass } from "@/components/ui";
 import { useAuth } from "@/components/use-auth";
 import type { AuthState } from "@/lib/auth/state";
@@ -32,6 +33,7 @@ export function MeClient() {
         <Notice title="로그인하면 기록이 저장돼요">
           구글로 로그인하면 연습과 대결 결과가 쌓이고, 최고 타수와 전적을 볼 수 있어요. 로그인하지 않아도 연습·대결은 그대로 할 수 있어요.
           <Keycap variant="primary" size="lg" onClick={() => void signInWithGoogle("/me")} className="mt-2 w-full lg:w-fit">
+            <GoogleIcon className="h-4 w-4" />
             구글로 로그인
           </Keycap>
         </Notice>

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Logo } from "@/components/paper/logo";
 import { keycapClass } from "@/components/paper/keycap-class";
 import { SketchRule } from "@/components/paper/sketch-panel";
+import { GoogleIcon } from "@/components/paper/icons";
 import { withPreview } from "@/lib/auth/preview";
 import { signInWithGoogle, signOut } from "@/lib/auth/store";
 import { SoundToggle } from "./sound-toggle";
@@ -27,7 +28,8 @@ export function SiteHeader() {
           <SoundToggle />
 
           {auth.status === "signedOut" && (
-            <button type="button" onClick={() => void signInWithGoogle(pathname)} className={small}>
+            <button type="button" onClick={() => void signInWithGoogle(pathname)} className={`${small} gap-1.5`}>
+              <GoogleIcon className="h-4 w-4" />
               구글로 로그인
             </button>
           )}
