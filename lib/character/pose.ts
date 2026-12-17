@@ -67,9 +67,9 @@ export interface ArmTransform {
 const ARM: Record<ArmPose, Record<Side, ArmTransform>> = {
   rest: { left: { rotate: 0, x: 0, y: 0, visible: true }, right: { rotate: 0, x: 0, y: 0, visible: true } },
   typing: { left: { rotate: -25, x: 6, y: 10, visible: false }, right: { rotate: -25, x: 6, y: 10, visible: false } },
-  up: { left: { rotate: 128, x: -4, y: -150, visible: true }, right: { rotate: 124, x: -4, y: -150, visible: true } },
-  limp: { left: { rotate: -16, x: 4, y: 14, visible: true }, right: { rotate: -14, x: 4, y: 14, visible: true } },
-  flail: { left: { rotate: 62, x: 0, y: -24, visible: true }, right: { rotate: 34, x: 0, y: -10, visible: true } },
+  up: { left: { rotate: 96, x: -10, y: -130, visible: true }, right: { rotate: 92, x: -10, y: -130, visible: true } },
+  limp: { left: { rotate: -14, x: -10, y: 18, visible: true }, right: { rotate: -12, x: -10, y: 18, visible: true } },
+  flail: { left: { rotate: 56, x: 0, y: -24, visible: true }, right: { rotate: 34, x: 0, y: -10, visible: true } },
 };
 
 export const armTransform = (pose: ArmPose, side: Side): ArmTransform => ARM[pose][side];
