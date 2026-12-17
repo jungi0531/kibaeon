@@ -1,3 +1,4 @@
+import { isPlausibleResult } from "./plausible";
 /** 내 기록 페이지: DB 행 검증, 집계, 표시 문구 */
 import type { RecordMode, RecordOutcome } from "./rows";
 
@@ -59,11 +60,11 @@ export interface RecordSummary {
 const count = (records: readonly RecordEntry[], pred: (r: RecordEntry) => boolean) => records.filter(pred).length;
 
 export const summarize = (records: readonly RecordEntry[]): RecordSummary => {
-  const finished = records.filter((r) => r.finished && r.wpm !== null && r.accuracy !== null);
+  const finished = records.filter((r) => r.finished && r.wpm !== null && r.accuracy !== null && isPlausibleResult(r.wpm, r.timeMs));
   const duels = records.filter((r) => r.mode === "duel");
   return {
-    total: records.length,
-    practiceCount: count(records, (r) => r.mode === "practice"),
+    total: records.filter((r) => isPlausibleResult(r.wpm, r.timeMs)).length,
+    practiceCount: count(records, (r) => r.mode === "practice" && isPlausibleResult(r.wpm, r.timeMs)),
     duelCount: duels.length,
     bestWpm: finished.length ? Math.max(...finished.map((r) => r.wpm ?? 0)) : null,
     averageAccuracy: finished.length
