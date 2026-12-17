@@ -14,13 +14,15 @@ import { needsNicknameSetup, signedInProfile, type AuthState } from "@/lib/auth/
 import { KeycapLink } from "@/components/paper/keycap";
 import { SketchPanel } from "@/components/paper/sketch-panel";
 import { useLobbyAdvert } from "@/components/duel/use-lobby-advert";
+import { useTypingMode } from "@/components/duel/use-typing-mode";
 import { useCharacter } from "@/components/use-character";
 import { titleClass } from "@/components/ui";
 import { saveNickname } from "@/lib/duel/guest-store";
 import { effectiveGuest, type Guest } from "@/lib/duel/identity";
+import { isTypingScreen } from "@/lib/duel/view";
 
 const shell =
-  "mx-auto flex flex-1 w-full max-w-md flex-col gap-4 px-4 pt-3 pb-8 lg:max-w-6xl lg:gap-8 lg:px-8 lg:pt-12";
+  "mx-auto flex flex-1 w-full max-w-md flex-col gap-4 px-4 pt-3 pb-8 typing:max-lg:gap-2 typing:max-lg:pt-2 lg:max-w-6xl lg:gap-8 lg:px-8 lg:pt-12";
 
 export function RoomClient({ code }: { code: string }) {
   const storedGuest = useGuest();
@@ -93,6 +95,8 @@ function DuelSession({
   const { state, status, connection } = room;
   // 내가 만든 공개 방이면 로비 목록에 알린다(아니면 아무것도 안 함)
   useLobbyAdvert({ code, hostNickname: guest.nickname, character, state });
+  // 카운트다운·경기 중: 모바일에서 머리말을 접는다
+  useTypingMode(status === "joined" && isTypingScreen(state.phase));
 
   if (status === "full") {
     return (

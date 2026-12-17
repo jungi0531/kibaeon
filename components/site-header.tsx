@@ -19,7 +19,8 @@ export function SiteHeader() {
   const preview = auth.status === "signedIn" && auth.preview;
 
   return (
-    <div>
+    // 대결 타자 화면에서는 모바일만 접는다(globals.css 의 typing 변형)
+    <div className="typing:max-lg:hidden">
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-2 px-4 lg:h-18 lg:px-8">
         <Logo href={withPreview("/", preview)} />
 

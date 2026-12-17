@@ -36,19 +36,42 @@ function Marks({ marks, align }: { marks: RoundMark[]; align: "start" | "end" })
   );
 }
 
-/** caption: 점수 위 문구(view.scoreCaption — 경기 중 "N라운드", 판 사이 "지금 점수", 끝나면 "최종 점수") */
-export function ScoreBoard({ sides, caption, compact = false }: { sides: ScoreSide[]; caption: string; compact?: boolean }) {
+/**
+ * caption: 점수 위 문구(view.scoreCaption — 경기 중 "N라운드", 판 사이 "지금 점수", 끝나면 "최종 점수").
+ * dense: 모바일(lg 미만)에서는 "N라운드 · 1 : 0 · 3판 2선승" 한 줄로(경기 중 입력창을 키보드 위에 두려고). 이름은 트랙에 있다
+ */
+export function ScoreBoard({
+  sides,
+  caption,
+  compact = false,
+  dense = false,
+}: {
+  sides: ScoreSide[];
+  caption: string;
+  compact?: boolean;
+  dense?: boolean;
+}) {
   const [me, opp] = sides;
   if (!me) return null;
+  const label = `점수 ${me.name} (나) ${me.wins}, ${opp?.name ?? "상대"} ${opp?.wins ?? 0}`;
   return (
     <div className="flex flex-col gap-1">
-      <p className="flex items-baseline justify-between gap-2 text-xs text-muted lg:text-sm">
+      {dense && (
+        <p className="flex items-baseline justify-between gap-2 text-xs text-muted lg:hidden">
+          <span>{caption}</span>
+          <span className="font-hand text-2xl leading-none font-bold text-fg tabular-nums" aria-label={label}>
+            {me.wins} : {opp?.wins ?? 0}
+          </span>
+          <span>{seriesLabel()}</span>
+        </p>
+      )}
+      <p className={`items-baseline justify-between gap-2 text-xs text-muted lg:text-sm ${dense ? "hidden lg:flex" : "flex"}`}>
         <span>{caption}</span>
         <span>{seriesLabel()}</span>
       </p>
       <div
-        className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 lg:gap-3"
-        aria-label={`점수 ${me.name} (나) ${me.wins}, ${opp?.name ?? "상대"} ${opp?.wins ?? 0}`}
+        className={`grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 lg:gap-3 ${dense ? "hidden lg:grid" : "grid"}`}
+        aria-label={label}
       >
         <div className="flex min-w-0 flex-col gap-1">
           <PlayerName name={me.name} isMe className="text-sm font-semibold lg:text-base" />

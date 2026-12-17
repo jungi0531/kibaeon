@@ -69,7 +69,7 @@ export function RaceTrack({
   className?: string;
 }) {
   return (
-    <div role="group" aria-label="진행 상황" className={`flex flex-col gap-1.5 [--char:48px] lg:gap-3 lg:[--char:88px] ${className}`}>
+    <div role="group" aria-label="진행 상황" className={`flex flex-col gap-1.5 [--char:40px] lg:gap-3 lg:[--char:88px] ${className}`}>
       {lanes.map((lane) => (
         <Lane key={lane.playerId} lane={lane} hits={hits[lane.playerId] ?? 0} dimmed={dimmed === lane.playerId} />
       ))}
