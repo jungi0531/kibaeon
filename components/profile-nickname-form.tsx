@@ -89,7 +89,7 @@ export function ProfileNicknameForm({
             다른 이름
           </Keycap>
         )}
-        <Keycap type="submit" variant="primary" size="lg" legend="Enter" disabled={!check.ok || saving} className="w-full">
+        <Keycap type="submit" variant="primary" size="lg" disabled={!check.ok || saving} className="w-full">
           {saving ? "저장하는 중…" : submitLabel}
         </Keycap>
       </div>

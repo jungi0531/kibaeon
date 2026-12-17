@@ -11,7 +11,6 @@ export function NicknameForm({
   onSubmit,
   children,
   beforeSubmit,
-  submitLegend = "Enter",
 }: {
   initial?: string;
   submitLabel: string;
@@ -19,7 +18,6 @@ export function NicknameForm({
   children?: ReactNode;
   /** 제출 버튼 위에 넣을 것(예: 로비 공개 체크박스) */
   beforeSubmit?: ReactNode;
-  submitLegend?: string;
 }) {
   const [value, setValue] = useState(initial);
   const nickname = normalizeNickname(value);
@@ -45,7 +43,7 @@ export function NicknameForm({
         />
       </label>
       {beforeSubmit}
-      <Keycap type="submit" variant="primary" size="lg" legend={submitLegend} disabled={!nickname} className="w-full">
+      <Keycap type="submit" variant="primary" size="lg" disabled={!nickname} className="w-full">
         {submitLabel}
       </Keycap>
       {children}

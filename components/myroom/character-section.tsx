@@ -8,7 +8,6 @@ import { titleClass } from "@/components/ui";
 import { saveProfileCharacter } from "@/lib/auth/store";
 import { setCharacter } from "@/lib/character-store";
 import { CHARACTERS, characterById, type CharacterId } from "@/lib/characters";
-import { playKeySound, prepareSound } from "@/lib/sound";
 import { MyRoomSection } from "./section";
 
 /** 고르기: 이 브라우저(localStorage) + 로그인했으면 프로필에도(실패는 조용히 무시) */
@@ -55,17 +54,9 @@ function CharacterPicker({ selected }: { selected: CharacterId }) {
             role="radio"
             aria-checked={on}
             data-pressed={on}
-            onPointerDown={(e) => {
-              if (e.button !== 0) return;
-              prepareSound();
-              playKeySound();
-            }}
             onClick={() => choose(c.id)}
-            className={`keycap min-h-20 flex-col gap-0.5 px-2 pt-4 pb-3 lg:min-h-24 ${on ? "keycap-primary" : ""}`}
+            className={`keycap min-h-20 flex-col gap-0.5 px-2 pt-3 pb-3 lg:min-h-24 ${on ? "keycap-primary" : ""}`}
           >
-            <span aria-hidden className="keycap-legend">
-              {c.letter}
-            </span>
             <Image src={c.src} alt="" width={44} height={44} sizes="44px" className="h-10 w-10 object-contain lg:h-11 lg:w-11" />
             <span className="text-sm">{c.label}</span>
           </button>

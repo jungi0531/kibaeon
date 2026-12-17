@@ -1,18 +1,15 @@
 "use client";
 import { LivingCharacter } from "@/components/character/living-character";
 
-import Link from "next/link";
 import { useRef } from "react";
 import { DrawnKeycap } from "@/components/paper/drawn-keycap";
-import { Keycap } from "@/components/paper/keycap";
+import { KeycapLink } from "@/components/paper/keycap";
 import { SketchPanel } from "@/components/paper/sketch-panel";
-import { GoogleIcon } from "@/components/paper/icons";
 import { useGuest } from "@/components/duel/use-guest";
 import { useAuth } from "@/components/use-auth";
 import { useCharacter } from "@/components/use-character";
-import { focus, titleClass } from "@/components/ui";
+import { titleClass } from "@/components/ui";
 import { withPreview } from "@/lib/auth/preview";
-import { signInWithGoogle } from "@/lib/auth/store";
 import { characterById, type CharacterId } from "@/lib/characters";
 import { lobbyDisplayName, lobbyStatItems } from "@/lib/lobby/profile";
 import { useMyRecords } from "./use-my-records";
@@ -47,9 +44,9 @@ export function CharacterPanel() {
             {name}
           </p>
           <LoginStatus />
-          <Link href={withPreview("/me", preview)} className={`w-fit text-sm text-muted underline underline-offset-4 hover:text-fg ${focus}`}>
-            마이룸에서 바꾸기
-          </Link>
+          <KeycapLink href={withPreview("/me", preview)} size="sm" className="mt-1 w-fit font-medium">
+            마이룸
+          </KeycapLink>
           {/* 모바일: 이름 옆에 작은 기록 */}
           <StatGrid stats={stats} className="mt-1 lg:hidden" />
         </div>
@@ -57,21 +54,6 @@ export function CharacterPanel() {
 
       <StatGrid stats={stats} className="hidden lg:grid" />
 
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
-        <p className="text-muted">
-          {signedIn
-            ? "연습과 대결 기록이 저장돼요."
-            : auth.status === "disabled"
-              ? "데모 모드에서는 기록이 저장되지 않아요."
-              : "로그인하면 기록이 저장돼요."}
-        </p>
-        <Link
-          href={withPreview("/me", preview)}
-          className="inline-flex items-center gap-1.5 rounded-md font-medium underline decoration-2 underline-offset-4 hover:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
-        >
-          마이룸
-        </Link>
-      </div>
     </SketchPanel>
   );
 }
@@ -81,17 +63,7 @@ function LoginStatus() {
   if (auth.status === "signedIn") {
     return <p className="text-sm text-muted">구글 로그인{auth.preview ? " (미리보기)" : ""}</p>;
   }
-  return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
-      <span>게스트</span>
-      {auth.status === "signedOut" && (
-        <Keycap size="sm" onClick={() => void signInWithGoogle("/")} className="gap-1.5 font-medium">
-          <GoogleIcon className="h-4 w-4" />
-          구글로 로그인
-        </Keycap>
-      )}
-    </div>
-  );
+  return <p className="text-sm text-muted">게스트</p>;
 }
 
 /** 큰 캐릭터 + (데스크톱) 떠다니는 키캡 소품. 둥실거림은 모바일에서도, 패럴랙스는 마우스에서만 */

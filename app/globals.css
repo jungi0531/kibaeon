@@ -273,21 +273,6 @@ body {
     transform: translateY(1px);
     box-shadow: 0 2px 0 var(--kc-edge);
   }
-  /* 키캡 왼쪽 위 각인 (예: Enter, ㅁ) — 진짜 키캡처럼 */
-  .keycap-legend {
-    position: absolute;
-    top: calc(var(--kc-wall-top) + 3px);
-    left: calc(var(--kc-wall-x) + 5px);
-    font-family: var(--font-mono);
-    font-size: 10px;
-    font-weight: 400;
-    line-height: 1.1;
-    letter-spacing: 0.02em;
-    color: color-mix(in srgb, currentColor 55%, transparent);
-    pointer-events: none;
-    transition: left 50ms ease-out;
-  }
-
   /* 입력창: 종이에 눌러 쓴 칸 */
   .paper-field {
     border: 2px solid var(--color-border);

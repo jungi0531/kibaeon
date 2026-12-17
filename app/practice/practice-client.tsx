@@ -166,7 +166,7 @@ function ResultPanel({
         <ResultItem label="걸린 시간" value={formatSeconds(result.timeMs)} />
       </dl>
       <div className="grid grid-cols-1 gap-2 lg:grid-cols-3 lg:gap-4">
-        <Keycap ref={nextRef} variant="primary" size="lg" legend="Enter" onClick={onNext}>
+        <Keycap ref={nextRef} variant="primary" size="lg" onClick={onNext}>
           다음 문장
         </Keycap>
         <Keycap size="lg" onClick={onRetry}>

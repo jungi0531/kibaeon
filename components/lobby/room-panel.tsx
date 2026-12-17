@@ -1,8 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { CodeJoinForm, CreateRoomForm } from "@/components/duel/room-entry";
 import { BoltIcon, CrownIcon, HourglassIcon, PeopleIcon } from "@/components/paper/icons";
 import { Keycap, KeycapLink } from "@/components/paper/keycap";
@@ -11,46 +10,21 @@ import { SketchPanel, SketchRule } from "@/components/paper/sketch-panel";
 import { titleClass } from "@/components/ui";
 import { characterById } from "@/lib/characters";
 import { canJoin, type LobbyEntry } from "@/lib/lobby/listing";
-import { LOBBY_SHORTCUTS, lobbyShortcut, type LobbyAction } from "@/lib/lobby/shortcuts";
 import { isDemoMode } from "@/lib/supabase/config";
 import { useLobbyEntries } from "./use-lobby-entries";
 
 type Sheet = "create" | "code" | null;
 
-const isEditable = (target: EventTarget | null): boolean =>
-  target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
-
 /** 로비 오른쪽: 방 만들기·코드로 입장·혼자 연습 키캡 + 열린 방 목록 */
 export function RoomPanel() {
-  const router = useRouter();
   const [sheet, setSheet] = useState<Sheet>(null);
   const toggle = (next: Exclude<Sheet, null>) => setSheet((cur) => (cur === next ? null : next));
-
-  // 키캡 각인과 같은 단축키(N·J·P)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const action: LobbyAction | null = lobbyShortcut({
-        code: e.code,
-        editable: isEditable(e.target),
-        composing: e.isComposing || e.keyCode === 229,
-        modifier: e.ctrlKey || e.metaKey || e.altKey,
-        repeat: e.repeat,
-      });
-      if (!action) return;
-      e.preventDefault();
-      if (action === "practice") router.push("/practice");
-      else setSheet((cur) => (cur === action ? null : action));
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [router]);
 
   return (
     <SketchPanel aria-labelledby="room-list-title" className="flex flex-col gap-4 p-4 lg:min-h-[36rem] lg:gap-6 lg:p-8">
       <div className="grid grid-cols-3 gap-2 lg:gap-4">
         <Keycap
           variant="primary"
-          legend={LOBBY_SHORTCUTS.create.legend}
           aria-expanded={sheet === "create"}
           aria-controls="lobby-sheet"
           data-pressed={sheet === "create"}
@@ -60,7 +34,6 @@ export function RoomPanel() {
           방 만들기
         </Keycap>
         <Keycap
-          legend={LOBBY_SHORTCUTS.code.legend}
           aria-expanded={sheet === "code"}
           aria-controls="lobby-sheet"
           data-pressed={sheet === "code"}
@@ -69,7 +42,7 @@ export function RoomPanel() {
         >
           코드로 입장
         </Keycap>
-        <KeycapLink href="/practice" legend={LOBBY_SHORTCUTS.practice.legend} className="px-1 text-sm whitespace-nowrap lg:min-h-16 lg:text-lg">
+        <KeycapLink href="/practice" className="px-1 text-sm whitespace-nowrap lg:min-h-16 lg:text-lg">
           혼자 연습
         </KeycapLink>
       </div>
@@ -79,7 +52,7 @@ export function RoomPanel() {
           <SketchPanel tone="soft" className="flex flex-col gap-3 p-4 [--sketch-fill:var(--color-bg)] lg:p-6">
             <div className="flex items-center justify-between gap-2">
               <h3 className={`${titleClass} text-2xl`}>{sheet === "create" ? "방 만들기" : "코드로 입장"}</h3>
-              <Keycap size="sm" legend="Esc" onClick={() => setSheet(null)} className="min-w-16 pt-3 font-medium">
+              <Keycap size="sm" onClick={() => setSheet(null)} className="min-w-16 pt-3 font-medium">
                 닫기
               </Keycap>
             </div>

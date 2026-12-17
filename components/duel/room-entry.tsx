@@ -59,7 +59,7 @@ export function CreateRoomForm() {
     return (
       <div className="flex flex-col gap-3">
         <p className="text-sm">방을 만들기 전에 다른 사람에게 보일 닉네임을 정해요.</p>
-        <KeycapLink href={welcomeHref("/duel")} variant="primary" size="lg" legend="Enter" className="w-full">
+        <KeycapLink href={welcomeHref("/duel")} variant="primary" size="lg" className="w-full">
           닉네임 정하기
         </KeycapLink>
       </div>
@@ -77,7 +77,7 @@ export function CreateRoomForm() {
           </Link>
         </p>
         {checkbox}
-        <Keycap variant="primary" size="lg" legend="Enter" onClick={() => createRoom(nickname, open)} className="w-full">
+        <Keycap variant="primary" size="lg" onClick={() => createRoom(nickname, open)} className="w-full">
           방 만들기
         </Keycap>
       </div>
@@ -125,7 +125,7 @@ export function CodeJoinForm({ autoFocus = false }: { autoFocus?: boolean }) {
           className={`${textFieldClass} font-mono tracking-widest uppercase`}
         />
       </label>
-      <Keycap type="submit" legend="Enter" disabled={!valid} className="w-full">
+      <Keycap type="submit" disabled={!valid} className="w-full">
         들어가기
       </Keycap>
     </form>
