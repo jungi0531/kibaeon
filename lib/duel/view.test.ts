@@ -9,6 +9,8 @@ import {
   matchResultRow,
   meFirst,
   rematchControl,
+  playClock,
+  playClockKey,
   resultHeadline,
   secondsLeft,
 } from "./view";
@@ -165,5 +167,55 @@ describe("inviteUrl", () => {
     expect(inviteUrl("https://kibaeon.vercel.app", "K7P2QX")).toBe("https://kibaeon.vercel.app/duel/K7P2QX");
     expect(inviteUrl("http://localhost:3000/", "K7P2QX")).toBe("http://localhost:3000/duel/K7P2QX");
     expect(inviteUrl("", "K7P2QX")).toBe("/duel/K7P2QX");
+  });
+});
+
+describe("playClock / playClockKey (경기 화면 표시용 시계)", () => {
+  const counting = () =>
+    run(createDuelState(A.playerId), presence([A, B]), {
+      type: "event",
+      event: { type: "start", playerId: A.playerId, round: 0, sentenceId: 1, startAt: COUNTDOWN_MS },
+      now: 0,
+    });
+
+  it("카운트다운 중: 남은 초(올림), 경과는 0", () => {
+    const s = counting();
+    expect(s.phase).toBe("countdown");
+    expect(playClock(s, 0, null)).toEqual({ countdown: 3, elapsedMs: 0, goneLeft: null, graceLeft: null });
+    expect(playClock(s, 2_001, null).countdown).toBe(1);
+    expect(playClock(s, 2_001, null).elapsedMs).toBe(0);
+  });
+
+  it("경기 중: 경과 = now - startAt, 시작 전 시각이면 0", () => {
+    const s = playing();
+    expect(s.phase).toBe("playing");
+    expect(playClock(s, 3_000, null).elapsedMs).toBe(0);
+    expect(playClock(s, 2_990, null).elapsedMs).toBe(0);
+    expect(playClock(s, 15_345, null)).toEqual({ countdown: 0, elapsedMs: 12_345, goneLeft: null, graceLeft: null });
+  });
+
+  it("완주하면 경과는 완주 시각에서 멈춘다", () => {
+    const s = playing();
+    expect(playClock(s, 20_000, 8_000).elapsedMs).toBe(5_000);
+    expect(playClockKey(s, 20_000, 8_000)).toBe(playClockKey(s, 30_000, 8_000));
+  });
+
+  it("상대 완주 후 마감 남은 초", () => {
+    const s = run(playing(), finishOf(B.playerId, 5_000, 10_000));
+    expect(playClock(s, 10_000, null).graceLeft).toBe(FINISH_GRACE_MS / 1000);
+  });
+
+  it("상대 연결 끊김 대기 남은 초", () => {
+    const s = run(playing(), presence([A], 10_000));
+    expect(playClock(s, 10_000, null).goneLeft).toBe(RECONNECT_GRACE_MS / 1000);
+  });
+
+  it("키는 화면에 보이는 값이 바뀔 때만 바뀐다", () => {
+    const s = playing();
+    expect(playClockKey(s, 3_000, null)).toBe(playClockKey(s, 3_049, null));
+    expect(playClockKey(s, 3_049, null)).not.toBe(playClockKey(s, 3_051, null));
+    const c = counting();
+    expect(playClockKey(c, 0, null)).toBe(playClockKey(c, 999, null));
+    expect(playClockKey(c, 999, null)).not.toBe(playClockKey(c, 1_001, null));
   });
 });

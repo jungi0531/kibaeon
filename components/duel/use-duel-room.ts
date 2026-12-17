@@ -15,7 +15,6 @@ import { getRealtimeAdapter, type ConnectionStatus, type LocalPresence, type Rea
 export function useDuelRoom(code: string, guest: Guest, auth: AuthState) {
   const [state, dispatch] = useReducer(duelReducer, guest.playerId, createDuelState);
   const [connection, setConnection] = useState<ConnectionStatus>("connecting");
-  const [now, setNow] = useState(0);
   const roomRef = useRef<RealtimeRoom | null>(null);
   const metaRef = useRef<LocalPresence | null>(null);
   const lastSentenceRef = useRef<number | undefined>(undefined);
@@ -76,14 +75,12 @@ export function useDuelRoom(code: string, guest: Guest, auth: AuthState) {
     if (state.sentenceId !== null) lastSentenceRef.current = state.sentenceId;
   }, [state.sentenceId]);
 
-  // 카운트다운·경기 중 시계
+  // 카운트다운·경기 중 상태 머신 tick(시작·마감 판정). 화면 시계는 play.tsx 의 useDisplayClock 이 따로 돌린다
   const ticking = state.phase === "countdown" || state.phase === "playing";
   useEffect(() => {
     if (!ticking) return;
     const timer = window.setInterval(() => {
-      const at = Date.now();
-      setNow(at);
-      dispatch({ type: "tick", now: at });
+      dispatch({ type: "tick", now: Date.now() });
     }, 100);
     return () => window.clearInterval(timer);
   }, [ticking]);
@@ -105,5 +102,5 @@ export function useDuelRoom(code: string, guest: Guest, auth: AuthState) {
     void (save.kind === "member" ? saveRecord(save.row) : recordMatchResult(save.row));
   }, [state, code, guest.nickname, auth]);
 
-  return { state, status, connection, now, send, setReady };
+  return { state, status, connection, send, setReady };
 }
