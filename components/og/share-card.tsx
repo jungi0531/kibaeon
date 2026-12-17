@@ -10,8 +10,6 @@ export const SHARE_SIZE = { width: 1200, height: 630 };
 const ink = "#3f3428";
 const muted = "#84725d";
 const paper = "#f7f1e6";
-const rule = "#ece2cf";
-const margin = "#e9c9a8";
 const key = { face: "#efe4cf", side: "#cdb68e", edge: "#8f7656" };
 const primary = { face: "#e8b86d", side: "#c9944a", edge: "#9a6a2c" };
 
@@ -79,21 +77,29 @@ async function loadAsset(...segments: string[]): Promise<Buffer | null> {
 }
 
 export async function renderShareCard(): Promise<ImageResponse> {
-  const [sans, title] = await Promise.all([loadAsset("fonts", "NotoSansKR-Bold-og.ttf"), loadAsset("og", "title-kibaeon.png")]);
+  const [sans, title, grain] = await Promise.all([
+    loadAsset("fonts", "NotoSansKR-Bold-og.ttf"),
+    loadAsset("og", "title-kibaeon.png"),
+    loadAsset("og", "paper-grain.png"),
+  ]);
   const fonts = sans ? [{ name: "Noto Sans KR", data: sans, weight: 700 as const, style: "normal" as const }] : [];
-
-  const lines = Array.from({ length: Math.floor(SHARE_SIZE.height / 42) }, (_, i) => 40 + i * 42);
 
   return new ImageResponse(
     (
       <div style={{ position: "relative", display: "flex", width: "100%", height: "100%", background: paper, color: ink, fontFamily: "Noto Sans KR" }}>
-        {/* 종이 결: 옅은 줄 + 여백선 (단색 도형만) */}
-        {lines.map((top) => (
-          <div key={top} style={{ position: "absolute", left: 0, right: 0, top, height: 2, background: rule }} />
-        ))}
-        <div style={{ position: "absolute", top: 0, bottom: 0, left: 96, width: 3, background: margin }} />
+        {/* 사이트 배경과 같은 따뜻한 종이(#f7f1e6) + 아주 옅은 종이 결. 공책 줄·여백선은 쓰지 않는다 */}
+        {grain ? (
+          // eslint-disable-next-line @next/next/no-img-element -- next/og 는 <img> 만 그린다
+          <img
+            src={`data:image/png;base64,${grain.toString("base64")}`}
+            alt=""
+            width={SHARE_SIZE.width}
+            height={SHARE_SIZE.height}
+            style={{ position: "absolute", top: 0, left: 0 }}
+          />
+        ) : null}
 
-        <div style={{ position: "relative", display: "flex", flexDirection: "column", justifyContent: "center", flex: 1, padding: "0 0 0 150px" }}>
+        <div style={{ position: "relative", display: "flex", flexDirection: "column", justifyContent: "center", flex: 1, padding: "0 0 0 120px" }}>
           {/*
             손글씨 제목은 Gaegu 로 미리 그린 PNG.
             satori 는 Gaegu 의 '온' 처럼 획이 겹친 글자를 깨뜨려 그려서 글꼴 대신 그림을 쓴다.
@@ -124,7 +130,7 @@ export async function renderShareCard(): Promise<ImageResponse> {
           </div>
         </div>
 
-        <div style={{ position: "absolute", left: 150, bottom: 34, display: "flex", fontSize: 30, fontWeight: 700, color: muted }}>{SITE_HOST}</div>
+        <div style={{ position: "absolute", left: 120, bottom: 34, display: "flex", fontSize: 30, fontWeight: 700, color: muted }}>{SITE_HOST}</div>
       </div>
     ),
     { ...SHARE_SIZE, fonts },
