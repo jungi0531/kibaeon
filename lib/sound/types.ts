@@ -7,4 +7,6 @@ export interface SoundPack {
   play: (volume: number) => void;
   /** 사용자 제스처(포커스·탭) 시점에 미리 불러오기. 선택 */
   prepare?: () => Promise<void>;
+  /** 페이지가 열릴 때 미리 받아 디코딩해 두기(사용자 동작 불필요). 선택 */
+  preload?: () => Promise<void>;
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { playKeySound, prepareSound } from "@/lib/sound";
+import { playKeySound, preloadSounds, prepareSound } from "@/lib/sound";
 
 /**
  * 모든 키캡(.keycap) 버튼·링크를 누르는 순간 키 소리를 낸다.
@@ -12,6 +12,8 @@ import { playKeySound, prepareSound } from "@/lib/sound";
  */
 export function KeycapSound() {
   useEffect(() => {
+    // 첫 누름부터 소리가 나도록 페이지가 열릴 때 미리 받아 디코딩해 둔다
+    preloadSounds();
     const keycapOf = (target: EventTarget | null): Element | null => {
       if (!(target instanceof Element)) return null;
       const el = target.closest(".keycap");

@@ -1,4 +1,4 @@
-import { getSoundPack } from "./packs";
+import { SOUND_PACKS, getSoundPack } from "./packs";
 import { getSoundSettings } from "./settings";
 
 export type { SoundPack } from "./types";
@@ -15,4 +15,9 @@ export const playKeySound = (): void => {
 export const prepareSound = (): void => {
   const { pack } = getSoundSettings();
   void getSoundPack(pack)?.prepare?.();
+};
+
+/** 페이지가 열릴 때 호출: 모든 팩의 소리를 미리 받아 디코딩해 둔다 */
+export const preloadSounds = (): void => {
+  for (const pack of SOUND_PACKS) void pack.preload?.();
 };
