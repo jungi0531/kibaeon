@@ -1,0 +1,236 @@
+# 키배온 리뉴얼 계획
+
+## 1. 단계
+
+### Stage 0 — 정리와 뼈대 (완료)
+
+- 옛 `kibaeon-frontend`, `kibaeon-backend` 삭제 (`legacy/spring-react` 브랜치에 보존).
+- 루트에 Next.js(App Router) + TypeScript + Tailwind v4 + ESLint + Vitest 구성.
+- 자산 보존: 키캡 캐릭터 → `public/characters/`, 키보드 사운드 → `public/sounds/retro/`.
+- 옛 `PracticePage.tsx`의 자모 타수 계산을 `lib/hangul.ts`로 이식·보완하고 테스트 작성.
+- 자리만 잡은 홈(`/`)과 준비 중 페이지(`/practice`, `/duel`).
+- `CLAUDE.md`, 이 문서, README.
+
+### Stage 1 — 혼자 연습 (`/practice`) (완료)
+
+- 문장 목록은 **코드 안의 정적 목록**(`lib/sentences.ts`, `{ id, text }`, 직접 지은 46문장). 옛 앱은 DB에만 있었고 시드 데이터가 없어서 새로 작성했다. 대결 때도 `sentenceId`로 같은 문장을 가리킨다. id는 배열 순서이므로 새 문장은 끝에만 추가한다. `/practice?s={id}`로 특정 문장을 지정할 수 있다.
+- 문장 표시: 목표 문장을 글자별로 칠한다(맞음/틀림/입력 중/아직, 현재 위치 밑줄). 아래 2장 "글자 표시" 참고.
+- 입력창은 **숨기지 않고 보이는 `<input>`**으로 했다. iOS에서 숨긴 input의 포커스·키보드 문제를 피하기 위해서다. composition 이벤트 처리, autoComplete/autoCorrect/autoCapitalize/spellCheck 끔, 붙여넣기·끌어놓기 막음.
+- Enter: 조합 중이면 IME 확정에 맡기고, 아니면 기본 동작을 막고 완료 조건이면 완료 처리.
+- 실시간 타수(타/분)·정확도·시간·진행률 막대 → 결과 화면(타수, 정확도, 걸린 시간 / 다음 문장·다시하기·홈으로). 결과 화면에서는 "다음 문장"에 포커스가 가서 Enter로 바로 넘어간다.
+- 모바일은 콘텐츠를 화면 위쪽에 몰아 가상 키보드가 올라와도 문장과 입력창이 보이게 했다.
+- 키보드 사운드(`lib/sound`): `SoundPack { id, label, play(volume), prepare? }` 인터페이스. 지금은 `retro` 하나와 끄기. 설정은 `localStorage`의 `kibaeon:sound`(`{ pack, volume }`)에 저장하고, 화면 위쪽 토글로 바꾼다. 재생은 옛 `utils/sound.ts` 방식(Web Audio API, 첫 상호작용 후 `AudioContext` 생성, 버퍼 디코딩 후 매번 새 `BufferSource`+`GainNode`, `localStorage`에 on/off·볼륨) 이식. 파일 경로는 `/sounds/retro/vintage_keyboard_sound.wav`. SSR에서 `document`/`AudioContext`를 건드리지 않도록 클라이언트 전용으로.
+- 모바일 390px / 데스크톱 1440px 동시 대응.
+
+### Stage 2 — 1:1 대결 (`/duel`, `/duel/[code]`) (완료)
+
+- `/duel`: 닉네임 입력 → **방 만들기**(코드 생성, `rooms`에 기록 시도 후 이동) 또는 **코드로 들어가기**.
+- `/duel/[code]`: 닉네임이 없으면 닉네임만 받고 입장(회원가입 없음). 잘못된 코드는 404.
+  - **대기실**: 초대 링크 공유(`navigator.share` 지원 시) / 복사(클립보드), 참가자 2칸(방장·준비 표시), 준비 토글, 닉네임 바꾸기.
+  - **경기**: 3·2·1 카운트다운(그동안 입력창 읽기 전용) → 연습 모드와 같은 입력·IME·채점(`components/typing.tsx`의 `useTypingSession`) → 나/상대 진행률 막대. 데스크톱은 왼쪽 내 영역, 오른쪽 진행 상황 패널. 모바일은 진행률 막대를 위에 두고 문장·입력창을 키보드 위에 둔다.
+  - **결과**: 승패·무승부·부전승, 두 사람의 타수·정확도·시간(미완주 표시), 다시 하기(재대결) / 홈으로.
+  - 세 번째 입장자: "방이 가득 찼어요".
+- 코드 구성:
+  - `lib/duel/protocol.ts`: 페이로드 타입·검증·상수
+  - `lib/duel/machine.ts`: 상태 머신 리듀서·선택자
+  - `lib/duel/room-code.ts`, `lib/duel/identity.ts`, `lib/duel/guest-store.ts`
+  - `lib/realtime/`: 어댑터 인터페이스, `supabase.ts`, `demo.ts`
+  - `lib/duel/records.ts`: 선택적 DB 기록
+  - `components/duel/use-duel-room.ts`: 연결과 리듀서를 잇는 훅
+- `supabase/migrations/`: `rooms`, `match_results` + RLS.
+
+### Stage 3 — 선택적 구글 로그인·기록 (완료)
+
+- **인증**: Supabase Auth의 Google 프로바이더만 쓴다(이메일·매직 링크·익명 없음).
+  - `@supabase/ssr`로 브라우저(`lib/supabase/client.ts`)·서버(`lib/supabase/server.ts`) 클라이언트를 만들고, 세션 갱신은 `proxy.ts`가 맡는다.
+  - OAuth 콜백 `app/auth/callback/route.ts`에서 `exchangeCodeForSession`을 하고, `next`는 `safeNextPath`가 같은 사이트 경로만 허용한다.
+- **헤더**(`components/site-header.tsx`): 모든 화면 위쪽. 로그아웃 상태면 "구글로 로그인", 로그인 상태면 닉네임 + 내 기록 + 로그아웃. 데모 모드에서는 로그인 영역을 숨긴다.
+- **프로필**: 첫 로그인 때 앱이 `profiles` 행을 만든다. 기본 닉네임 = 구글 `full_name` → `name` → 이메일 앞부분 → "플레이어"를 닉네임 규칙(1~12자)에 맞게 다듬은 값(`defaultNickname`). `/me`에서 바꿀 수 있다.
+  - 대결·연습에서는 로그인 상태면 프로필 닉네임을 쓴다(`effectiveGuest`). 실시간 신원 `playerId`는 게스트 uuid를 유지하고, 없으면 자동으로 만들어 닉네임 입력 없이 입장한다.
+- **기록**(`match_results` 확장):
+  - 로그인 상태면 연습 결과와 대결 결과를 저장한다(`practiceRecordRow`, `duelRecordRow`, `duelRowToSave`). 저장 전에 DB 제약과 같은 규칙으로 검증한다(`validateRecordInsert`).
+  - 대결은 못 끝내고 진 경기도 패배로 남긴다(수치 없음). 부전승은 `by_forfeit`로 표시한다.
+  - 비로그인·데모는 예전처럼 게스트 기록(완주했을 때만), 미리보기는 저장하지 않는다.
+- **내 기록**(`/me`): 최근 20개(날짜·모드·타수·정확도·시간·결과), 최고 타수, 평균 정확도(완주 기록만), 대결 승·패·무. 최근 500개를 불러와 집계한다(`summarize`). 비로그인이면 로그인 안내, 데모 모드면 로그인 기능이 없다는 안내를 보여 준다.
+- **미리보기**: 개발 환경 + `?preview=1`일 때만 가짜 로그인과 가짜 기록(`lib/auth/preview.ts`).
+
+### 이후 (미정)
+
+- 문장 카테고리/길이 선택, 개인 기록(localStorage).
+- 관전, 3인 이상 방, 랭킹 등은 필요할 때 검토.
+- 범위 밖 유지: 비주얼 컨셉, 새 이미지, 사운드팩, 아이콘/OG.
+
+## 2. 타수·정확도 정의 (`lib/hangul.ts`, `lib/practice.ts`)
+
+- **자모(타)**: 두벌식 키 입력 기준. 완성형 음절 = 초성 1 + 중성 1~2 + 종성 0~2. 겹모음(ㅘ 등)·겹받침(ㄳ 등)은 2타, 된소리(ㄲ 등)는 1타. 한글 외 문자·공백은 1타.
+  - 옛 코드는 음절을 2/3타로만 셌다. 보완한 점이므로 옛 기록과 수치가 약간 다를 수 있다.
+- **자모 스트림**: 문자열을 위 규칙으로 펼친 자모 배열. 한글 IME 조합은 스트림의 앞부분을 유지한다(ㅎ → 하 → 한 → 하나 = `ㅎ|ㅏ|ㄴ|ㅏ`). 그래서 조합 중간 상태를 따로 다루지 않고도 판정할 수 있다.
+
+### 정확도 (확정): 진행 중 실수 반영, 키 입력 단위
+
+입력값이 바뀔 때마다(`applyInput`):
+
+1. 이전 입력과 새 입력의 자모 스트림에서 **공통 접두부 길이**를 구한다.
+2. 그 뒤로 **새로 생긴 자모 하나하나를 1타**로 센다(`keystrokes += 새 자모 수`). 지우기(스트림이 짧아짐)는 타 수를 줄이지 않는다.
+3. 새 자모가 **목표 자모 스트림의 같은 위치와 같으면 정타**(`correctKeystrokes += 1`).
+4. **정확도(%) = round(정타 / 전체 타 × 100)**. 아직 안 쳤으면 100.
+
+따라서 틀렸다가 지우고 고쳐 쳐도 처음 틀린 타는 정확도에 남는다. 예) 목표 `가나`: ㄱ·가·간·가너(ㅓ 오타)·간(지움)·가나 → 5타 중 4정타 = 80%.
+모바일의 단어 단위 입력이나 자동 수정처럼 여러 글자가 한 번에 바뀌어도 바뀐 지점부터 다시 세므로 일관된다.
+
+### 그 밖의 수치
+
+- **타수(타/분)**:
+  - 실시간: 현재 입력값의 자모 수 × 60000 / 경과 ms. 경과 1초 미만이면 0으로 표시해 첫 타에서 수치가 튀지 않게 한다.
+  - 결과: 목표 문장 자모 수 × 60000 / 걸린 ms.
+  - 경과 시간이 0 이하이면 0.
+- **시작 시각**: 연습은 첫 자모를 입력한 순간. 대결은 `startAt`.
+- **진행률(0~1)** = 목표와 일치하는 앞부분 자모 수 / 목표 자모 수. 대결의 `progress` 페이로드도 이 값을 쓴다. `typedJamo`는 현재 입력 자모 수, `correctJamo`는 일치하는 앞부분 자모 수.
+- **완료**: 조합이 끝난 상태(composition 중 아님)에서 입력값이 목표와 정확히 같을 때만. 틀린 글자가 남아 있으면 끝나지 않는다.
+  - 문장이 한글로 끝나면 마지막 글자가 조합 중으로 남는다. 이때는 Enter로 확정하거나(`compositionend`에서 판정) 문장부호를 쳐서 끝낸다. 그래서 문장 목록은 모두 문장부호로 끝난다.
+
+### 글자 표시 (`evaluateChars`)
+
+- 확정된 글자는 맞음/틀림으로 칠한다. 공백 오타도 배경색으로 보이게 한다.
+- 마지막 글자가 조합 중(composition 이벤트)이면 판정을 보류한다("입력 중" 점선 밑줄).
+- composition 이벤트가 없는 모바일 IME에 대비한 보조 규칙: 마지막 글자의 자모가 목표의 남은 자모 스트림의 앞부분이면 "입력 중"으로 본다. 예) 목표 `한`에 `ㅎ`·`하`, 목표 `하나`에 `한`.
+- 목표보다 긴 입력은 문장 끝에 취소선으로 따로 표시한다.
+
+## 3. 데이터 모델 (Supabase Postgres)
+
+실시간 진행 상황(타이핑 중 progress 등)은 **테이블에 쓰지 않고 broadcast로만** 주고받는다. DB는 방 존재 확인과 결과 기록 정도만.
+
+### `rooms`
+
+| 컬럼 | 타입 | 설명 |
+| --- | --- | --- |
+| `code` | `text` PK | 초대 코드(예: 6자리 영숫자, 헷갈리는 문자 0/O/1/I 제외) |
+| `created_at` | `timestamptz` default `now()` | |
+| `expires_at` | `timestamptz` | 예: 생성 후 24시간. 만료된 방은 입장 불가, 주기적 삭제 |
+
+- RLS: `anon`은 `insert`(code만, 서버 기본값 사용)와 `select`(code로 단건 조회) 허용, `update`/`delete` 불가.
+- 정원·호스트 같은 런타임 상태는 DB가 아니라 presence로 관리한다.
+
+### `match_results` (게스트 결과 + 로그인 사용자 기록)
+
+| 컬럼 | 타입 | 설명 |
+| --- | --- | --- |
+| `id` | `uuid` PK default `gen_random_uuid()` | |
+| `user_id` | `uuid` null → `auth.users` (on delete cascade) | 로그인 사용자 기록이면 본인 id, 게스트면 null |
+| `mode` | `text` default `'duel'` | `practice` / `duel` |
+| `room_code` | `text` null | 대결이면 필수(방 코드 형식). `rooms` FK는 두지 않는다 |
+| `sentence_id` | `int` null | |
+| `nickname` | `text` | 1~12자 |
+| `wpm` · `accuracy` · `time_ms` | `int` null | 완주했으면 모두 있고, 못 끝낸 대결이면 모두 null |
+| `finished` | `boolean` default true | |
+| `outcome` | `text` null | `win` / `lose` / `draw`. 로그인 사용자의 대결이면 필수 |
+| `by_forfeit` | `boolean` default false | 부전승 |
+| `won` | `boolean` null | 예전 게스트 행과의 호환용 |
+| `created_at` | `timestamptz` default `now()` | |
+
+- 모양 제약: 연습은 방·승패 없음. 대결은 방 코드 필수. 완주 여부와 수치가 맞아야 한다.
+- RLS:
+  - 게스트 insert는 `user_id is null`일 때만, 로그인 사용자 insert는 `user_id = auth.uid()`일 때만.
+  - select는 로그인 사용자가 자기 행만, 게스트 행은 예전처럼 최근 7일만.
+  - update/delete 정책 없음(권한도 회수).
+- 신뢰할 수 없는 클라이언트 값이므로 랭킹 용도로 쓰지 않는다.
+- **테이블이 없거나 기록이 실패해도 게임은 그대로 동작한다.**
+
+### `profiles`
+
+| 컬럼 | 타입 | 설명 |
+| --- | --- | --- |
+| `id` | `uuid` PK → `auth.users` (on delete cascade) | |
+| `nickname` | `text` | 1~12자, 앞뒤 공백 없음 |
+| `created_at` · `updated_at` | `timestamptz` | `updated_at`은 트리거로 갱신 |
+
+- RLS: 본인 행만 select/insert/update(`auth.uid() = id`), delete 없음. 행은 앱이 첫 로그인 때 upsert한다.
+
+## 4. 실시간 프로토콜
+
+### 채널
+
+- 채널 이름: **`room:{code}`** (예: `room:K7P2QX`). 방 코드는 6자리 대문자/숫자이고, 헷갈리는 `0 O 1 I`는 쓰지 않는다.
+- Supabase: `supabase.channel('room:K7P2QX', { config: { presence: { key: playerId }, broadcast: { self: false } } })`. 모든 경기 이벤트는 broadcast 이벤트 이름 **`duel`** 하나로 보내고, 종류는 `payload.type`으로 구분한다.
+- 내가 보낸 이벤트는 돌아오지 않으므로(`self: false`) 보낸 쪽은 같은 이벤트를 자기 리듀서에 직접 넣는다.
+- 데모 모드: `new BroadcastChannel('kibaeon:room:K7P2QX')`.
+  - presence 흉내: 입장 시 `hello`(받은 쪽은 즉시 자기 presence로 답함), **1초마다 heartbeat**, **3초 동안 소식이 없으면 이탈**, `pagehide`·`leave` 때 `bye`.
+- 받은 페이로드는 모두 검증(`parsePresenceMeta`, `parseDuelEvent`)하고, 형식이 틀리면 버린다.
+
+### Presence 페이로드
+
+```ts
+type PresenceMeta = {
+  playerId: string;   // 게스트 uuid
+  nickname: string;
+  ready: boolean;     // 이 라운드에 준비했는지
+  joinedAt: number;   // epoch ms. 호스트·정원 순서 결정용. 어댑터가 정하고, 같은 페이지에서는 재연결해도 유지
+  round: number;      // 지금 있는 라운드(재대결마다 +1)
+};
+```
+
+**입장 시각(`joinedAt`)은 어댑터가 정한다**(`arrivalStamp`). 기기마다 시계가 달라서, 그냥 `Date.now()`를 쓰면 시계가 느린 기기가 나중에 들어와 먼저 온 참가자를 "가득 찼어요"로 밀어낼 수 있다. 그래서:
+
+1. 채널에 붙은 뒤 기존 접속자 목록을 먼저 받는다. Supabase는 첫 presence sync, 최대 1.5초. 데모는 `hello` 응답을 150ms 동안 모은다.
+2. `joinedAt = max(내 시계, 기존 접속자 joinedAt 최대값 + 1)`로 정한 뒤 presence에 등록한다.
+3. 그 전까지는 나 자신도 목록에 넣지 않는다(잘못된 순서로 잠깐 보이지 않게).
+
+`round`를 둔 이유: 재대결 직후 상대의 presence가 아직 이전 라운드의 `ready: true`이면 바로 시작해 버릴 수 있다. 그래서 **`ready && round === 내 라운드`일 때만 준비한 것으로 본다**. 대기실에서 상대의 라운드가 더 크면(내가 늦게 들어옴) 그 라운드를 따라간다.
+
+### Broadcast 이벤트 (`event: "duel"`, 모든 페이로드에 `playerId`, `round`)
+
+| `type` | 추가 필드 | 보내는 쪽 | 설명 |
+| --- | --- | --- | --- |
+| `ready` | `ready: boolean` | 각자 | 준비/취소. presence `ready`도 함께 갱신한다(이벤트는 즉시 반영용, presence는 늦게 들어온 사람용) |
+| `start` | `sentenceId`, `startAt` | 호스트 | 둘 다 준비되면 호스트가 0.4초 뒤(그 사이 취소하면 보내지 않음) 문장을 고르고(직전 문장 제외) `startAt = Date.now() + 3000`(호스트 시계 기준 epoch ms)을 보낸다 |
+| `progress` | `typedJamo`, `correctJamo`, `progress`(0~1) | 각자 | 입력마다, **최대 10회/초로 스로틀**(trailing, 완주 시 flush해서 마지막 값은 반드시 전송) |
+| `finish` | `wpm`, `accuracy`, `timeMs` | 각자 | 완주 시. `timeMs`는 내 시계로 보정한 `startAt` 기준 |
+| `rematch` | — | 각자 | 재대결 요청. 둘 다 보내면 대기실로 |
+
+- 알 수 없는 `playerId`(presence에 없는 사람)의 이벤트, 다른 라운드의 이벤트, 경기 명단 밖 사람의 `progress`/`finish`는 무시한다.
+- **동시 start**: presence가 잠깐 어긋나 두 사람이 모두 자기가 호스트라고 보고 start를 보낼 수 있다. 같은 라운드의 start가 카운트다운 중에 또 오면 **입장 순이 더 빠른 사람의 start로 바꾼다**. 그러면 양쪽 모두 같은 start로 맞춰진다.
+- **시계 차이 보정**: 원격 start를 받으면 남은 시간 `startAt - now`를 **[2000, 3000]ms로 잘라** 내 시계 기준 시작 시각으로 쓴다(`localStartAt`). 기록은 각자 로컬에서 잰 `timeMs`로 비교한다.
+
+### 상태 머신 (`lib/duel/machine.ts`)
+
+`lobby → countdown → playing → finished → (재대결) lobby`. 순수 리듀서이고, 입력은 `presence`, `event`, `setReady`, `tick`이다.
+
+- **lobby**: 참가자 = 입장 순 앞의 2명. 호스트이고, 둘 다 준비했으면 start.
+- **countdown**: start를 받으면 그 순간의 두 참가자를 **명단(roster)으로 고정**한다. 내 준비 상태는 풀린다. `now >= startAt`이면 playing.
+- **playing**: progress·finish를 기록한다.
+  - 첫 finish가 오면 **10초 유예**(`FINISH_GRACE_MS`)를 둔다.
+  - 둘 다 끝나거나 유예가 끝나면 finished.
+- **승자 판정**:
+  - 완주하지 못한 채 나간 사람이 있으면 남은 사람의 **부전승**. **이미 완주한 사람은 나가도 부전패가 아니다**(기록대로 판정하고, 남은 사람은 완주 유예 동안 계속 칠 수 있다).
+  - 아니면 완주한 사람 중 **`timeMs`가 가장 짧은 사람**이 이긴다. 같으면 **무승부**, 한 명만 완주했으면 그 사람이 이긴다.
+  - 유예가 끝난 뒤 늦게 도착한 기록도 결과에 표시한다.
+- **finished → lobby**: 두 사람이 모두 `rematch`를 보내면 대기실로 간다.
+  - 라운드 +1, 준비 해제, 기록 초기화. 새 라운드에서 호스트가 새 문장을 고른다.
+  - 상대가 이미 나갔다면 다시 하기 버튼은 "대기실로"가 되고, 혼자 대기실로 간다. 재대결을 기다리는 중에 상대가 나가도 대기실로 간다.
+  - 내가 아직 완주 유예 중일 때 상대의 `rematch`가 먼저 도착하면 **기억해 두었다가**, 내가 결과 화면에서 누르는 순간 대기실로 간다.
+- 화면 문구·버튼 상태·남은 초·기록 행은 `lib/duel/view.ts`의 순수 함수로 계산한다.
+
+### 방 정원과 호스트
+
+- **정원 2명.** presence를 `joinedAt` 오름차순(같으면 `playerId` 사전순)으로 정렬해 **앞의 2명만 참가자**로 본다. 같은 `playerId`가 여럿이면 먼저 들어온 하나만 센다.
+- **3번째 입장 거절**: 자신이 3번째 이후로 보이면 "방이 가득 찼어요" 화면을 띄우고 즉시 채널에서 나간다. 경기 중에는 명단이 고정되어 있으므로 참가자는 밀려나지 않는다.
+- **호스트 = 먼저 들어온 사람**(정렬 1순위). 호스트만 `start`를 보낸다. 호스트가 나가면 남은 사람이 자동으로 호스트가 된다.
+
+### 연결 끊김
+
+- **대기실**: 상대가 presence에서 빠지면 목록에서 사라지고 "친구를 기다리는 중…"을 표시한다.
+- **경기 중**(카운트다운 포함): 상대가 presence에서 빠지면 **10초 재접속 대기**(`RECONNECT_GRACE_MS`)하며 "상대 연결이 끊겼어요. n초 기다리는 중…"을 표시한다.
+  - 같은 세션(같은 `joinedAt`)으로 돌아오면 계속한다.
+  - 10초가 지나면 결과 화면으로 가서 "상대가 나갔어요 — 부전승이에요"를 표시한다.
+  - 상대가 **새로고침 등으로 새 세션(다른 `joinedAt`)으로 들어오면** 경기 상태를 잃은 것이므로 즉시 부전승으로 처리한다.
+  - 단, 상대가 이미 완주했다면 끊김·새로고침은 무시하고 기록대로 판정한다.
+- **내 쪽 끊김**(Supabase): 채널 상태가 `CHANNEL_ERROR`/`TIMED_OUT`이면 "연결이 끊겼어요. 다시 연결하는 중…"을 표시한다. supabase-js가 다시 붙고, `SUBSCRIBED`가 되면 presence를 다시 track한다. 탭이 백그라운드에서 돌아오면(`visibilitychange`) presence를 다시 track한다.
+
+## 5. 게스트 신원
+
+- 닉네임을 처음 저장할 때 `crypto.randomUUID()`로 `playerId`를 만든다. 보안 컨텍스트가 아니라 `randomUUID`가 없으면 `getRandomValues`로 만든다.
+- `{ playerId, nickname }`을 키 `kibaeon:guest`에 저장한다.
+  - **Supabase 모드는 `localStorage`**: 같은 기기에서는 같은 사람으로 본다.
+  - **데모 모드는 `sessionStorage`**: 같은 브라우저의 탭끼리 다른 사람이어야 하므로. "탭 복제"는 sessionStorage까지 복사하므로 데모 테스트에는 새 탭에 주소를 붙여 넣는다.
+- 닉네임: 앞뒤 공백 제거, 연속 공백은 하나로, 최대 12자. 대기실에서 바꿀 수 있다(바꾸면 새 세션으로 다시 입장).
+- 회원가입/로그인 없음. Supabase Auth의 익명 로그인은 RLS 강화가 필요할 때 검토한다.
