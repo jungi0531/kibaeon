@@ -5,15 +5,26 @@ import { useEffect, useRef, useState } from "react";
 import { SentenceView } from "@/components/sentence-view";
 import { SoundToggle } from "@/components/sound-toggle";
 import { TypingInput, useTypingSession } from "@/components/typing";
+import { useAuth } from "@/components/use-auth";
+import { canSaveRecords } from "@/lib/auth/state";
 import { formatSeconds, liveStats, type PracticeResult } from "@/lib/practice";
+import { saveRecord } from "@/lib/records/api";
+import { practiceRecordRow } from "@/lib/records/rows";
 import { getSentence, randomSentence, type Sentence } from "@/lib/sentences";
 
 export function PracticeClient({ initialSentenceId }: { initialSentenceId: number }) {
   const [sentence, setSentence] = useState<Sentence>(() => getSentence(initialSentenceId) ?? randomSentence());
   const [round, setRound] = useState(0);
+  const auth = useAuth();
+
+  // 로그인 상태면 기록 저장(실패해도 무시)
+  const onResult = (result: PracticeResult) => {
+    if (!canSaveRecords(auth)) return;
+    void saveRecord(practiceRecordRow({ userId: auth.userId, nickname: auth.nickname, sentenceId: sentence.id, result }));
+  };
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-4 px-4 pt-3 pb-6 lg:max-w-5xl lg:gap-8 lg:px-8 lg:pt-16">
+    <main className="mx-auto flex flex-1 w-full max-w-md flex-col gap-4 px-4 pt-3 pb-6 lg:max-w-5xl lg:gap-8 lg:px-8 lg:pt-16">
       <header className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link
@@ -30,6 +41,7 @@ export function PracticeClient({ initialSentenceId }: { initialSentenceId: numbe
       <PracticeRound
         key={`${sentence.id}-${round}`}
         sentence={sentence}
+        onResult={onResult}
         onRetry={() => setRound((r) => r + 1)}
         onNext={() => {
           setSentence((current) => randomSentence(current.id));
@@ -42,10 +54,12 @@ export function PracticeClient({ initialSentenceId }: { initialSentenceId: numbe
 
 function PracticeRound({
   sentence,
+  onResult,
   onRetry,
   onNext,
 }: {
   sentence: Sentence;
+  onResult: (result: PracticeResult) => void;
   onRetry: () => void;
   onNext: () => void;
 }) {
@@ -54,7 +68,10 @@ function PracticeRound({
   const [result, setResult] = useState<PracticeResult | null>(null);
   const { session, inputProps, view } = useTypingSession(sentence.text, {
     onChange: () => setNow(Date.now()),
-    onComplete: (r) => setResult(r),
+    onComplete: (r) => {
+      setResult(r);
+      onResult(r);
+    },
   });
 
   // 경과 시간·타수 실시간 갱신

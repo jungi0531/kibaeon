@@ -4,12 +4,15 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { Guest } from "@/lib/duel/identity";
 import { createDuelState, duelReducer, roomStatus, shouldHostStart } from "@/lib/duel/machine";
 import type { DuelEvent } from "@/lib/duel/protocol";
+import type { AuthState } from "@/lib/auth/state";
 import { recordMatchResult } from "@/lib/duel/records";
-import { buildStartEvent, matchResultRow } from "@/lib/duel/view";
+import { buildStartEvent } from "@/lib/duel/view";
+import { saveRecord } from "@/lib/records/api";
+import { duelRowToSave } from "@/lib/records/rows";
 import { getRealtimeAdapter, type ConnectionStatus, type LocalPresence, type RealtimeRoom } from "@/lib/realtime";
 
 /** 실시간 방 연결 + 대결 상태 머신 */
-export function useDuelRoom(code: string, guest: Guest) {
+export function useDuelRoom(code: string, guest: Guest, auth: AuthState) {
   const [state, dispatch] = useReducer(duelReducer, guest.playerId, createDuelState);
   const [connection, setConnection] = useState<ConnectionStatus>("connecting");
   const [now, setNow] = useState(0);
@@ -92,13 +95,15 @@ export function useDuelRoom(code: string, guest: Guest) {
   }, [status]);
 
   // 결과 기록(선택). 실패해도 무시
+  // 경기 기록(로그인 → 내 기록, 비로그인 → 게스트 기록). 실패해도 무시
   const recordedRound = useRef(-1);
   useEffect(() => {
-    const row = matchResultRow(state, code, guest.nickname);
-    if (!row || recordedRound.current === state.round) return;
+    if (recordedRound.current === state.round) return;
+    const save = duelRowToSave({ state, roomCode: code, nickname: guest.nickname, auth });
+    if (!save) return;
     recordedRound.current = state.round;
-    void recordMatchResult(row);
-  }, [state, code, guest.nickname]);
+    void (save.kind === "member" ? saveRecord(save.row) : recordMatchResult(save.row));
+  }, [state, code, guest.nickname, auth]);
 
   return { state, status, connection, now, send, setReady };
 }

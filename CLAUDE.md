@@ -18,6 +18,7 @@
 | Stage 0 | 저장소 정리, Next.js 뼈대, 문서 (완료) |
 | Stage 1 | 혼자 연습 (문장 타이핑, 자모 단위 타수·정확도, 키 소리) (완료) |
 | Stage 2 | 1:1 실시간 대결 (초대 링크, 게스트 닉네임, 준비 → 카운트다운 → 경기 → 결과 → 재대결) (완료) |
+| Stage 3 | 선택적 구글 로그인 + 기록 저장 + 내 기록(`/me`) (완료) |
 
 **범위 밖** (요청이 없으면 손대지 않는다): 비주얼 컨셉 작업, 새 이미지 제작, 사운드팩, 아이콘/OG 이미지.
 기존 자산(`public/characters/` 키캡 캐릭터 PNG, `public/sounds/retro/` 키보드 사운드)은 보존만 하고, 쓰더라도 바꾸지 않는다.
@@ -25,7 +26,7 @@
 ## 스택
 
 - **Next.js (App Router) + TypeScript** — `package.json`은 저장소 루트에 있다.
-- **Supabase**: Realtime **broadcast**(경기 이벤트) / **presence**(방 참가자), Postgres + **RLS**(방 등 최소 테이블).
+- **Supabase**: Realtime **broadcast**(경기 이벤트) / **presence**(방 참가자), Postgres + **RLS**(방·프로필·기록), Auth(**Google만**, `@supabase/ssr`, 세션 갱신은 `proxy.ts`).
 - **Tailwind CSS v4** (`@tailwindcss/postcss`, 테마는 `app/globals.css`의 `@theme`).
 - 테스트: **Vitest**. 린트: ESLint (`eslint-config-next`).
 - 배포: **Vercel**.
@@ -68,6 +69,13 @@ npm run build      # 프로덕션 빌드
 
 - 비밀값·API 키를 **저장소에 절대 넣지 않는다**. 로컬 값은 `.env.local`(gitignore됨)에, 예시는 `.env.example`에 빈 값으로만.
 - 클라이언트에 노출되는 값은 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`뿐이다. service role 키는 클라이언트 코드에 쓰지 않는다. 보안은 RLS로 지킨다.
+
+### 로그인은 선택
+
+- **로그인 벽을 만들지 않는다.** 게스트는 닉네임만으로 연습·대결·초대 링크 입장을 모두 할 수 있어야 한다. 구글 로그인은 기록 저장을 위한 선택 기능이다.
+- 로그인 상태에서는 프로필 닉네임을 쓴다(실시간 신원 playerId 는 게스트 uuid 그대로).
+- 기록 저장 실패는 조용히 무시한다(게임 흐름을 막지 않는다).
+- `?preview=1` 미리보기(가짜 로그인)는 개발 환경에서만 켜진다. 프로덕션에서 켜지는 코드를 만들지 않는다.
 
 ### 데모 모드
 

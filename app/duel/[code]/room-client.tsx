@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DuelLobby } from "@/components/duel/lobby";
 import { NicknameForm } from "@/components/duel/nickname-form";
 import { DuelHeader } from "@/components/duel/page-header";
@@ -9,18 +9,30 @@ import { DuelPlay } from "@/components/duel/play";
 import { DuelResult } from "@/components/duel/result";
 import { useDuelRoom } from "@/components/duel/use-duel-room";
 import { useGuest } from "@/components/duel/use-guest";
+import { useAuth } from "@/components/use-auth";
+import { signedInProfile, type AuthState } from "@/lib/auth/state";
 import { buttonClass } from "@/components/ui";
 import { saveNickname } from "@/lib/duel/guest-store";
-import type { Guest } from "@/lib/duel/identity";
+import { effectiveGuest, type Guest } from "@/lib/duel/identity";
 
 const shell =
-  "mx-auto flex min-h-dvh w-full max-w-md flex-col gap-4 px-4 pt-3 pb-8 lg:max-w-6xl lg:gap-8 lg:px-8 lg:pt-12";
+  "mx-auto flex flex-1 w-full max-w-md flex-col gap-4 px-4 pt-3 pb-8 lg:max-w-6xl lg:gap-8 lg:px-8 lg:pt-12";
 
 export function RoomClient({ code }: { code: string }) {
-  const guest = useGuest();
+  const storedGuest = useGuest();
+  const auth = useAuth();
+  const profile = signedInProfile(auth);
   const [editing, setEditing] = useState(false);
 
-  if (guest === undefined) {
+  // 로그인했는데 실시간 신원(playerId)이 아직 없으면 프로필 닉네임으로 만든다(닉네임 입력 없이 입장)
+  useEffect(() => {
+    if (profile && storedGuest === null) saveNickname(profile.nickname);
+  }, [profile, storedGuest]);
+
+  const guest = storedGuest === undefined ? undefined : effectiveGuest(storedGuest, profile);
+  const waiting = guest === undefined || auth.status === "loading" || (profile !== null && guest === null);
+
+  if (waiting) {
     return (
       <main className={shell}>
         <DuelHeader title={`대결방 ${code}`} backHref="/duel" />
@@ -29,7 +41,7 @@ export function RoomClient({ code }: { code: string }) {
     );
   }
 
-  if (guest === null || editing) {
+  if (guest === null || (editing && !profile)) {
     return (
       <main className={shell}>
         <DuelHeader title={`대결방 ${code}`} backHref="/duel" />
@@ -54,13 +66,23 @@ export function RoomClient({ code }: { code: string }) {
   return (
     <main className={shell}>
       <DuelHeader title={`대결방 ${code}`} backHref="/duel" />
-      <DuelSession code={code} guest={guest} onEditNickname={() => setEditing(true)} />
+      <DuelSession code={code} guest={guest} auth={auth} onEditNickname={() => setEditing(true)} />
     </main>
   );
 }
 
-function DuelSession({ code, guest, onEditNickname }: { code: string; guest: Guest; onEditNickname: () => void }) {
-  const room = useDuelRoom(code, guest);
+function DuelSession({
+  code,
+  guest,
+  auth,
+  onEditNickname,
+}: {
+  code: string;
+  guest: Guest;
+  auth: AuthState;
+  onEditNickname: () => void;
+}) {
+  const room = useDuelRoom(code, guest, auth);
   const { state, status, connection } = room;
 
   if (status === "full") {
@@ -90,7 +112,7 @@ function DuelSession({ code, guest, onEditNickname }: { code: string; guest: Gue
       {status === "connecting" ? (
         <p className="text-muted">방에 들어가는 중…</p>
       ) : state.phase === "lobby" ? (
-        <DuelLobby code={code} room={room} onEditNickname={onEditNickname} />
+        <DuelLobby code={code} room={room} onEditNickname={auth.status === "signedIn" ? null : onEditNickname} />
       ) : state.phase === "finished" ? (
         <DuelResult room={room} />
       ) : (

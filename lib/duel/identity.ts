@@ -46,3 +46,9 @@ export const withNickname = (current: Guest | null, nickname: string, makeId = c
   playerId: current?.playerId ?? makeId(),
   nickname: normalizeNickname(nickname),
 });
+
+/** 로그인했으면 게스트 playerId(실시간 신원)는 유지하고 닉네임만 프로필 것으로 바꾼다 */
+export const effectiveGuest = (guest: Guest | null, profile: { nickname: string } | null): Guest | null => {
+  if (!guest || !profile) return guest;
+  return { playerId: guest.playerId, nickname: profile.nickname };
+};

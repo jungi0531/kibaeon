@@ -7,7 +7,7 @@ const entries = [
 
 export default function HomePage() {
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-10 px-5 py-12 lg:max-w-3xl lg:px-8">
+    <main className="mx-auto flex flex-1 w-full max-w-md flex-col justify-center gap-10 px-5 py-12 lg:max-w-3xl lg:px-8">
       <header className="flex flex-col gap-2 text-center lg:gap-3">
         <h1 className="text-4xl font-bold tracking-tight lg:text-6xl">키배온</h1>
         <p className="text-base text-muted lg:text-lg">친구와 1:1 실시간 한글 타자 대결</p>

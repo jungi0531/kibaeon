@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { buttonClass } from "@/components/ui";
 import { inviteUrl, lobbyHint, lobbySeats } from "@/lib/duel/view";
@@ -7,7 +8,8 @@ import type { useDuelRoom } from "./use-duel-room";
 
 type Room = ReturnType<typeof useDuelRoom>;
 
-export function DuelLobby({ code, room, onEditNickname }: { code: string; room: Room; onEditNickname: () => void }) {
+/** onEditNickname 이 null 이면(로그인) 닉네임은 내 기록 페이지에서 바꾼다 */
+export function DuelLobby({ code, room, onEditNickname }: { code: string; room: Room; onEditNickname: (() => void) | null }) {
   const { state, setReady } = room;
   const seats = lobbySeats(state);
   const count = seats.filter(Boolean).length;
@@ -19,9 +21,15 @@ export function DuelLobby({ code, room, onEditNickname }: { code: string; room: 
       <section className="flex flex-col gap-4 rounded-xl border border-border p-5 lg:p-8">
         <div className="flex items-baseline justify-between gap-2">
           <h2 className="text-lg font-bold lg:text-2xl">참가자 {count}/2</h2>
-          <button type="button" onClick={onEditNickname} className="text-sm text-muted underline underline-offset-4 hover:text-fg">
-            닉네임 바꾸기
-          </button>
+          {onEditNickname ? (
+            <button type="button" onClick={onEditNickname} className="text-sm text-muted underline underline-offset-4 hover:text-fg">
+              닉네임 바꾸기
+            </button>
+          ) : (
+            <Link href="/me" className="text-sm text-muted underline underline-offset-4 hover:text-fg">
+              닉네임 바꾸기
+            </Link>
+          )}
         </div>
 
         <ul className="flex flex-col gap-2">

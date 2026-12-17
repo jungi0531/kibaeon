@@ -40,7 +40,10 @@ Supabase 없이 같은 브라우저의 탭 두 개로 대결을 시험할 수 �
 실제로 친구와 다른 기기에서 대결하려면 Supabase Realtime이 필요합니다. 비밀값은 저장소에 넣지 마세요. `.env.local`은 git에서 제외되어 있습니다.
 
 1. **Supabase 프로젝트 만들기**: https://supabase.com 에서 새 프로젝트를 만듭니다.
-2. **마이그레이션 실행**(선택이지만 권장): 대시보드 **SQL Editor**에서 [`supabase/migrations/20261217000000_init.sql`](supabase/migrations/20261217000000_init.sql) 내용을 붙여 넣고 실행합니다.
+2. **마이그레이션 실행**(선택이지만 권장): 대시보드 **SQL Editor**에서 `supabase/migrations/`의 파일을 **이름 순서대로** 붙여 넣고 실행합니다.
+   - [`20261217000000_init.sql`](supabase/migrations/20261217000000_init.sql): 방·게스트 대결 기록
+   - [`20261218000000_auth_records.sql`](supabase/migrations/20261218000000_auth_records.sql): 프로필·로그인 사용자 기록(구글 로그인을 쓸 때)
+   - 두 파일 모두 여러 번 실행해도 안전합니다.
    - supabase CLI를 쓴다면 `supabase link --project-ref <프로젝트 ref>` 후 `supabase db push`.
    - `rooms`, `match_results` 테이블과 RLS 정책이 생깁니다(anon은 insert와 최근 행 select만 가능, update/delete 불가).
    - 테이블이 없어도 실시간 대결은 동작합니다(기록 저장만 생략됨).
@@ -60,6 +63,34 @@ Supabase 없이 같은 브라우저의 탭 두 개로 대결을 시험할 수 �
    - **Root Directory**: 비워 두기(저장소 루트). 옛 설정(`kibaeon-frontend`)이 남아 있으면 지웁니다.
    - **Framework Preset**: **Next.js**. 옛 Vite 설정(Output Directory `dist`, 빌드 명령 `vite build` 등)이 덮어쓰기로 남아 있으면 끄고 기본값을 씁니다.
 8. **재배포**: 환경 변수는 빌드할 때 들어가므로(`NEXT_PUBLIC_*`) 설정을 바꾼 뒤 **Redeploy** 합니다.
+
+## 구글 로그인 설정
+
+구글 로그인은 **선택**입니다. 로그인하지 않아도 닉네임만으로 연습·대결·초대 링크 입장이 그대로 됩니다. 로그인하면 연습·대결 기록이 저장되고 **내 기록**(`/me`)에서 볼 수 있습니다. 이메일/비밀번호·매직 링크는 쓰지 않으므로 이메일 프로바이더 설정은 필요 없습니다.
+
+먼저 위의 "Supabase·Vercel 설정"을 마치고, 마이그레이션 `20261218000000_auth_records.sql`까지 실행해 둡니다.
+
+1. **Google Cloud 프로젝트**: https://console.cloud.google.com 에서 프로젝트를 만들거나 고릅니다.
+2. **OAuth 동의 화면**: **API 및 서비스 → OAuth 동의 화면**에서 앱 이름·지원 이메일을 넣고, 사용자 유형은 **외부**로 만듭니다. 범위는 기본(`email`, `profile`, `openid`)이면 충분합니다. 테스트 중에는 테스트 사용자에 본인 계정을 추가하거나 앱을 게시합니다.
+3. **OAuth 클라이언트 ID**: **API 및 서비스 → 사용자 인증 정보 → 사용자 인증 정보 만들기 → OAuth 클라이언트 ID**, 애플리케이션 유형은 **웹 애플리케이션**.
+   - **승인된 JavaScript 원본**: `https://<project>.supabase.co`, `http://localhost:3000`, `https://<vercel 도메인>`
+   - **승인된 리디렉션 URI**: `https://<project>.supabase.co/auth/v1/callback` (Supabase의 Google 프로바이더 화면에 나오는 Callback URL과 같은 값)
+   - 만들어진 **Client ID**와 **Client Secret**을 복사합니다. Client Secret은 저장소에 넣지 마세요(Supabase 대시보드에만 넣습니다).
+4. **Supabase에 Google 연결**: **Authentication → Sign In / Providers → Google**에서 **Enable**을 켜고 Client ID와 Client Secret을 넣고 저장합니다.
+5. **리디렉션 주소 허용**: **Authentication → URL Configuration**
+   - **Site URL**: `https://<vercel 도메인>`
+   - **Redirect URLs**: `http://localhost:3000/**`, `https://<vercel 도메인>/**` (Vercel 미리보기 배포도 쓰려면 그 도메인도 추가)
+6. **확인**: `npm run dev` 후 화면 위쪽 **구글로 로그인** → 구글 계정 선택 → 원래 보던 화면으로 돌아오면 성공입니다. 닉네임은 구글 이름으로 정해지고 **내 기록**에서 바꿀 수 있습니다.
+
+동작 방식:
+
+- 로그인 후 돌아오는 주소는 `/auth/callback`이 받습니다. 같은 사이트의 경로만 허용하므로 다른 사이트로 넘어가는 `next` 값은 무시합니다.
+- 세션 갱신은 `proxy.ts`(Next 16의 middleware)가 맡습니다.
+- Supabase 키가 없는 **데모 모드**에서는 로그인 버튼이 나오지 않고, 내 기록 페이지는 안내만 보여 줍니다.
+
+### 로그인 화면 미리보기(개발용)
+
+구글 설정 없이 로그인 상태의 헤더와 내 기록 화면을 보려면, **개발 서버**(`npm run dev`)에서 주소 뒤에 `?preview=1`을 붙입니다(예: http://localhost:3000/me?preview=1). 가짜 프로필과 가짜 기록 24개가 보이고, 아무것도 저장하지 않습니다. 프로덕션 빌드(`NODE_ENV=production`)에서는 이 기능이 켜지지 않습니다.
 
 ## 스크립트
 

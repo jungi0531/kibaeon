@@ -39,6 +39,21 @@
   - `components/duel/use-duel-room.ts`: 연결과 리듀서를 잇는 훅
 - `supabase/migrations/`: `rooms`, `match_results` + RLS.
 
+### Stage 3 — 선택적 구글 로그인·기록 (완료)
+
+- **인증**: Supabase Auth의 Google 프로바이더만 쓴다(이메일·매직 링크·익명 없음).
+  - `@supabase/ssr`로 브라우저(`lib/supabase/client.ts`)·서버(`lib/supabase/server.ts`) 클라이언트를 만들고, 세션 갱신은 `proxy.ts`가 맡는다.
+  - OAuth 콜백 `app/auth/callback/route.ts`에서 `exchangeCodeForSession`을 하고, `next`는 `safeNextPath`가 같은 사이트 경로만 허용한다.
+- **헤더**(`components/site-header.tsx`): 모든 화면 위쪽. 로그아웃 상태면 "구글로 로그인", 로그인 상태면 닉네임 + 내 기록 + 로그아웃. 데모 모드에서는 로그인 영역을 숨긴다.
+- **프로필**: 첫 로그인 때 앱이 `profiles` 행을 만든다. 기본 닉네임 = 구글 `full_name` → `name` → 이메일 앞부분 → "플레이어"를 닉네임 규칙(1~12자)에 맞게 다듬은 값(`defaultNickname`). `/me`에서 바꿀 수 있다.
+  - 대결·연습에서는 로그인 상태면 프로필 닉네임을 쓴다(`effectiveGuest`). 실시간 신원 `playerId`는 게스트 uuid를 유지하고, 없으면 자동으로 만들어 닉네임 입력 없이 입장한다.
+- **기록**(`match_results` 확장):
+  - 로그인 상태면 연습 결과와 대결 결과를 저장한다(`practiceRecordRow`, `duelRecordRow`, `duelRowToSave`). 저장 전에 DB 제약과 같은 규칙으로 검증한다(`validateRecordInsert`).
+  - 대결은 못 끝내고 진 경기도 패배로 남긴다(수치 없음). 부전승은 `by_forfeit`로 표시한다.
+  - 비로그인·데모는 예전처럼 게스트 기록(완주했을 때만), 미리보기는 저장하지 않는다.
+- **내 기록**(`/me`): 최근 20개(날짜·모드·타수·정확도·시간·결과), 최고 타수, 평균 정확도(완주 기록만), 대결 승·패·무. 최근 500개를 불러와 집계한다(`summarize`). 비로그인이면 로그인 안내, 데모 모드면 로그인 기능이 없다는 안내를 보여 준다.
+- **미리보기**: 개발 환경 + `?preview=1`일 때만 가짜 로그인과 가짜 기록(`lib/auth/preview.ts`).
+
 ### 이후 (미정)
 
 - 문장 카테고리/길이 선택, 개인 기록(localStorage).
@@ -96,23 +111,40 @@
 - RLS: `anon`은 `insert`(code만, 서버 기본값 사용)와 `select`(code로 단건 조회) 허용, `update`/`delete` 불가.
 - 정원·호스트 같은 런타임 상태는 DB가 아니라 presence로 관리한다.
 
-### `match_results` (선택)
+### `match_results` (게스트 결과 + 로그인 사용자 기록)
 
 | 컬럼 | 타입 | 설명 |
 | --- | --- | --- |
 | `id` | `uuid` PK default `gen_random_uuid()` | |
-| `room_code` | `text` | 방 코드 형식 check. `rooms` FK는 두지 않는다(방 기록이 실패해도 결과는 남도록) |
+| `user_id` | `uuid` null → `auth.users` (on delete cascade) | 로그인 사용자 기록이면 본인 id, 게스트면 null |
+| `mode` | `text` default `'duel'` | `practice` / `duel` |
+| `room_code` | `text` null | 대결이면 필수(방 코드 형식). `rooms` FK는 두지 않는다 |
+| `sentence_id` | `int` null | |
 | `nickname` | `text` | 1~12자 |
-| `wpm` | `int` | 타/분, 0~5000 |
-| `accuracy` | `int` | %, 0~100 |
-| `time_ms` | `int` | 0~3600000 |
-| `won` | `boolean` | |
+| `wpm` · `accuracy` · `time_ms` | `int` null | 완주했으면 모두 있고, 못 끝낸 대결이면 모두 null |
+| `finished` | `boolean` default true | |
+| `outcome` | `text` null | `win` / `lose` / `draw`. 로그인 사용자의 대결이면 필수 |
+| `by_forfeit` | `boolean` default false | 부전승 |
+| `won` | `boolean` null | 예전 게스트 행과의 호환용 |
 | `created_at` | `timestamptz` default `now()` | |
 
-- 각자 자기 결과만 한 줄씩 기록한다(완주했을 때만).
-- RLS: `anon`은 `insert`와 최근 7일 행 `select`만 가능, `update`/`delete` 정책 없음(권한도 회수). 신뢰할 수 없는 클라이언트 값이므로 랭킹 용도로 쓰지 않는다.
-- `rooms`의 RLS: `insert`(시각 값 범위 check)와 최근 1일 `select`만.
-- **테이블이 없거나 기록이 실패해도 대결은 그대로 동작한다**(`lib/duel/records.ts`가 오류를 무시).
+- 모양 제약: 연습은 방·승패 없음. 대결은 방 코드 필수. 완주 여부와 수치가 맞아야 한다.
+- RLS:
+  - 게스트 insert는 `user_id is null`일 때만, 로그인 사용자 insert는 `user_id = auth.uid()`일 때만.
+  - select는 로그인 사용자가 자기 행만, 게스트 행은 예전처럼 최근 7일만.
+  - update/delete 정책 없음(권한도 회수).
+- 신뢰할 수 없는 클라이언트 값이므로 랭킹 용도로 쓰지 않는다.
+- **테이블이 없거나 기록이 실패해도 게임은 그대로 동작한다.**
+
+### `profiles`
+
+| 컬럼 | 타입 | 설명 |
+| --- | --- | --- |
+| `id` | `uuid` PK → `auth.users` (on delete cascade) | |
+| `nickname` | `text` | 1~12자, 앞뒤 공백 없음 |
+| `created_at` · `updated_at` | `timestamptz` | `updated_at`은 트리거로 갱신 |
+
+- RLS: 본인 행만 select/insert/update(`auth.uid() = id`), delete 없음. 행은 앱이 첫 로그인 때 upsert한다.
 
 ## 4. 실시간 프로토콜
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createPlayerId, isValidNickname, normalizeNickname, parseGuest, withNickname } from "./identity";
+import { createPlayerId, effectiveGuest, isValidNickname, normalizeNickname, parseGuest, withNickname } from "./identity";
 
 describe("닉네임", () => {
   it("공백 정리, 최대 12자", () => {
@@ -32,5 +32,24 @@ describe("게스트 신원", () => {
 
   it("uuid 형식", () => {
     expect(createPlayerId()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  });
+});
+
+describe("effectiveGuest (로그인하면 프로필 닉네임)", () => {
+  it("로그인 안 했으면 게스트 그대로", () => {
+    const guest = { playerId: "id-00000001", nickname: "게스트" };
+    expect(effectiveGuest(guest, null)).toBe(guest);
+    expect(effectiveGuest(null, null)).toBeNull();
+  });
+
+  it("로그인했으면 playerId 는 유지하고 닉네임만 프로필 것으로", () => {
+    expect(effectiveGuest({ playerId: "id-00000001", nickname: "게스트" }, { nickname: "프로필" })).toEqual({
+      playerId: "id-00000001",
+      nickname: "프로필",
+    });
+  });
+
+  it("게스트 신원이 아직 없으면 null (먼저 playerId 를 만들어야 함)", () => {
+    expect(effectiveGuest(null, { nickname: "프로필" })).toBeNull();
   });
 });
