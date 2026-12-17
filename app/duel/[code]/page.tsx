@@ -8,7 +8,7 @@ import { RoomClient } from "./room-client";
 export const metadata: Metadata = {
   title: "대결 초대",
   robots: { index: false, follow: false },
-  // 하위 openGraph 는 루트 값을 통째로 덮으므로 공통 항목도 다시 적는다
+  // 하위 openGraph 는 루트 값을 통째로 덮으므로 공통 항목도 다시 적는다(이미지는 같은 폴더의 opengraph-image)
   openGraph: {
     type: "website",
     locale: "ko_KR",
