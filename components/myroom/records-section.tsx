@@ -10,6 +10,7 @@ import type { SignedInState } from "@/lib/auth/state";
 import { signInWithGoogle } from "@/lib/auth/store";
 import { formatSeconds } from "@/lib/practice";
 import { loadMyRecords } from "@/lib/records/load";
+import { isPlausibleResult } from "@/lib/records/plausible";
 import { formatRecordDate, modeLabel, resultLabel, summarize, type RecordEntry } from "@/lib/records/stats";
 import { MyRoomSection } from "./section";
 
@@ -71,7 +72,7 @@ function SignedInRecords({ auth }: { auth: SignedInState }) {
   return (
     <div className="flex flex-col gap-6">
       <Summary records={load.records} />
-      <RecentList records={load.records.slice(0, RECENT_COUNT)} />
+      <RecentList records={load.records.filter((r) => isPlausibleResult(r.wpm, r.timeMs)).slice(0, RECENT_COUNT)} />
     </div>
   );
 }

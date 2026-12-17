@@ -9,4 +9,6 @@ export interface SoundPack {
   prepare?: () => Promise<void>;
   /** 페이지가 열릴 때 미리 받아 디코딩해 두기(사용자 동작 불필요). 선택 */
   preload?: () => Promise<void>;
+  /** 잠든(suspended/interrupted) 컨텍스트 깨우기. 선택 */
+  unlock?: () => void;
 }

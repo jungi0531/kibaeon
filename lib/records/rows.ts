@@ -9,6 +9,7 @@ import { matchResultRow } from "@/lib/duel/view";
 import { outcome, type DuelState } from "@/lib/duel/machine";
 import { isValidRoomCode } from "@/lib/duel/room-code";
 import type { PracticeResult } from "@/lib/practice";
+import { isPlausibleResult } from "./plausible";
 
 export type RecordMode = "practice" | "duel";
 export type RecordOutcome = "win" | "lose" | "draw";
@@ -28,7 +29,7 @@ export interface RecordInsert {
   won: boolean | null;
 }
 
-export const LIMITS = { wpm: 5000, accuracy: 100, timeMs: 3_600_000 } as const;
+export const LIMITS = { wpm: 1200, accuracy: 100, timeMs: 3_600_000 } as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const intIn = (v: unknown, max: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max;
@@ -55,6 +56,7 @@ export const validateRecordInsert = (row: unknown): RecordInsert | null => {
   if (typeof row.nickname !== "string" || row.nickname.length < 1 || Array.from(row.nickname).length > NICKNAME_MAX) return null;
   if (row.sentence_id !== null && !(intIn(row.sentence_id, 100_000) && row.sentence_id > 0)) return null;
   if (!statsShapeOk(row) || !modeShapeOk(row)) return null;
+  if (!isPlausibleResult(typeof row.wpm === "number" ? row.wpm : null, typeof row.time_ms === "number" ? row.time_ms : null)) return null;
   return pickColumns(row);
 };
 

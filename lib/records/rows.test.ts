@@ -122,8 +122,8 @@ describe("validateRecordInsert", () => {
   });
 
   it("경계값", () => {
-    expect(validateRecordInsert({ ...ok, wpm: 5000, time_ms: 3_600_000, accuracy: 0 })).not.toBeNull();
-    expect(validateRecordInsert({ ...ok, wpm: 5001 })).toBeNull();
+    expect(validateRecordInsert({ ...ok, wpm: 1200, time_ms: 3_600_000, accuracy: 0 })).not.toBeNull();
+    expect(validateRecordInsert({ ...ok, wpm: 1201, time_ms: 3000 })).toBeNull();
     expect(validateRecordInsert({ ...ok, accuracy: 101 })).toBeNull();
     expect(validateRecordInsert({ ...ok, time_ms: -1 })).toBeNull();
     expect(validateRecordInsert({ ...ok, wpm: 1.5 })).toBeNull();
@@ -200,5 +200,17 @@ describe("duelRowToSave (누구의 기록으로 저장할지)", () => {
   it("경기 중이면 아무것도 저장하지 않는다", () => {
     expect(duelRowToSave({ state: playing(), roomCode: "K7P2QX", nickname: "가나", auth: member })).toBeNull();
     expect(duelRowToSave({ state: playing(), roomCode: "K7P2QX", nickname: "가나", auth: { status: "signedOut" } })).toBeNull();
+  });
+});
+
+describe("비현실적인 결과는 저장하지 않는다", () => {
+  it("1400타/분(2.2초) 연습 결과는 저장 행을 만들지 않는다", () => {
+    expect(practiceRecordRow({ userId: USER, nickname: "가나", sentenceId: 34, result: { wpm: 1400, accuracy: 100, timeMs: 2186 } })).toBeNull();
+  });
+  it("1초보다 짧은 기록은 저장하지 않는다", () => {
+    expect(practiceRecordRow({ userId: USER, nickname: "가나", sentenceId: 3, result: { wpm: 500, accuracy: 100, timeMs: 800 } })).toBeNull();
+  });
+  it("빠른 정상 기록(800타/분)은 저장한다", () => {
+    expect(practiceRecordRow({ userId: USER, nickname: "가나", sentenceId: 3, result: { wpm: 800, accuracy: 100, timeMs: 4000 } })).not.toBeNull();
   });
 });

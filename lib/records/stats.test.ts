@@ -128,3 +128,14 @@ describe("parseRecordEntry (DB 행 검증)", () => {
     expect(parseRecordEntry({ ...row, wpm: "fast" })).toBeNull();
   });
 });
+
+describe("비현실적인 기록 제외", () => {
+  it("1400타/분 같은 비현실적 기록은 최고 타수·평균·목록에서 빠진다", () => {
+    const s = summarize([
+      entry({ wpm: 1400, accuracy: 100, timeMs: 2186 }),
+      entry({ wpm: 379, accuracy: 91, timeMs: 7915 }),
+    ]);
+    expect(s.bestWpm).toBe(379);
+    expect(s.practiceCount).toBe(1);
+  });
+});
