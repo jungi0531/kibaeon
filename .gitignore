@@ -2,3 +2,25 @@
 .DS_Store
 .AppleDouble
 .LSOverride
+
+# dependencies
+/node_modules
+
+# next.js
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+
+# env (비밀값은 절대 커밋하지 않음)
+.env
+.env*.local
+
+# logs
+npm-debug.log*
+
+# vercel
+.vercel
+
+# test
+/coverage
