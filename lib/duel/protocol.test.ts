@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SENTENCES } from "@/lib/sentences";
 import { arrivalStamp, channelName, parseDuelEvent, parsePresenceMeta } from "./protocol";
 
 describe("parsePresenceMeta", () => {
@@ -117,5 +118,33 @@ describe("parseDuelEvent: slip (오타 명장면)", () => {
     expect(parseDuelEvent({ ...base, kind: "word", typed: "가".repeat(24), expected: "b" })).toMatchObject({ typed: "가".repeat(24) });
     expect(parseDuelEvent({ ...base, kind: "hanyeong", typed: "dk", expected: "안", converted: 5 })).toBeNull();
     expect(parseDuelEvent({ ...base, kind: "word", typed: "a".repeat(10_000), expected: "b" })).toBeNull();
+  });
+});
+
+describe("parsePresenceMeta: 닉네임 정리", () => {
+  const base = { playerId: "abcd-1234", ready: false, joinedAt: 1, round: 0 };
+
+  it("제어·서식 문자(방향 바꾸기·영폭 문자 등)를 뺀다", () => {
+    expect(parsePresenceMeta({ ...base, nickname: "가\u202E나\u200B다\u0007" })?.nickname).toBe("가나다");
+  });
+
+  it("빼고 나서 비면 null", () => {
+    expect(parsePresenceMeta({ ...base, nickname: "\u202E\u200B" })).toBeNull();
+    expect(parsePresenceMeta({ ...base, nickname: " \u0000 " })).toBeNull();
+  });
+});
+
+describe("parseDuelEvent: start 의 문장 번호", () => {
+  const start = (sentenceId: number) => ({ type: "start", playerId: "p", round: 0, sentenceId, startAt: 1 });
+
+  it("있는 문장만 받는다", () => {
+    expect(parseDuelEvent(start(1))).toMatchObject({ sentenceId: 1 });
+    expect(parseDuelEvent(start(SENTENCES.length))).toMatchObject({ sentenceId: SENTENCES.length });
+  });
+
+  it("모르는 문장 번호는 null", () => {
+    expect(parseDuelEvent(start(0))).toBeNull();
+    expect(parseDuelEvent(start(SENTENCES.length + 1))).toBeNull();
+    expect(parseDuelEvent(start(99_999))).toBeNull();
   });
 });

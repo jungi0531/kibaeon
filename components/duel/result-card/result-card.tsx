@@ -156,14 +156,21 @@ export function ResultCard({ state }: { state: DuelState }) {
         </div>
 
         <div className="flex flex-col gap-3">
-          <label className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border-2 border-border bg-surface px-4 py-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-fg`}>
+          <label className="group flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border-2 border-dashed border-border bg-surface px-4 py-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-fg">
+            {/* 진짜 체크박스(접근성)는 숨기고, 홈에 꽂힌 작은 키캡 스위치를 그린다. 켜면 키캡이 오른쪽으로 가고 홈이 칠해진다 */}
             <input
               type="checkbox"
               role="switch"
               checked={hideSlips}
               onChange={(e) => setHideSlips(e.target.checked)}
-              className="h-5 w-5 shrink-0 accent-[var(--color-key-primary-side)] focus-visible:outline-none"
+              className="peer sr-only"
             />
+            <span
+              aria-hidden
+              className="relative h-7 w-12 shrink-0 rounded-md border-2 border-fg bg-bg transition-colors group-has-[:checked]:bg-accent motion-reduce:transition-none"
+            >
+              <span className="absolute top-px left-px h-[18px] w-[18px] rounded-[4px] border-2 border-key-edge bg-key shadow-[0_2px_0_var(--color-key-side)] transition-transform group-has-[:checked]:translate-x-6 motion-reduce:transition-none" />
+            </span>
             <span className="flex flex-col">
               <span className="font-semibold">오타 빼고 공유</span>
               <span className="text-xs text-muted">켜면 카드에서 오타 명장면을 지워요.</span>

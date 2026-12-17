@@ -16,6 +16,7 @@ import {
   participants,
   seriesOutcome,
   type DuelState,
+  type Phase,
   type RosterEntry,
 } from "./machine";
 import { disambiguateNicknames } from "./nicknames";
@@ -108,6 +109,9 @@ export const roundNumber = (s: DuelState): number =>
   s.phase === "between" || s.phase === "finished" ? Math.max(1, s.rounds.length) : s.rounds.length + 1;
 
 /** 점수판 위 문구: 경기 중엔 몇 라운드, 판 사이엔 지금 점수, "최종" 은 시리즈가 끝났을 때만 */
+/** 타자 화면(카운트다운·경기 중)인지. 모바일에서 머리말을 접어 입력창이 가상 키보드 위에 남게 한다 */
+export const isTypingScreen = (phase: Phase): boolean => phase === "countdown" || phase === "playing";
+
 export const scoreCaption = (s: DuelState): string => {
   switch (s.phase) {
     case "lobby":

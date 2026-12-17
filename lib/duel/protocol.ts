@@ -3,6 +3,7 @@
  * 채널 `room:{code}` 의 presence 페이로드와 broadcast 이벤트(이벤트 이름은 모두 "duel", 종류는 payload.type).
  */
 import { isCharacterId, type CharacterId } from "@/lib/characters";
+import { getSentence } from "@/lib/sentences";
 import { SLIP_KINDS, SLIP_TEXT_MAX, stripUnsafeChars, type SharedSlip, type SlipKind } from "./slips";
 
 export interface PresenceMeta {
@@ -79,7 +80,8 @@ export const parsePresenceMeta = (v: unknown): PresenceMeta | null => {
   const { playerId, nickname, ready, joinedAt, round, character } = v;
   if (!str(playerId) || typeof nickname !== "string" || typeof ready !== "boolean") return null;
   if (!num(joinedAt) || !int(round, 0, 1_000_000)) return null;
-  const name = nickname.trim().slice(0, 12);
+  // 제어·서식 문자(글자 방향 뒤집기·영폭 문자 등)는 화면을 어지럽히므로 뺀다
+  const name = stripUnsafeChars(nickname).trim().slice(0, 12).trim();
   if (!name) return null;
   const meta: PresenceMeta = { playerId, nickname: name, ready, joinedAt, round };
   // 캐릭터는 꾸밈 정보라 이상한 값이면 그 필드만 버린다
@@ -94,7 +96,8 @@ export const parseDuelEvent = (v: unknown): DuelEvent | null => {
     case "ready":
       return typeof v.ready === "boolean" ? { type: "ready", playerId, round, ready: v.ready } : null;
     case "start":
-      return int(v.sentenceId, 1, 100_000) && num(v.startAt)
+      // 모르는 문장 번호면 받는 쪽이 문장을 그릴 수 없으므로 거절
+      return int(v.sentenceId, 1, 100_000) && getSentence(v.sentenceId) !== undefined && num(v.startAt)
         ? { type: "start", playerId, round, sentenceId: v.sentenceId, startAt: v.startAt }
         : null;
     case "progress":

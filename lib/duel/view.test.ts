@@ -4,6 +4,7 @@ import { COUNTDOWN_MS, FINISH_GRACE_MS, RECONNECT_GRACE_MS, type PresenceMeta } 
 import {
   buildStartEvent,
   inviteUrl,
+  isTypingScreen,
   lobbyHint,
   lobbySeats,
   matchResultRow,
@@ -207,5 +208,18 @@ describe("방 안 같은 닉네임 구분(표시용)", () => {
     const names = roomNicknames(run(createDuelState(A.playerId), presence([A, B])));
     expect(names.get(A.playerId)).toBe("가나");
     expect(names.get(B.playerId)).toBe("다라");
+  });
+});
+
+describe("isTypingScreen: 타자 화면(모바일에서 머리말을 접어 입력창을 키보드 위에 둔다)", () => {
+  it("카운트다운·경기 중만 true", () => {
+    expect(isTypingScreen("countdown")).toBe(true);
+    expect(isTypingScreen("playing")).toBe(true);
+  });
+
+  it("대기실·판 사이·결과는 false(머리말을 그대로 보인다)", () => {
+    expect(isTypingScreen("lobby")).toBe(false);
+    expect(isTypingScreen("between")).toBe(false);
+    expect(isTypingScreen("finished")).toBe(false);
   });
 });
