@@ -1,4 +1,5 @@
 import type { ComponentProps, ElementType, ReactNode } from "react";
+import { SketchOutline, SketchRuleLine } from "./sketch-outline";
 
 type Tone = "ink" | "soft" | "dashed";
 
@@ -26,13 +27,12 @@ export function SketchPanel<T extends ElementType = "section">({
   const Tag: ElementType = as ?? "section";
   return (
     <Tag className={`sketch ${toneClass[tone]} ${className}`} {...rest}>
-      <span aria-hidden className="sketch-line" />
-      {double && <span aria-hidden className="sketch-line sketch-line-2" />}
+      <SketchOutline double={double} />
       {children}
     </Tag>
   );
 }
 
 export function SketchRule({ className = "" }: { className?: string }) {
-  return <hr aria-hidden className={`sketch-rule ${className}`} />;
+  return <SketchRuleLine className={className} />;
 }

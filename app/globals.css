@@ -3,7 +3,7 @@
 /*
  * 컨셉: 손그림(색연필) + 빈티지 키보드.
  * - 종이: 따뜻한 미색 + 아주 옅은 SVG 노이즈 결(이미지 파일 없음).
- * - 선: 연필처럼 살짝 흔들리는 테두리(.sketch-line 에만 SVG 필터, 글자에는 안 씀).
+ * - 선: 연필처럼 살짝 흔들리는 테두리(장식용 SVG 곡선 경로, 글자에는 안 씀).
  * - 버튼: 베이지 키캡 + 딱딱한 아래 그림자(번짐 없음), 누르면 4px 내려간다.
  * 그라데이션·글로우·흐린 그림자 금지.
  */
@@ -120,25 +120,40 @@ body {
     isolation: isolate;
     border-radius: 10px;
   }
-  /* 테두리와 바탕을 같은 층에서 함께 흔들어 가장자리가 어긋나지 않게 한다 */
+  /* 손그림 테두리: 크기를 재서 만든 부드러운 3차 곡선 SVG 경로(lib/ui/sketch-path.ts). 필터를 쓰지 않아 계단 없이 매끈하다.
+     크기를 재기 전(서버 렌더·JS 전)에는 곧은 CSS 테두리로 대신한다 */
   .sketch-line {
     position: absolute;
     inset: 0;
     z-index: -1;
     pointer-events: none;
+    overflow: visible;
     background-color: var(--sketch-fill, var(--color-surface));
     border: 2px solid var(--color-fg);
     border-radius: inherit;
-    filter: url(#pencil);
   }
-  /* 두 번째 옅은 선: 살짝 돌려 겹쳐 그은 연필 자국 */
+  .sketch-svg[data-ready] {
+    inset: auto;
+    background: none;
+    border: 0;
+    border-radius: 0;
+  }
+  .sketch-stroke {
+    fill: var(--sketch-fill, var(--color-surface));
+    stroke: var(--color-fg);
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  /* 두 번째 옅은 선: 살짝 안쪽에 겹쳐 그은 연필 자국 */
   .sketch-line-2 {
     inset: 1px;
     border-width: 1.5px;
     background: none;
     opacity: 0.28;
-    rotate: -0.25deg;
-    filter: url(#pencil-2);
+  }
+  .sketch-line-2 .sketch-stroke {
+    fill: none;
+    stroke-width: 1.5px;
   }
   .sketch-dashed {
     --sketch-fill: transparent;
@@ -147,8 +162,15 @@ body {
     border-style: dashed;
     border-color: var(--color-muted);
   }
+  .sketch-dashed .sketch-stroke {
+    stroke: var(--color-muted);
+    stroke-dasharray: 7 5;
+  }
   .sketch-soft .sketch-line {
     border-color: var(--color-border);
+  }
+  .sketch-soft .sketch-stroke {
+    stroke: var(--color-border);
   }
   .sketch-soft .sketch-line-2 {
     display: none;
@@ -156,10 +178,19 @@ body {
 
   /* 손그림 가로줄 */
   .sketch-rule {
+    display: block;
+    width: 100%;
     height: 0;
     border: 0;
     border-top: 2px solid var(--color-border);
-    filter: url(#pencil);
+    overflow: visible;
+  }
+  .sketch-rule[data-ready] {
+    border-top: 0;
+  }
+  .sketch-rule-stroke {
+    stroke: var(--color-border);
+    stroke-linecap: round;
   }
 
   /* ---------------------------------------------------------------- 키캡 */
