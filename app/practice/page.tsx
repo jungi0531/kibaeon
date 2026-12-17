@@ -1,5 +1,16 @@
-import { ComingSoon } from "../coming-soon";
+import type { Metadata } from "next";
+import { getSentence, randomSentence } from "@/lib/sentences";
+import { PracticeClient } from "./practice-client";
 
-export default function PracticePage() {
-  return <ComingSoon title="혼자 연습" />;
+export const metadata: Metadata = { title: "혼자 연습 · 키배온" };
+
+export default async function PracticePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { s } = await searchParams;
+  const requested = Number(Array.isArray(s) ? s[0] : s);
+  const sentence = getSentence(requested) ?? randomSentence();
+  return <PracticeClient initialSentenceId={sentence.id} />;
 }

@@ -1,0 +1,10 @@
+/** 사운드팩. 나중에 mechanical / normal 등을 같은 모양으로 추가한다. */
+export interface SoundPack {
+  id: string;
+  /** UI 표시 이름(한국어) */
+  label: string;
+  /** 키 입력 소리 재생. volume 0~1 */
+  play: (volume: number) => void;
+  /** 사용자 제스처(포커스·탭) 시점에 미리 불러오기. 선택 */
+  prepare?: () => Promise<void>;
+}

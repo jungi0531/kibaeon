@@ -86,3 +86,11 @@ export const accuracy = (correctJamo: number, typedJamo: number): number => {
   if (typedJamo <= 0) return 100;
   return Math.round((correctJamo / typedJamo) * 100);
 };
+
+/** 두 배열의 공통 접두부 길이 */
+export const commonPrefixLength = <T>(a: readonly T[], b: readonly T[]): number => {
+  const max = Math.min(a.length, b.length);
+  let i = 0;
+  while (i < max && a[i] === b[i]) i++;
+  return i;
+};
