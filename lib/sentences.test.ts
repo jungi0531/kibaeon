@@ -57,3 +57,13 @@ describe("randomSentence", () => {
     }
   });
 });
+
+describe("보강: 문장", () => {
+  it("모든 문장은 문장부호로 끝난다(마지막 한글이 조합 중으로 남지 않도록)", () => {
+    for (const { text } of SENTENCES) expect(text, text).toMatch(/[.!?]$/);
+  });
+
+  it("문장이 하나뿐인 목록이 아니므로 excludeId 를 줘도 항상 다른 문장을 찾는다", () => {
+    for (const s of SENTENCES) expect(randomSentence(s.id, () => 0.5).id).not.toBe(s.id);
+  });
+});

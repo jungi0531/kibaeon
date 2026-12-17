@@ -218,6 +218,8 @@ const onPresence = (prev: DuelState, members: PresenceMeta[], now: number): Duel
   if (!opp) return s;
 
   if (s.phase === "countdown" || s.phase === "playing") {
+    // 이미 완주한 상대는 나가도 기록대로 판정한다(부전패 아님). 결과 화면은 완주 유예가 끝나면 간다.
+    if (s.results[opp.playerId]) return s.opponentGoneSince === null ? s : { ...s, opponentGoneSince: null };
     const meta = memberOf(s, opp.playerId);
     if (meta && meta.joinedAt !== opp.joinedAt) {
       // 새로고침 등으로 새 세션으로 들어옴 → 경기 상태를 잃었으므로 이탈로 처리
@@ -232,84 +234,103 @@ const onPresence = (prev: DuelState, members: PresenceMeta[], now: number): Duel
   return s;
 };
 
+type EventOf<T extends DuelEvent["type"]> = Extract<DuelEvent, { type: T }>;
+
+const isLocal = (s: DuelState, event: DuelEvent) => event.playerId === s.meId;
+const inRoster = (s: DuelState, playerId: string) => s.roster.some((r) => r.playerId === playerId);
+/** 이번 라운드 경기 명단에 있는 사람이 보낸, 대기실 밖의 이벤트인지 */
+const isMatchEvent = (s: DuelState, event: DuelEvent) =>
+  event.round === s.round && s.phase !== "lobby" && inRoster(s, event.playerId);
+
+const onReady = (s: DuelState, event: EventOf<"ready">): DuelState => {
+  if (isLocal(s, event)) return s;
+  return {
+    ...s,
+    members: s.members.map((m) =>
+      m.playerId === event.playerId && event.round >= m.round ? { ...m, ready: event.ready, round: event.round } : m,
+    ),
+  };
+};
+
+/** 받아들일 start 인지: 같은 라운드, 두 참가자 모두 포함. 카운트다운 중이면 입장 순이 더 빠른 사람의 것만 */
+const acceptsStart = (s: DuelState, event: EventOf<"start">, roster: RosterEntry[]): boolean => {
+  if (event.round !== s.round || roster.length !== ROOM_CAPACITY) return false;
+  if (!roster.some((r) => r.playerId === event.playerId) || !roster.some((r) => r.playerId === s.meId)) return false;
+  if (s.phase === "lobby") return true;
+  // 두 사람이 동시에 start 를 보낸 경우: 먼저 들어온 사람의 start 로 통일
+  return s.phase === "countdown" && !!s.startedBy && rank(s, event.playerId) < rank(s, s.startedBy);
+};
+
+const onStart = (s: DuelState, event: EventOf<"start">, now: number): DuelState => {
+  const roster = s.phase === "countdown" ? s.roster : participants(s);
+  if (!acceptsStart(s, event, roster)) return s;
+  return {
+    ...s,
+    phase: "countdown",
+    myReady: false,
+    sentenceId: event.sentenceId,
+    startAt: isLocal(s, event) ? event.startAt : localStartAt(event.startAt, now),
+    startedBy: event.playerId,
+    roster,
+    progress: {},
+    results: {},
+    finishDeadline: null,
+    opponentGoneSince: null,
+    forfeitBy: null,
+    rematchBy: [],
+  };
+};
+
+const onProgress = (s: DuelState, event: EventOf<"progress">): DuelState => {
+  if (!isMatchEvent(s, event) || s.results[event.playerId]) return s;
+  const { typedJamo, correctJamo, progress } = event;
+  return { ...s, progress: { ...s.progress, [event.playerId]: { typedJamo, correctJamo, progress } } };
+};
+
+const recordFinish = (s: DuelState, event: EventOf<"finish">): DuelState => {
+  const { wpm, accuracy, timeMs } = event;
+  const prev = s.progress[event.playerId];
+  return {
+    ...s,
+    results: { ...s.results, [event.playerId]: { wpm, accuracy, timeMs } },
+    progress: {
+      ...s.progress,
+      [event.playerId]: { typedJamo: prev?.typedJamo ?? 0, correctJamo: prev?.correctJamo ?? 0, progress: 1 },
+    },
+  };
+};
+
+const onFinish = (s: DuelState, event: EventOf<"finish">, now: number): DuelState => {
+  if (!isMatchEvent(s, event) || s.results[event.playerId] || s.forfeitBy) return s;
+  const next = recordFinish(s, event);
+  if (next.phase === "finished") return next; // 유예 뒤 늦게 도착한 기록도 보여 준다
+  if (next.roster.every((r) => next.results[r.playerId])) return finishMatch(next);
+  return next.finishDeadline === null ? { ...next, finishDeadline: now + FINISH_GRACE_MS } : next;
+};
+
+const onRematch = (s: DuelState, event: EventOf<"rematch">): DuelState => {
+  if (!isMatchEvent(s, event)) return s;
+  const local = isLocal(s, event);
+  const rematchBy = s.rematchBy.includes(event.playerId) ? s.rematchBy : [...s.rematchBy, event.playerId];
+  // 상대가 먼저 결과 화면에 가서 누른 경우: 내가 결과 화면에 갈 때까지 기억만 한다
+  if (s.phase !== "finished") return local ? s : { ...s, rematchBy };
+  if (local && !opponentAvailable(s)) return backToLobby(s); // 상대가 없으면 혼자 대기실로
+  return s.roster.every((r) => rematchBy.includes(r.playerId)) ? backToLobby(s) : { ...s, rematchBy };
+};
+
 const onEvent = (s: DuelState, event: DuelEvent, now: number): DuelState => {
-  const local = event.playerId === s.meId;
-  if (!local && !memberOf(s, event.playerId)) return s; // 모르는 사람
-  const inRoster = s.roster.some((r) => r.playerId === event.playerId);
-
+  if (!isLocal(s, event) && !memberOf(s, event.playerId)) return s; // 모르는 사람
   switch (event.type) {
-    case "ready": {
-      if (local) return s;
-      return {
-        ...s,
-        members: s.members.map((m) =>
-          m.playerId === event.playerId && event.round >= m.round ? { ...m, ready: event.ready, round: event.round } : m,
-        ),
-      };
-    }
-
-    case "start": {
-      if (event.round !== s.round) return s;
-      const roster = participants(s);
-      if (roster.length !== ROOM_CAPACITY || !roster.some((r) => r.playerId === event.playerId)) return s;
-      if (!roster.some((r) => r.playerId === s.meId)) return s;
-      if (s.phase === "countdown") {
-        // 두 사람이 동시에 start 를 보낸 경우: 먼저 들어온 사람의 start 로 통일
-        if (!s.startedBy || rank(s, event.playerId) >= rank(s, s.startedBy)) return s;
-      } else if (s.phase !== "lobby") {
-        return s;
-      }
-      return {
-        ...s,
-        phase: "countdown",
-        myReady: false,
-        sentenceId: event.sentenceId,
-        startAt: local ? event.startAt : localStartAt(event.startAt, now),
-        startedBy: event.playerId,
-        roster: s.phase === "countdown" ? s.roster : roster,
-        progress: {},
-        results: {},
-        finishDeadline: null,
-        opponentGoneSince: null,
-        forfeitBy: null,
-        rematchBy: [],
-      };
-    }
-
-    case "progress": {
-      if (event.round !== s.round || !inRoster || s.phase === "lobby") return s;
-      if (s.results[event.playerId]) return s;
-      const { typedJamo, correctJamo, progress } = event;
-      return { ...s, progress: { ...s.progress, [event.playerId]: { typedJamo, correctJamo, progress } } };
-    }
-
-    case "finish": {
-      if (event.round !== s.round || !inRoster || s.phase === "lobby") return s;
-      if (s.results[event.playerId] || s.forfeitBy) return s;
-      const { wpm, accuracy, timeMs } = event;
-      const results = { ...s.results, [event.playerId]: { wpm, accuracy, timeMs } };
-      const prevProgress = s.progress[event.playerId];
-      let next: DuelState = {
-        ...s,
-        results,
-        progress: {
-          ...s.progress,
-          [event.playerId]: { typedJamo: prevProgress?.typedJamo ?? 0, correctJamo: prevProgress?.correctJamo ?? 0, progress: 1 },
-        },
-      };
-      if (next.phase === "finished") return next; // 유예 뒤 늦게 도착한 기록도 보여 준다
-      if (next.finishDeadline === null) next = { ...next, finishDeadline: now + FINISH_GRACE_MS };
-      if (s.roster.every((r) => results[r.playerId])) next = finishMatch(next);
-      return next;
-    }
-
-    case "rematch": {
-      if (event.round !== s.round || s.phase !== "finished" || !inRoster) return s;
-      if (local && !opponentAvailable(s)) return backToLobby(s); // 상대가 없으면 혼자 대기실로
-      const rematchBy = s.rematchBy.includes(event.playerId) ? s.rematchBy : [...s.rematchBy, event.playerId];
-      if (s.roster.every((r) => rematchBy.includes(r.playerId))) return backToLobby(s);
-      return { ...s, rematchBy };
-    }
+    case "ready":
+      return onReady(s, event);
+    case "start":
+      return onStart(s, event, now);
+    case "progress":
+      return onProgress(s, event);
+    case "finish":
+      return onFinish(s, event, now);
+    case "rematch":
+      return onRematch(s, event);
   }
 };
 

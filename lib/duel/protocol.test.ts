@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { channelName, parseDuelEvent, parsePresenceMeta } from "./protocol";
+import { arrivalStamp, channelName, parseDuelEvent, parsePresenceMeta } from "./protocol";
 
 describe("parsePresenceMeta", () => {
   it("정상 값 (Supabase presence_ref 같은 추가 필드는 버림)", () => {
@@ -36,5 +36,19 @@ describe("parseDuelEvent", () => {
 
   it("채널 이름", () => {
     expect(channelName("K7P2QX")).toBe("room:K7P2QX");
+  });
+});
+
+describe("arrivalStamp (입장 시각)", () => {
+  it("다른 사람이 없으면 지금", () => {
+    expect(arrivalStamp(1000, [])).toBe(1000);
+  });
+
+  it("먼저 있던 사람보다 항상 뒤(내 시계가 느려도)", () => {
+    expect(arrivalStamp(1000, [{ joinedAt: 5000 }, { joinedAt: 3000 }])).toBe(5001);
+  });
+
+  it("내 시계가 더 늦으면 내 시계", () => {
+    expect(arrivalStamp(9000, [{ joinedAt: 5000 }])).toBe(9000);
   });
 });

@@ -306,3 +306,274 @@ describe("재대결", () => {
     expect(next).toMatchObject({ phase: "countdown", round: 1, sentenceId: 2 });
   });
 });
+
+// ---------------------------------------------------------------------------
+// 보강 (TDD): 빠진 경우와 버그 의심 시나리오
+
+describe("보강: 정원", () => {
+  it("빈 presence 에서는 connecting, 참가자 없음", () => {
+    const s = run(createDuelState(A.playerId), presence([]));
+    expect(roomStatus(s)).toBe("connecting");
+    expect(participants(s)).toEqual([]);
+    expect(hostId(s)).toBeNull();
+  });
+
+  it("네 번째도 full", () => {
+    const D: PresenceMeta = { ...C, playerId: "dddd-4444", joinedAt: 400 };
+    expect(roomStatus(run(createDuelState(D.playerId), presence([A, B, C, D])))).toBe("full");
+  });
+
+  it("앞사람이 나가 자리가 나면 세 번째가 참가자가 된다(대기실)", () => {
+    const s = run(createDuelState(C.playerId), presence([A, B, C]), presence([A, C]));
+    expect(roomStatus(s)).toBe("joined");
+    expect(participants(s).map((p) => p.playerId)).toEqual([A.playerId, C.playerId]);
+  });
+
+  it("카운트다운 중 들어온 세 번째는 명단에 없고 full", () => {
+    const s = run(
+      createDuelState(C.playerId),
+      presence([A, B, C]),
+      ev({ type: "start", playerId: A.playerId, round: 0, sentenceId: 1, startAt: 3000 }),
+    );
+    expect(s.phase).toBe("lobby"); // 명단 밖이므로 시작하지 않음
+    expect(roomStatus(s)).toBe("full");
+  });
+});
+
+describe("보강: 호스트 승계", () => {
+  it("결과 화면에서 호스트가 나간 뒤 대기실로 가면 남은 사람이 호스트, 새로 온 사람보다 앞", () => {
+    const s = run(
+      playingAsA(),
+      finish(A.playerId, 1000, 11_000),
+      finish(B.playerId, 2000, 11_000),
+      presence([B]),
+    );
+    const asB = run({ ...s, meId: B.playerId }, ev({ type: "rematch", playerId: B.playerId, round: 0 }), presence([B, C]));
+    expect(asB.phase).toBe("lobby");
+    expect(hostId(asB)).toBe(B.playerId);
+  });
+
+  it("경기 중 호스트가 나가도 명단은 유지되고, 대기실로 오면 남은 사람이 호스트", () => {
+    const asB = run(
+      createDuelState(B.playerId),
+      presence([A, B]),
+      ev({ type: "start", playerId: A.playerId, round: 0, sentenceId: 1, startAt: 3000 }, 0),
+      tick(3000),
+      presence([B], 4000),
+    );
+    expect(hostId(asB)).toBe(A.playerId); // 경기 중엔 고정 명단 기준
+    const lobby = run(asB, tick(4000 + RECONNECT_GRACE_MS), ev({ type: "rematch", playerId: B.playerId, round: 0 }));
+    expect(lobby.phase).toBe("lobby");
+    expect(hostId(lobby)).toBe(B.playerId);
+  });
+});
+
+describe("보강: 승자 판정", () => {
+  it("결과가 없으면 none", () => {
+    expect(outcome(playingAsA())).toEqual({ kind: "none" });
+  });
+
+  it("나만 못 끝내면 상대 승리", () => {
+    const s = run(playingAsA(), finish(B.playerId, 9000, 19_000), tick(19_000 + FINISH_GRACE_MS));
+    expect(outcome(s)).toEqual({ kind: "win", winnerId: B.playerId, byForfeit: false });
+  });
+
+  it("완주한 뒤 나간 상대는 부전패가 아니다(먼저 끝낸 사람이 이김)", () => {
+    const s = run(playingAsA(), finish(B.playerId, 9000, 19_000), presence([A], 19_100), tick(19_100 + RECONNECT_GRACE_MS));
+    expect(s.phase).toBe("finished");
+    expect(s.forfeitBy).toBeNull();
+    expect(outcome(s)).toEqual({ kind: "win", winnerId: B.playerId, byForfeit: false });
+  });
+
+  it("완주한 상대가 새로고침해 다시 들어와도 기록대로 판정, 나는 유예 동안 계속 친다", () => {
+    let s = run(playingAsA(), finish(B.playerId, 9000, 19_000), presence([A, { ...B, joinedAt: 18_000 }], 19_100));
+    expect(s.forfeitBy).toBeNull();
+    expect(s.phase).toBe("playing");
+    s = run(s, tick(19_000 + FINISH_GRACE_MS));
+    expect(s.phase).toBe("finished");
+    expect(outcome(s)).toMatchObject({ winnerId: B.playerId, byForfeit: false });
+  });
+
+  it("1ms 차이도 승패가 갈린다", () => {
+    const s = run(playingAsA(), finish(A.playerId, 10_001, 20_000), finish(B.playerId, 10_000, 20_000));
+    expect(outcome(s)).toMatchObject({ kind: "win", winnerId: B.playerId });
+  });
+
+  it("finish 가 progress 보다 먼저 와도 진행률 1", () => {
+    const s = run(playingAsA(), finish(B.playerId, 9000, 19_000));
+    expect(s.progress[B.playerId].progress).toBe(1);
+  });
+
+  it("완주한 사람의 늦은 progress 는 무시", () => {
+    const s = run(
+      playingAsA(),
+      finish(B.playerId, 9000, 19_000),
+      ev({ type: "progress", playerId: B.playerId, round: 0, typedJamo: 3, correctJamo: 3, progress: 0.2 }),
+    );
+    expect(s.progress[B.playerId].progress).toBe(1);
+  });
+});
+
+describe("보강: 재대결", () => {
+  const finishedAsA = () => run(playingAsA(), finish(A.playerId, 12_000, 22_000), finish(B.playerId, 13_000, 23_000));
+
+  it("상대의 rematch 가 내가 결과 화면에 가기 전에 와도 기억한다", () => {
+    // 상대는 먼저 결과 화면에 가서 다시 하기를 눌렀고, 나는 아직 유예 시간 중
+    const s = run(
+      playingAsA(),
+      finish(A.playerId, 12_000, 22_000),
+      ev({ type: "rematch", playerId: B.playerId, round: 0 }, 22_100),
+      tick(22_000 + FINISH_GRACE_MS),
+    );
+    expect(s.phase).toBe("finished");
+    const next = run(s, ev({ type: "rematch", playerId: A.playerId, round: 0 }));
+    expect(next.phase).toBe("lobby");
+  });
+
+  it("같은 사람이 rematch 를 두 번 보내도 한 번으로", () => {
+    const s = run(finishedAsA(), ev({ type: "rematch", playerId: B.playerId, round: 0 }), ev({ type: "rematch", playerId: B.playerId, round: 0 }));
+    expect(s.rematchBy).toEqual([B.playerId]);
+    expect(s.phase).toBe("finished");
+  });
+
+  it("재대결 후 늦게 도착한 지난 라운드 ready 이벤트는 준비로 세지 않는다", () => {
+    const s = run(
+      finishedAsA(),
+      ev({ type: "rematch", playerId: A.playerId, round: 0 }),
+      ev({ type: "rematch", playerId: B.playerId, round: 0 }),
+      ev({ type: "ready", playerId: B.playerId, round: 0, ready: true }),
+    );
+    expect(s.round).toBe(1);
+    expect(isOpponentReady(s)).toBe(false);
+  });
+
+  it("새 라운드의 ready 이벤트는 바로 반영", () => {
+    const s = run(
+      finishedAsA(),
+      ev({ type: "rematch", playerId: A.playerId, round: 0 }),
+      ev({ type: "rematch", playerId: B.playerId, round: 0 }),
+      ev({ type: "ready", playerId: B.playerId, round: 1, ready: true }),
+    );
+    expect(isOpponentReady(s)).toBe(true);
+  });
+
+  it("지난 라운드 start 는 새 라운드 대기실에서 무시", () => {
+    const s = run(
+      finishedAsA(),
+      ev({ type: "rematch", playerId: A.playerId, round: 0 }),
+      ev({ type: "rematch", playerId: B.playerId, round: 0 }),
+      ev({ type: "start", playerId: A.playerId, round: 0, sentenceId: 4, startAt: 1 }),
+    );
+    expect(s.phase).toBe("lobby");
+  });
+
+  it("대기실·경기 중엔 setReady 는 대기실에서만 바뀐다", () => {
+    expect(run(playingAsA(), { type: "setReady", ready: true }).myReady).toBe(false);
+  });
+
+  it("부전승 뒤 상대가 같은 세션으로 돌아오면 재대결 가능", () => {
+    const s = run(playingAsA(), presence([A], 11_000), tick(11_000 + RECONNECT_GRACE_MS), presence([A, B]));
+    expect(s.phase).toBe("finished");
+    // 부전승으로 끝난 경기는 상대가 돌아와도 결과는 유지, 재대결은 '대기실로'
+    expect(outcome(s)).toMatchObject({ byForfeit: true });
+    expect(opponentAvailable(s)).toBe(false);
+  });
+});
+
+describe("보강: 연결 끊김", () => {
+  it("유예 직전(9.999초)에는 아직 경기 중", () => {
+    const s = run(playingAsA(), presence([A], 11_000), tick(11_000 + RECONNECT_GRACE_MS - 1));
+    expect(s.phase).toBe("playing");
+  });
+
+  it("끊긴 시각은 처음 사라진 시각 기준(presence 가 여러 번 와도 늘어나지 않음)", () => {
+    const s = run(playingAsA(), presence([A], 11_000), presence([A], 15_000));
+    expect(s.opponentGoneSince).toBe(11_000);
+  });
+
+  it("재접속 후 다시 끊기면 새로 10초", () => {
+    const s = run(playingAsA(), presence([A], 11_000), presence([A, B], 12_000), presence([A], 20_000), tick(29_999));
+    expect(s.phase).toBe("playing");
+    expect(run(s, tick(30_000)).phase).toBe("finished");
+  });
+
+  it("대기실에서는 끊김 유예를 쓰지 않는다", () => {
+    const s = run(createDuelState(A.playerId), presence([A, B]), presence([A], 100), tick(100_000));
+    expect(s.phase).toBe("lobby");
+    expect(s.opponentGoneSince).toBeNull();
+  });
+});
+
+describe("보강: 카운트다운 타이밍", () => {
+  it("보정 클램프 경계값", () => {
+    expect(localStartAt(10_000 + COUNTDOWN_MS, 10_000)).toBe(10_000 + COUNTDOWN_MS);
+    expect(localStartAt(10_000 + COUNTDOWN_MS - 1000, 10_000)).toBe(10_000 + COUNTDOWN_MS - 1000);
+    expect(localStartAt(10_000 + COUNTDOWN_MS - 1001, 10_000)).toBe(10_000 + COUNTDOWN_MS - 1000);
+    expect(localStartAt(10_000 + COUNTDOWN_MS + 1, 10_000)).toBe(10_000 + COUNTDOWN_MS);
+  });
+
+  it("원격 start 는 보정된 시각, 내 start 는 그대로", () => {
+    const remote = run(
+      createDuelState(B.playerId),
+      presence([A, B]),
+      ev({ type: "start", playerId: A.playerId, round: 0, sentenceId: 1, startAt: 0 }, 50_000),
+    );
+    expect(remote.startAt).toBe(50_000 + COUNTDOWN_MS - 1000);
+    const local = run(
+      createDuelState(A.playerId),
+      presence([A, B]),
+      ev({ type: "start", playerId: A.playerId, round: 0, sentenceId: 1, startAt: 99_999 }, 50_000),
+    );
+    expect(local.startAt).toBe(99_999);
+  });
+
+  it("남은 초: 경계와 카운트다운이 아닐 때 0", () => {
+    const s = run(createDuelState(A.playerId), presence([A, B]), ev({ type: "start", playerId: A.playerId, round: 0, sentenceId: 1, startAt: 3000 }));
+    expect(countdownSeconds(s, 0)).toBe(3);
+    expect(countdownSeconds(s, 1)).toBe(3);
+    expect(countdownSeconds(s, 1000)).toBe(2);
+    expect(countdownSeconds(s, 2001)).toBe(1);
+    expect(countdownSeconds(s, 3000)).toBe(0);
+    expect(countdownSeconds(s, 9999)).toBe(0);
+    expect(countdownSeconds(createDuelState(A.playerId), 0)).toBe(0);
+    expect(countdownSeconds(playingAsA(), 0)).toBe(0);
+  });
+
+  it("동시 start: 늦게 들어온 사람의 start 는 먼저 들어온 사람 것을 덮지 않는다", () => {
+    const s = run(
+      createDuelState(B.playerId),
+      presence([A, B]),
+      ev({ type: "start", playerId: A.playerId, round: 0, sentenceId: 9, startAt: 3000 }),
+      ev({ type: "start", playerId: B.playerId, round: 0, sentenceId: 7, startAt: 3000 }),
+    );
+    expect(s.sentenceId).toBe(9);
+    expect(s.startedBy).toBe(A.playerId);
+  });
+
+  it("같은 사람이 start 를 두 번 보내면(개발 모드 이중 실행 등) 첫 번째 유지", () => {
+    const s = run(
+      createDuelState(A.playerId),
+      presence([A, B]),
+      ev({ type: "start", playerId: A.playerId, round: 0, sentenceId: 9, startAt: 3000 }),
+      ev({ type: "start", playerId: A.playerId, round: 0, sentenceId: 2, startAt: 3500 }),
+    );
+    expect(s.sentenceId).toBe(9);
+  });
+
+  it("경기가 이미 시작된 뒤 도착한 start 는 무시", () => {
+    const s = run(playingAsA(), ev({ type: "start", playerId: A.playerId, round: 0, sentenceId: 1, startAt: 1 }));
+    expect(s.sentenceId).toBe(3);
+    expect(s.phase).toBe("playing");
+  });
+
+  it("준비 취소와 start 가 엇갈리면 start 를 따른다(양쪽 상태가 갈라지지 않게)", () => {
+    const s = run(
+      createDuelState(B.playerId),
+      presence([A, B]),
+      { type: "setReady", ready: true },
+      { type: "setReady", ready: false },
+      ev({ type: "start", playerId: A.playerId, round: 0, sentenceId: 1, startAt: 3000 }),
+    );
+    expect(s.phase).toBe("countdown");
+  });
+});

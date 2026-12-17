@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  accuracy,
   charToJamo,
   commonPrefixLength,
-  compareJamo,
   countJamo,
   isCompatJamo,
   isHangulSyllable,
@@ -101,35 +99,36 @@ describe("typingSpeed (타/분)", () => {
   });
 });
 
-describe("compareJamo / accuracy", () => {
-  it("조합 중인 마지막 글자(ㅎ→하→한)는 오타가 아니다", () => {
-    expect(compareJamo("한", "ㅎ")).toMatchObject({ typedJamo: 1, correctJamo: 1 });
-    expect(compareJamo("한", "하")).toMatchObject({ typedJamo: 2, correctJamo: 2 });
-    expect(compareJamo("한", "한")).toMatchObject({ typedJamo: 3, correctJamo: 3, progress: 1 });
-  });
-
-  it("오타는 correct 에서 빠진다", () => {
-    const r = compareJamo("가나", "가너");
-    expect(r).toMatchObject({ targetJamo: 4, typedJamo: 4, correctJamo: 3, progress: 1 });
-    expect(accuracy(r.correctJamo, r.typedJamo)).toBe(75);
-  });
-
-  it("목표보다 긴 입력: progress 는 1로 고정, 넘친 자모는 정답이 아니다", () => {
-    const r = compareJamo("가", "가나");
-    expect(r).toMatchObject({ targetJamo: 2, typedJamo: 4, correctJamo: 2, progress: 1 });
-  });
-
-  it("빈 입력·빈 목표", () => {
-    expect(compareJamo("가", "")).toMatchObject({ typedJamo: 0, correctJamo: 0, progress: 0 });
-    expect(compareJamo("", "")).toMatchObject({ targetJamo: 0, progress: 0 });
-    expect(accuracy(0, 0)).toBe(100);
-  });
-});
-
 describe("commonPrefixLength", () => {
   it("공통 접두부 길이", () => {
     expect(commonPrefixLength([1, 2, 3], [1, 2, 4])).toBe(2);
     expect(commonPrefixLength([], [1])).toBe(0);
     expect(commonPrefixLength([1, 2], [1, 2])).toBe(2);
+  });
+});
+
+describe("보강: 경계값", () => {
+  it("완성형 범위 양 끝(가, 힣)과 바로 바깥", () => {
+    expect(isHangulSyllable("가")).toBe(true);
+    expect(isHangulSyllable("힣")).toBe(true);
+    expect(isHangulSyllable(String.fromCharCode(0xac00 - 1))).toBe(false);
+    expect(isHangulSyllable(String.fromCharCode(0xd7a3 + 1))).toBe(false);
+  });
+
+  it("호환 자모 범위 양 끝(ㄱ, ㅣ)과 바로 바깥", () => {
+    expect(isCompatJamo(String.fromCharCode(0x3131))).toBe(true);
+    expect(isCompatJamo(String.fromCharCode(0x3163))).toBe(true);
+    expect(isCompatJamo(String.fromCharCode(0x3130))).toBe(false);
+    expect(isCompatJamo(String.fromCharCode(0x3164))).toBe(false);
+  });
+
+  it("서로게이트 쌍 문자(이모지)는 1타, 쪼개지 않는다", () => {
+    expect(toJamo("가😀")).toEqual(["ㄱ", "ㅏ", "😀"]);
+    expect(countJamo("😀")).toBe(1);
+  });
+
+  it("빈 문자열에 대한 판별은 false", () => {
+    expect(isHangulSyllable("")).toBe(false);
+    expect(isCompatJamo("")).toBe(false);
   });
 });

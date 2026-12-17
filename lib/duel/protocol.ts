@@ -77,3 +77,10 @@ export const parseDuelEvent = (v: unknown): DuelEvent | null => {
       return null;
   }
 };
+
+/**
+ * 입장 시각 정하기. 기기마다 시계가 다르므로, 이미 있는 사람들의 joinedAt 보다 항상 뒤가 되게 한다.
+ * (시계가 느린 기기가 나중에 들어와 먼저 온 참가자를 "가득 참"으로 밀어내는 것을 막는다)
+ */
+export const arrivalStamp = (now: number, others: readonly { joinedAt: number }[]): number =>
+  Math.max(now, ...others.map((o) => o.joinedAt + 1));

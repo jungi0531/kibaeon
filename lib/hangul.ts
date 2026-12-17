@@ -62,31 +62,6 @@ export const typingSpeed = (jamoCount: number, elapsedMs: number): number => {
   return Math.round((jamoCount * 60000) / elapsedMs);
 };
 
-/**
- * 목표 문장 대비 입력의 자모 단위 비교.
- * 같은 위치의 자모가 일치하면 정답으로 센다.
- */
-export const compareJamo = (target: string, typed: string) => {
-  const t = toJamo(target);
-  const y = toJamo(typed);
-  let correct = 0;
-  for (let i = 0; i < y.length && i < t.length; i++) {
-    if (y[i] === t[i]) correct++;
-  }
-  return {
-    targetJamo: t.length,
-    typedJamo: y.length,
-    correctJamo: correct,
-    progress: t.length === 0 ? 0 : Math.min(1, y.length / t.length),
-  };
-};
-
-/** 정확도(%) — 입력한 자모 중 맞은 비율. 입력이 없으면 100. */
-export const accuracy = (correctJamo: number, typedJamo: number): number => {
-  if (typedJamo <= 0) return 100;
-  return Math.round((correctJamo / typedJamo) * 100);
-};
-
 /** 두 배열의 공통 접두부 길이 */
 export const commonPrefixLength = <T>(a: readonly T[], b: readonly T[]): number => {
   const max = Math.min(a.length, b.length);

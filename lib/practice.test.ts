@@ -7,6 +7,7 @@ import {
   finishSession,
   formatSeconds,
   isPartialOf,
+  progressSnapshot,
   liveStats,
   sessionAccuracy,
   sessionProgress,
@@ -208,5 +209,56 @@ describe("evaluateChars — 글자별 표시 상태", () => {
     expect(isPartialOf("고", "과")).toBe(true);
     expect(isPartialOf("허", "한")).toBe(false);
     expect(isPartialOf("가", "")).toBe(false);
+  });
+});
+
+describe("progressSnapshot (대결 progress 페이로드)", () => {
+  it("입력 자모 수, 일치하는 앞부분 자모 수, 진행률", () => {
+    expect(progressSnapshot(createSession("가나"))).toEqual({ typedJamo: 0, correctJamo: 0, progress: 0 });
+    expect(progressSnapshot(typeSequence("가나", ["가너"]))).toEqual({ typedJamo: 4, correctJamo: 3, progress: 0.75 });
+    expect(progressSnapshot(typeSequence("가나", ["가나다"]))).toEqual({ typedJamo: 6, correctJamo: 4, progress: 1 });
+  });
+});
+
+describe("보강: 연습 로직 엣지", () => {
+  it("isPartialOf: 빈 글자는 조합 중이 아니다", () => {
+    expect(isPartialOf("", "가")).toBe(false);
+  });
+
+  it("evaluateChars: 입력이 비어 있으면 composing 이어도 첫 글자가 현재 위치", () => {
+    const { chars, extra } = evaluateChars("가나", "", true);
+    expect(chars.map((c) => [c.state, c.current])).toEqual([
+      ["pending", true],
+      ["pending", false],
+    ]);
+    expect(extra).toBe("");
+  });
+
+  it("evaluateChars: 빈 목표", () => {
+    expect(evaluateChars("", "가", false)).toEqual({ chars: [], extra: "가" });
+  });
+
+  it("evaluateChars: 마지막 글자가 정답이어도 조합 중이면 판정 보류", () => {
+    expect(evaluateChars("가나", "가", true).chars.map((c) => c.state)).toEqual(["composing", "pending"]);
+  });
+
+  it("applyInput: 같은 값이 다시 와도(compositionend 등) 타 수가 늘지 않는다", () => {
+    const s = typeSequence("가나", ["가", "가", "가"]);
+    expect(s.keystrokes).toBe(2);
+  });
+
+  it("applyInput: 전부 지웠다 다시 치면 다시 센다", () => {
+    const s = typeSequence("가", ["가", "", "가"]);
+    expect(s.keystrokes).toBe(4);
+    expect(s.correctKeystrokes).toBe(4);
+  });
+
+  it("finishSession: 시작 전이면 시간 0, 타수 0", () => {
+    expect(finishSession(createSession("가"), 5000)).toEqual({ wpm: 0, accuracy: 100, timeMs: 0 });
+  });
+
+  it("canFinish: 공백만 다른 경우·앞뒤 공백은 완료가 아니다", () => {
+    expect(canFinish("가 나", "가나", false)).toBe(false);
+    expect(canFinish("가나", " 가나", false)).toBe(false);
   });
 });

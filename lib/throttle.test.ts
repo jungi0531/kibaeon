@@ -48,3 +48,57 @@ describe("createThrottle (최대 10회/초)", () => {
     expect(sent).toEqual([1, 2]);
   });
 });
+
+describe("보강: createThrottle 엣지", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("간격이 지난 뒤의 값은 바로 보낸다", () => {
+    const sent: number[] = [];
+    const t = createThrottle((v: number) => sent.push(v), 100);
+    t.push(1);
+    vi.advanceTimersByTime(500);
+    t.push(2);
+    expect(sent).toEqual([1, 2]);
+  });
+
+  it("보낼 값이 없을 때 flush 는 아무것도 보내지 않는다", () => {
+    const sent: number[] = [];
+    const t = createThrottle((v: number) => sent.push(v), 100);
+    t.flush();
+    expect(sent).toEqual([]);
+  });
+
+  it("cancel 뒤에도 다시 쓸 수 있다", () => {
+    const sent: number[] = [];
+    const t = createThrottle((v: number) => sent.push(v), 100);
+    t.push(1);
+    t.push(2);
+    t.cancel();
+    vi.advanceTimersByTime(100);
+    t.push(3);
+    expect(sent).toEqual([1, 3]);
+  });
+
+  it("주입한 시계를 쓴다", () => {
+    let time = 1000;
+    const timers: (() => void)[] = [];
+    const sent: number[] = [];
+    const t = createThrottle((v: number) => sent.push(v), 100, {
+      now: () => time,
+      setTimeout: (fn) => timers.push(fn),
+      clearTimeout: () => {},
+    });
+    t.push(1);
+    t.push(2);
+    expect(sent).toEqual([1]);
+    time = 1100;
+    timers[0]();
+    expect(sent).toEqual([1, 2]);
+  });
+});

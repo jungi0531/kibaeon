@@ -171,3 +171,10 @@ export const evaluateChars = (
 
 /** 12345 → "12.3초" */
 export const formatSeconds = (ms: number): string => `${(Math.max(0, ms) / 1000).toFixed(1)}초`;
+
+/** 대결 progress 이벤트에 실을 값: 입력 자모 수, 목표와 일치하는 앞부분 자모 수, 진행률 */
+export const progressSnapshot = (session: PracticeSession): { typedJamo: number; correctJamo: number; progress: number } => ({
+  typedJamo: session.jamo.length,
+  correctJamo: commonPrefixLength(session.jamo, session.targetJamo),
+  progress: sessionProgress(session),
+});

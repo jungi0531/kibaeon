@@ -5,8 +5,8 @@ import { SentenceView } from "@/components/sentence-view";
 import { TypingInput, useTypingSession } from "@/components/typing";
 import { countdownSeconds, opponentOf } from "@/lib/duel/machine";
 import { PROGRESS_INTERVAL_MS, RECONNECT_GRACE_MS } from "@/lib/duel/protocol";
-import { commonPrefixLength } from "@/lib/hangul";
-import { formatSeconds, liveStats, sessionProgress } from "@/lib/practice";
+import { secondsLeft } from "@/lib/duel/view";
+import { formatSeconds, liveStats, progressSnapshot, sessionProgress } from "@/lib/practice";
 import { getSentence } from "@/lib/sentences";
 import { createThrottle } from "@/lib/throttle";
 import type { useDuelRoom } from "./use-duel-room";
@@ -51,12 +51,7 @@ function PlayArea({
 
   const { session, done, inputProps, view } = useTypingSession(text, {
     startedAt: startAt,
-    onChange: (s) =>
-      throttle.push({
-        typedJamo: s.jamo.length,
-        correctJamo: commonPrefixLength(s.jamo, s.targetJamo),
-        progress: sessionProgress(s),
-      }),
+    onChange: (s) => throttle.push(progressSnapshot(s)),
     onComplete: (result) => {
       setFinishedAt(startAt + result.timeMs);
       throttle.flush();
@@ -75,9 +70,8 @@ function PlayArea({
   const myProgress = sessionProgress(session);
   const stats = liveStats(session, counting ? startAt : (finishedAt ?? now));
   const seconds = countdownSeconds(state, now);
-  const goneLeft =
-    state.opponentGoneSince !== null ? Math.max(0, Math.ceil((state.opponentGoneSince + RECONNECT_GRACE_MS - now) / 1000)) : null;
-  const graceLeft = state.finishDeadline !== null ? Math.max(0, Math.ceil((state.finishDeadline - now) / 1000)) : null;
+  const goneLeft = secondsLeft(state.opponentGoneSince === null ? null : state.opponentGoneSince + RECONNECT_GRACE_MS, now);
+  const graceLeft = secondsLeft(state.finishDeadline, now);
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8">

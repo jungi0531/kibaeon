@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { buttonClass } from "@/components/ui";
-import { opponentAvailable, outcome, type RosterEntry } from "@/lib/duel/machine";
+import { outcome } from "@/lib/duel/machine";
+import { meFirst, rematchControl, resultHeadline } from "@/lib/duel/view";
 import { formatSeconds } from "@/lib/practice";
 import type { useDuelRoom } from "./use-duel-room";
 
@@ -12,22 +13,9 @@ export function DuelResult({ room }: { room: Room }) {
   const { state, send } = room;
   const me = state.meId;
   const result = outcome(state);
-  const available = opponentAvailable(state);
-  const iAsked = state.rematchBy.includes(me);
-  const theyAsked = state.rematchBy.some((id) => id !== me);
-
-  const title =
-    result.kind === "draw"
-      ? "비겼어요!"
-      : result.kind === "win"
-        ? result.winnerId === me
-          ? result.byForfeit
-            ? "상대가 나갔어요 — 부전승이에요"
-            : "이겼어요!"
-          : "아쉽게 졌어요"
-        : "경기가 끝났어요";
-
-  const rows: RosterEntry[] = [...state.roster].sort((a, b) => (a.playerId === me ? -1 : b.playerId === me ? 1 : 0));
+  const rematch = rematchControl(state);
+  const title = resultHeadline(result, me);
+  const rows = meFirst(state.roster, me);
 
   return (
     <section aria-live="polite" className="flex flex-col gap-6 lg:gap-10">
@@ -69,24 +57,18 @@ export function DuelResult({ room }: { room: Room }) {
         <div className="grid grid-cols-1 gap-2 lg:grid-cols-2 lg:gap-4">
           <button
             type="button"
-            disabled={iAsked}
+            disabled={rematch.disabled}
             onClick={() => send({ type: "rematch", playerId: me, round: state.round })}
             className={buttonClass("primary")}
           >
-            {!available ? "대기실로" : iAsked ? "상대를 기다리는 중…" : theyAsked ? "다시 하기 (상대가 원해요)" : "다시 하기"}
+            {rematch.label}
           </button>
           <Link href="/" className={buttonClass()}>
             홈으로
           </Link>
         </div>
         <p role="status" className="min-h-5 text-sm text-muted">
-          {!available
-            ? "상대가 방을 나갔어요."
-            : theyAsked && !iAsked
-              ? "상대가 한 번 더 하고 싶어 해요."
-              : iAsked
-                ? "둘 다 누르면 대기실로 돌아가요."
-                : ""}
+          {rematch.hint}
         </p>
       </div>
     </section>

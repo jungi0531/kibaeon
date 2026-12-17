@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { Guest } from "@/lib/duel/identity";
-import { createDuelState, duelReducer, outcome, roomStatus, shouldHostStart } from "@/lib/duel/machine";
-import { COUNTDOWN_MS, type DuelEvent, type PresenceMeta } from "@/lib/duel/protocol";
+import { createDuelState, duelReducer, roomStatus, shouldHostStart } from "@/lib/duel/machine";
+import type { DuelEvent } from "@/lib/duel/protocol";
 import { recordMatchResult } from "@/lib/duel/records";
-import { getRealtimeAdapter, type ConnectionStatus, type RealtimeRoom } from "@/lib/realtime";
-import { randomSentence } from "@/lib/sentences";
+import { buildStartEvent, matchResultRow } from "@/lib/duel/view";
+import { getRealtimeAdapter, type ConnectionStatus, type LocalPresence, type RealtimeRoom } from "@/lib/realtime";
 
 /** 실시간 방 연결 + 대결 상태 머신 */
 export function useDuelRoom(code: string, guest: Guest) {
@@ -14,18 +14,12 @@ export function useDuelRoom(code: string, guest: Guest) {
   const [connection, setConnection] = useState<ConnectionStatus>("connecting");
   const [now, setNow] = useState(0);
   const roomRef = useRef<RealtimeRoom | null>(null);
-  const metaRef = useRef<PresenceMeta | null>(null);
+  const metaRef = useRef<LocalPresence | null>(null);
   const lastSentenceRef = useRef<number | undefined>(undefined);
 
   // 입장 / 퇴장
   useEffect(() => {
-    const me: PresenceMeta = {
-      playerId: guest.playerId,
-      nickname: guest.nickname,
-      ready: false,
-      joinedAt: Date.now(),
-      round: 0,
-    };
+    const me: LocalPresence = { playerId: guest.playerId, nickname: guest.nickname, ready: false, round: 0 };
     metaRef.current = me;
     const room = getRealtimeAdapter().join(code, me);
     roomRef.current = room;
@@ -70,14 +64,7 @@ export function useDuelRoom(code: string, guest: Guest) {
   useEffect(() => {
     if (!hostShouldStart) return;
     const timer = window.setTimeout(() => {
-      const sentence = randomSentence(lastSentenceRef.current);
-      send({
-        type: "start",
-        playerId: guest.playerId,
-        round: state.round,
-        sentenceId: sentence.id,
-        startAt: Date.now() + COUNTDOWN_MS,
-      });
+      send(buildStartEvent({ meId: guest.playerId, round: state.round, lastSentenceId: lastSentenceRef.current, now: Date.now() }));
     }, 400);
     return () => window.clearTimeout(timer);
   }, [hostShouldStart, state.round, send, guest.playerId]);
@@ -107,20 +94,11 @@ export function useDuelRoom(code: string, guest: Guest) {
   // 결과 기록(선택). 실패해도 무시
   const recordedRound = useRef(-1);
   useEffect(() => {
-    if (state.phase !== "finished" || recordedRound.current === state.round) return;
-    const mine = state.results[guest.playerId];
-    if (!mine) return;
+    const row = matchResultRow(state, code, guest.nickname);
+    if (!row || recordedRound.current === state.round) return;
     recordedRound.current = state.round;
-    const result = outcome(state);
-    void recordMatchResult({
-      room_code: code,
-      nickname: guest.nickname,
-      wpm: mine.wpm,
-      accuracy: mine.accuracy,
-      time_ms: mine.timeMs,
-      won: result.kind === "win" && result.winnerId === guest.playerId,
-    });
-  }, [state, code, guest]);
+    void recordMatchResult(row);
+  }, [state, code, guest.nickname]);
 
   return { state, status, connection, now, send, setReady };
 }
