@@ -83,6 +83,11 @@
   - 고르기: 한영 → 가장 긴 틀린 단어 → 지운 글자, 같으면 먼저 것. 판마다 모아 시리즈 단위로 고르고 새 시리즈에서 비운다.
   - 판이 끝날 때마다 `slip` 이벤트로 지금까지 고른 하나(없으면 `kind: "none"`)를 보낸다. 결과 화면은 상대의 마지막 판 것이 올 때까지 "받아 오는 중…", 3초(`SLIP_WAIT_MS`) 뒤엔 받은 것(없으면 "깔끔했어요").
   - **DB·콘솔·Sentry로 보내지 않는다.** 글자는 제어·서식 문자를 빼고 24자까지.
+- **결과 카드**: 시리즈 결과 화면(재대결 버튼 아래)에서 공유용 PNG 한 장을 만든다. 무엇을 어디에 쓸지는 `lib/duel/card.ts`(순수·테스트), 그리기는 `components/duel/result-card/`.
+  - 1080×1350(4:5 세로): 휴대폰·메신저·피드에서 크게 보이고 두 캐릭터와 두 장면을 위아래로 담기 좋다.
+  - **브라우저 캔버스에서만 그린다**(서버·URL로 닉네임·오타를 보내지 않음). 글자는 페이지의 next/font 글꼴로 `ctx.fillText` — 그릴 글자마다 `document.fonts.load` 로 unicode-range 조각을 받고 `document.fonts.ready` 뒤에 그린다(`assets/fonts` 의 OG 서브셋은 글자가 모자라 못 쓴다). 캐릭터는 글자 없는 정지 SVG(`StaticKeycapCharacter`, 자세는 `lib/character/static-pose.ts`)를 이미지로 `drawImage`.
+  - 이름·오타는 `cleanCardText`(제어·방향 바꾸기 문자 제거)를 거치고 `ctx.measureText` 로 재서 줄이거나 말줄임(`fitText`). SVG 글자로 쓸 일이 있으면 `escapeXml`.
+  - "오타 빼고 공유"를 켜면 오타 글자가 카드에서 빠지고 중립 문구 한 줄. 공유하기는 파일 공유 → 글+주소 공유 → 이미지 저장 순으로, 사용자가 닫으면(AbortError) 조용히. 링크 복사는 사이트 주소.
 
 ### 이후 (미정)
 

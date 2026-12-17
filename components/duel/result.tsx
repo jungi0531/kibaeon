@@ -11,6 +11,7 @@ import { seriesOutcome } from "@/lib/duel/machine";
 import { rematchControl, scoreCaption, scoreSides, seriesHeadline } from "@/lib/duel/view";
 import { formatSeconds } from "@/lib/practice";
 import { PlayerName } from "./player-name";
+import { ResultCard } from "./result-card/result-card";
 import { SlipReveal } from "./slip-reveal";
 import { ScoreBoard } from "./score-board";
 import type { useDuelRoom } from "./use-duel-room";
@@ -103,11 +104,8 @@ export function DuelResult({ room }: { room: Room }) {
         )}
       </SketchPanel>
 
-      {/*
-        오타 명장면(두 사람의 슬립 나란히). TODO(phase 5): 결과 카드(공유하기·이미지 저장·링크 복사)도 여기.
-        점수·캐릭터 패널과 재대결 버튼 사이에 둔다.
-      */}
-      <SeriesExtrasSlot state={state} />
+      {/* 오타 명장면(두 사람의 슬립 나란히). 점수·캐릭터 패널과 재대결 버튼 사이에 둔다 */}
+      <SlipReveal state={state} />
 
       <div className="flex flex-col gap-2">
         <div className="grid grid-cols-1 gap-2 lg:grid-cols-2 lg:gap-4">
@@ -122,11 +120,9 @@ export function DuelResult({ room }: { room: Room }) {
           {rematch.hint}
         </p>
       </div>
+
+      {/* 결과 카드(공유하기·이미지 저장·링크 복사)는 재대결 버튼 아래: 다시 하기가 먼저 눈에 띄게 */}
+      <ResultCard state={state} />
     </section>
   );
-}
-
-/** 시리즈 결과 아래 덧붙는 것: 오타 명장면(phase 5 에서 결과 카드가 더해진다) */
-function SeriesExtrasSlot({ state }: { state: Room["state"] }) {
-  return <SlipReveal state={state} />;
 }
