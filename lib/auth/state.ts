@@ -8,6 +8,8 @@ export interface SignedInState {
   /** null = 아직 닉네임을 정하지 않음(/welcome 에서 정한다) */
   nickname: string | null;
   preview: boolean;
+  /** false = 프로필을 읽지 못함(오류). 이때는 닉네임 설정으로 보내지 않는다 */
+  profileKnown: boolean;
 }
 
 export type AuthState =
@@ -26,7 +28,7 @@ export const signedInProfile = (auth: AuthState): { nickname: string } | null =>
   auth.status === "signedIn" && auth.nickname !== null ? { nickname: auth.nickname } : null;
 
 /** 로그인했는데 닉네임을 아직 정하지 않음 */
-export const needsNicknameSetup = (auth: AuthState): boolean => auth.status === "signedIn" && auth.nickname === null;
+export const needsNicknameSetup = (auth: AuthState): boolean => auth.status === "signedIn" && auth.profileKnown && auth.nickname === null;
 
 /** 실제 로그인이고 닉네임이 있을 때만 기록을 저장한다 */
 export const canSaveRecords = (auth: AuthState): auth is SignedInState & { nickname: string } =>

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { AuthState } from "./state";
 import { WELCOME_PATH, nicknameSetupTarget, welcomeHref, welcomeReturnPath } from "./welcome";
 
-const noNickname: AuthState = { status: "signedIn", userId: "u1", nickname: null, preview: false };
-const withNickname: AuthState = { status: "signedIn", userId: "u1", nickname: "키캡123", preview: false };
+const noNickname: AuthState = { status: "signedIn", userId: "u1", nickname: null, preview: false, profileKnown: true };
+const withNickname: AuthState = { status: "signedIn", userId: "u1", nickname: "키캡123", preview: false, profileKnown: true };
 
 describe("welcomeHref (닉네임 설정 화면 주소)", () => {
   it("돌아갈 곳이 로비면 next 없이", () => {

@@ -10,8 +10,8 @@ import {
   type AuthState,
 } from "./state";
 
-const signedIn: AuthState = { status: "signedIn", userId: "u1", nickname: "가나", preview: false };
-const noNickname: AuthState = { status: "signedIn", userId: "u1", nickname: null, preview: false };
+const signedIn: AuthState = { status: "signedIn", userId: "u1", nickname: "가나", preview: false, profileKnown: true };
+const noNickname: AuthState = { status: "signedIn", userId: "u1", nickname: null, preview: false, profileKnown: true };
 
 describe("인증 상태 선택자", () => {
   it("초기 상태: 데모 모드면 disabled, 아니면 loading", () => {
@@ -20,7 +20,7 @@ describe("인증 상태 선택자", () => {
   });
 
   it("로그인 상태에는 이메일·실명이 없다(닉네임만)", () => {
-    expect(Object.keys(signedIn).sort()).toEqual(["nickname", "preview", "status", "userId"]);
+    expect(Object.keys(signedIn).sort()).toEqual(["nickname", "preview", "profileKnown", "status", "userId"]);
   });
 
   it("로그인했고 닉네임을 정했을 때만 프로필", () => {
@@ -38,6 +38,10 @@ describe("인증 상태 선택자", () => {
     expect(needsNicknameSetup({ status: "signedOut" })).toBe(false);
     expect(needsNicknameSetup({ status: "loading" })).toBe(false);
     expect(needsNicknameSetup({ status: "disabled" })).toBe(false);
+  });
+
+  it("프로필을 읽지 못했으면(네트워크 오류 등) 설정 화면으로 보내지 않는다 — 기존 닉네임을 덮어쓰지 않게", () => {
+    expect(needsNicknameSetup({ ...noNickname, profileKnown: false })).toBe(false);
   });
 
   it("기록 저장은 실제 로그인 + 닉네임이 있을 때만(미리보기·게스트·데모·닉네임 없음은 저장하지 않음)", () => {

@@ -29,20 +29,24 @@ export const getServerAuthState = (): AuthState => serverState;
 
 const NO_PROFILE: ProfileRow = { nickname: null, character: null };
 
+type LoadResult = { known: true; profile: ProfileRow } | { known: false };
+
 /**
  * 내 profiles 행(닉네임·캐릭터)을 읽는다. 행이 없으면 만들지 않고 '닉네임 없음'으로 둔다.
  * character 열이 아직 없는 DB(마이그레이션 전)면 닉네임만 다시 읽는다. 실패하면 '닉네임 없음'.
  */
-const loadProfile = async (userId: string): Promise<ProfileRow> => {
+const loadProfile = async (userId: string): Promise<LoadResult> => {
   const supabase = getSupabaseClient();
-  if (!supabase) return NO_PROFILE;
+  if (!supabase) return { known: false };
   try {
     const full = await supabase.from("profiles").select("nickname, character").eq("id", userId).maybeSingle();
-    if (!full.error) return parseProfileRow(full.data);
+    if (!full.error) return { known: true, profile: parseProfileRow(full.data) };
+    // character 열이 아직 없을 때만 닉네임만 다시 읽는다. 그 밖의 오류는 '모름'
+    if (full.error.code !== "42703" && full.error.code !== "PGRST204") return { known: false };
     const basic = await supabase.from("profiles").select("nickname").eq("id", userId).maybeSingle();
-    return basic.error ? NO_PROFILE : parseProfileRow(basic.data);
+    return basic.error ? { known: false } : { known: true, profile: parseProfileRow(basic.data) };
   } catch {
-    return NO_PROFILE;
+    return { known: false };
   }
 };
 
@@ -52,17 +56,18 @@ const applyUser = async (user: User | null) => {
     return;
   }
   if (state.status === "signedIn" && state.userId === user.id) return;
-  const profile = await loadProfile(user.id);
+  const loaded = await loadProfile(user.id);
+  const profile = loaded.known ? loaded.profile : NO_PROFILE;
   // 프로필에 저장한 캐릭터가 있으면 이 브라우저에도 쓴다
   if (profile.character) setCharacter(profile.character);
-  setState({ status: "signedIn", userId: user.id, nickname: profile.nickname, preview: false });
+  setState({ status: "signedIn", userId: user.id, nickname: profile.nickname, preview: false, profileKnown: loaded.known });
 };
 
 const start = () => {
   if (started || typeof window === "undefined") return;
   started = true;
   if (isPreviewEnabled(process.env.NODE_ENV, window.location.search)) {
-    setState({ status: "signedIn", userId: PREVIEW_PROFILE.id, nickname: PREVIEW_PROFILE.nickname, preview: true });
+    setState({ status: "signedIn", userId: PREVIEW_PROFILE.id, nickname: PREVIEW_PROFILE.nickname, preview: true, profileKnown: true });
     return;
   }
   const supabase = getSupabaseClient();
