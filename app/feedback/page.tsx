@@ -4,6 +4,7 @@ import { FeedbackClient } from "./feedback-client";
 
 export const metadata: Metadata = {
   title: "피드백",
+  alternates: { canonical: "/feedback" },
   description: "키배온을 쓰면서 불편했던 점이나 바라는 점을 알려 주세요.",
 };
 

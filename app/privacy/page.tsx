@@ -7,6 +7,7 @@ import { titleClass } from "@/components/ui";
 
 export const metadata: Metadata = {
   title: "개인정보 안내",
+  alternates: { canonical: "/privacy" },
   description: "키배온이 어떤 정보를 왜 모으고 어디에 두는지 짧게 적었어요.",
 };
 
