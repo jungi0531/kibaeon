@@ -39,6 +39,9 @@ describe("사이트맵", () => {
       expect(p).not.toBe("/me");
     }
   });
+  it("실험 페이지(/lab)는 없다", () => {
+    expect(SITEMAP_PATHS.some((p) => p.startsWith("/lab"))).toBe(false);
+  });
   it("항목은 절대 주소이고 로비가 가장 높은 우선순위", () => {
     const entries = sitemapEntries(new Date("2026-12-17T00:00:00Z"));
     expect(entries.map((e) => e.url)).toEqual([
