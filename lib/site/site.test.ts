@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { absoluteUrl, ROBOTS_DISALLOW, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL, SITEMAP_PATHS, sitemapEntries } from "./site";
+import { SITE_TAGLINE, absoluteUrl, ROBOTS_DISALLOW, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL, SITEMAP_PATHS, sitemapEntries } from "./site";
 
 describe("사이트 상수", () => {
   it("배포 주소는 끝에 / 가 없다", () => {
@@ -7,7 +7,8 @@ describe("사이트 상수", () => {
   });
   it("기본 제목에 사이트 이름이 들어 있다", () => {
     expect(SITE_NAME).toBe("키배온");
-    expect(SITE_TITLE).toBe("키배온 · 친구와 1:1 실시간 타자 대결");
+    expect(SITE_TAGLINE).toBe("친구와 실시간 타자 대결");
+    expect(SITE_TITLE).toBe("키배온 · 친구와 실시간 타자 대결");
     expect(SITE_DESCRIPTION.length).toBeGreaterThan(10);
   });
 });
@@ -56,5 +57,21 @@ describe("사이트맵", () => {
 describe("robots", () => {
   it("방 코드 페이지와 닉네임 설정을 막는다", () => {
     expect(ROBOTS_DISALLOW).toEqual(["/duel/", "/welcome"]);
+  });
+});
+
+describe("여러 명 대결을 위해 '1:1' 문구를 쓰지 않는다", () => {
+  it("태그라인·제목·설명에 1:1 이 없다", () => {
+    for (const text of [SITE_TAGLINE, SITE_TITLE, SITE_DESCRIPTION]) {
+      expect(text).not.toMatch(/1\s*:\s*1|일대일|1대1/);
+    }
+  });
+});
+
+describe("나중에 영문 타자를 넣을 수 있게 소개 문구에 '한글'을 쓰지 않는다", () => {
+  it("태그라인·제목·설명에 한글이 없다", () => {
+    for (const text of [SITE_TAGLINE, SITE_TITLE, SITE_DESCRIPTION]) {
+      expect(text).not.toContain("한글");
+    }
   });
 });

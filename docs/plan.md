@@ -22,7 +22,7 @@
 - 키보드 사운드(`lib/sound`): `SoundPack { id, label, play(volume), prepare? }` 인터페이스. 지금은 `retro` 하나와 끄기. 설정은 `localStorage`의 `kibaeon:sound`(`{ pack, volume }`)에 저장하고, 화면 위쪽 토글로 바꾼다. 재생은 옛 `utils/sound.ts` 방식(Web Audio API, 첫 상호작용 후 `AudioContext` 생성, 버퍼 디코딩 후 매번 새 `BufferSource`+`GainNode`, `localStorage`에 on/off·볼륨) 이식. 파일 경로는 `/sounds/retro/vintage_keyboard_sound.wav`. SSR에서 `document`/`AudioContext`를 건드리지 않도록 클라이언트 전용으로.
 - 모바일 390px / 데스크톱 1440px 동시 대응.
 
-### Stage 2 — 1:1 대결 (`/duel`, `/duel/[code]`) (완료)
+### Stage 2 — 실시간 대결 (`/duel`, `/duel/[code]`) (완료)
 
 - `/duel`: 닉네임 입력 → **방 만들기**(코드 생성, `rooms`에 기록 시도 후 이동) 또는 **코드로 들어가기**.
 - `/duel/[code]`: 닉네임이 없으면 닉네임만 받고 입장(회원가입 없음). 잘못된 코드는 404.

@@ -1,5 +1,5 @@
 /**
- * 1:1 대결 상태 머신 (lobby → countdown → playing → finished → lobby ...).
+ * 대결 상태 머신 (lobby → countdown → playing → finished → lobby ...).
  * 순수 리듀서: 실시간 어댑터에서 온 presence·이벤트와 시간(tick)을 넣으면 다음 상태를 돌려준다.
  * 내가 보낸 이벤트도 같은 리듀서에 넣는다(broadcast 는 self:false 이므로 로컬에서 직접 반영).
  */

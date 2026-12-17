@@ -3,10 +3,10 @@
 export const SITE_URL = "https://kibaeon.com";
 export const SITE_HOST = "kibaeon.com";
 export const SITE_NAME = "키배온";
-export const SITE_TAGLINE = "친구와 1:1 실시간 타자 대결";
+export const SITE_TAGLINE = "친구와 실시간 타자 대결";
 export const SITE_TITLE = `${SITE_NAME} · ${SITE_TAGLINE}`;
 export const SITE_DESCRIPTION =
-  "초대 링크 하나로 친구와 1:1 한글 타자 대결을 해요. 회원가입 없이 닉네임만 정하면 바로 시작하고, 혼자 연습도 할 수 있어요.";
+  "초대 링크 하나로 친구와 실시간 타자 대결을 해요. 회원가입 없이 닉네임만 정하면 바로 시작하고, 혼자 연습도 할 수 있어요.";
 
 /** 사이트 안 경로 → 절대 주소. 루트는 끝에 / 를 붙이지 않는다 */
 export const absoluteUrl = (path: string): string => {

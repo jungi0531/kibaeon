@@ -107,7 +107,7 @@ function InviteCard({ code }: { code: string }) {
   const share = async () => {
     if (canShare) {
       try {
-        await navigator.share({ title: "키배온 타자 대결", text: "나랑 한글 타자 대결하자!", url });
+        await navigator.share({ title: "키배온 타자 대결", text: "나랑 타자 대결하자!", url });
         return;
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;

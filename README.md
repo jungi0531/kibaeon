@@ -1,6 +1,6 @@
 # 키배온 (KIBAEON)
 
-친구와 1:1로 겨루는 실시간 한글 타자 대결 웹앱.
+친구와 겨루는 실시간 타자 대결 웹앱.
 초대 링크로 친구를 부르면, 친구는 회원가입 없이 닉네임만 넣고 들어옵니다. 혼자 연습하는 모드도 있습니다.
 
 > 리뉴얼 진행 중입니다(Next.js). 옛 버전(React + Spring Boot)은 [`legacy/spring-react`](https://github.com/jungi0531/kibaeon/tree/legacy/spring-react) 브랜치에 있습니다.
