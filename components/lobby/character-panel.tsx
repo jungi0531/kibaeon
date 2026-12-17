@@ -9,13 +9,11 @@ import { GoogleIcon } from "@/components/paper/icons";
 import { useGuest } from "@/components/duel/use-guest";
 import { useAuth } from "@/components/use-auth";
 import { useCharacter } from "@/components/use-character";
-import { titleClass } from "@/components/ui";
+import { focus, titleClass } from "@/components/ui";
 import { withPreview } from "@/lib/auth/preview";
 import { signInWithGoogle } from "@/lib/auth/store";
-import { setCharacter } from "@/lib/character-store";
-import { CHARACTERS, characterById } from "@/lib/characters";
+import { characterById } from "@/lib/characters";
 import { lobbyDisplayName, lobbyStatItems } from "@/lib/lobby/profile";
-import { playKeySound, prepareSound } from "@/lib/sound";
 import { useMyRecords } from "./use-my-records";
 import { useParallax } from "./use-parallax";
 
@@ -48,12 +46,13 @@ export function CharacterPanel() {
             {name}
           </p>
           <LoginStatus />
+          <Link href={withPreview("/me", preview)} className={`w-fit text-sm text-muted underline underline-offset-4 hover:text-fg ${focus}`}>
+            마이룸에서 바꾸기
+          </Link>
           {/* 모바일: 이름 옆에 작은 기록 */}
           <StatGrid stats={stats} className="mt-1 lg:hidden" />
         </div>
       </div>
-
-      <CharacterPicker selected={characterId} />
 
       <StatGrid stats={stats} className="hidden lg:grid" />
 
@@ -69,7 +68,7 @@ export function CharacterPanel() {
           href={withPreview("/me", preview)}
           className="inline-flex items-center gap-1.5 rounded-md font-medium underline decoration-2 underline-offset-4 hover:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
         >
-          내 기록 보기
+          마이룸
         </Link>
       </div>
     </SketchPanel>
@@ -120,41 +119,6 @@ function CharacterStage({ src, label }: { src: string; label: string }) {
           <Image src={src} alt={`내 캐릭터 ${label}`} fill priority sizes="(min-width: 1024px) 256px, 96px" className="object-contain" />
         </div>
       </div>
-    </div>
-  );
-}
-
-/** 키캡 셋 중 하나를 누른 채로 두는 선택기 */
-function CharacterPicker({ selected }: { selected: string }) {
-  return (
-    <div role="radiogroup" aria-label="캐릭터 고르기" className="flex items-center gap-2 lg:justify-center">
-      <span className="mr-1 text-sm text-muted lg:hidden">캐릭터</span>
-      {CHARACTERS.map((c) => {
-        const on = c.id === selected;
-        return (
-          <button
-            key={c.id}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            aria-label={c.label}
-            title={c.label}
-            data-pressed={on}
-            onPointerDown={(e) => {
-              if (e.button !== 0) return;
-              prepareSound();
-              playKeySound();
-            }}
-            onClick={() => setCharacter(c.id)}
-            className={`keycap h-11 min-w-11 gap-1 px-1.5 lg:h-14 lg:min-w-14 ${on ? "keycap-primary" : ""}`}
-          >
-            <Image src={c.src} alt="" width={32} height={32} sizes="40px" className="h-8 w-8 object-contain lg:h-10 lg:w-10" />
-            <span aria-hidden className="keycap-legend">
-              {c.letter}
-            </span>
-          </button>
-        );
-      })}
     </div>
   );
 }

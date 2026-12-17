@@ -28,10 +28,17 @@ export function SiteHeader() {
         <div className="flex min-w-0 items-center gap-2 lg:gap-3">
           <SoundToggle />
 
+          {(auth.status === "signedOut" || auth.status === "disabled") && (
+            <Link href="/me" className={small}>
+              마이룸
+            </Link>
+          )}
+
           {auth.status === "signedOut" && (
             <button type="button" onClick={() => void signInWithGoogle(pathname)} className={`${small} gap-1.5`}>
               <GoogleIcon className="h-4 w-4" />
-              구글로 로그인
+              <span className="sm:hidden">로그인</span>
+              <span className="hidden sm:inline">구글로 로그인</span>
             </button>
           )}
 
@@ -41,7 +48,7 @@ export function SiteHeader() {
                 {displayNickname(auth.nickname)}
               </span>
               <Link href={withPreview("/me", preview)} className={small}>
-                내 기록
+                마이룸
               </Link>
               <button type="button" onClick={() => void signOut()} className={`${small} text-muted`}>
                 로그아웃
