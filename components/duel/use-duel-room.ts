@@ -8,6 +8,7 @@ import type { DuelEvent } from "@/lib/duel/protocol";
 import type { AuthState } from "@/lib/auth/state";
 import { recordMatchResult } from "@/lib/duel/records";
 import type { Slip } from "@/lib/duel/slips";
+import { pendingStartOf, stepStartResend, type PendingStart } from "@/lib/duel/start-resend";
 import { buildStartEvent, lastRound, mySlipEvent, sentencesToAvoid } from "@/lib/duel/view";
 import { saveRecord } from "@/lib/records/api";
 import { duelRowToSave } from "@/lib/records/rows";
@@ -21,6 +22,8 @@ export function useDuelRoom(code: string, guest: Guest, auth: AuthState, charact
   const metaRef = useRef<LocalPresence | null>(null);
   const lastSentenceRef = useRef<number | undefined>(undefined);
   const characterRef = useRef(character);
+  /** 호스트가 마지막으로 보낸 start(상대가 받을 때까지 다시 보낸다) */
+  const pendingStartRef = useRef<PendingStart | null>(null);
 
   // 입장 / 퇴장
   useEffect(() => {
@@ -36,6 +39,7 @@ export function useDuelRoom(code: string, guest: Guest, auth: AuthState, charact
       offEvent();
       offStatus();
       roomRef.current = null;
+      pendingStartRef.current = null;
       void room.leave();
     };
   }, [code, guest.playerId, guest.nickname]);
@@ -80,10 +84,30 @@ export function useDuelRoom(code: string, guest: Guest, auth: AuthState, charact
       if (hostStartRound(s) !== startRound) return;
       const last = lastSentenceRef.current;
       const used = [...sentencesToAvoid(s), ...(last === undefined ? [] : [last])];
-      send(buildStartEvent({ meId: guest.playerId, round: startRound, usedSentenceIds: used, now: Date.now() }));
+      const now = Date.now();
+      const event = buildStartEvent({ meId: guest.playerId, round: startRound, usedSentenceIds: used, now });
+      send(event);
+      pendingStartRef.current = pendingStartOf(event, now);
     }, delay);
     return () => window.clearTimeout(timer);
   }, [startRound, state.phase, send, guest.playerId]);
+
+  // 호스트: 상대가 start 를 못 받은 것 같으면 같은 start 를 1초마다 다시 보낸다(lib/duel/start-resend.ts).
+  // 카운트다운·경기 중에만 돌고, 받은 게 확인되거나 판이 끝나거나 상대가 나가면 멈춘다
+  const inRound = state.phase === "countdown" || state.phase === "playing";
+  useEffect(() => {
+    if (!inRound) {
+      pendingStartRef.current = null;
+      return;
+    }
+    const timer = window.setInterval(() => {
+      if (!pendingStartRef.current) return;
+      const step = stepStartResend(stateRef.current, pendingStartRef.current, Date.now());
+      pendingStartRef.current = step.pending;
+      if (step.send && step.pending) roomRef.current?.send(step.pending.event);
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [inRound]);
 
   useEffect(() => {
     if (state.sentenceId !== null) lastSentenceRef.current = state.sentenceId;
