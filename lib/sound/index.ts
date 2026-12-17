@@ -21,3 +21,8 @@ export const prepareSound = (): void => {
 export const preloadSounds = (): void => {
   for (const pack of SOUND_PACKS) void pack.preload?.();
 };
+
+/** 사용자 동작이나 탭 복귀 때: 잠든 오디오를 깨운다 */
+export const unlockSounds = (): void => {
+  for (const pack of SOUND_PACKS) pack.unlock?.();
+};
