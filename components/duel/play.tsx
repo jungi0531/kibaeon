@@ -8,10 +8,11 @@ import { TypingInput, useTypingSession } from "@/components/typing";
 import { useDisplayClock } from "@/components/use-display-clock";
 import { opponentOf } from "@/lib/duel/machine";
 import { PROGRESS_INTERVAL_MS } from "@/lib/duel/protocol";
-import { playClock, playClockKey, roomNicknames } from "@/lib/duel/view";
+import { playClock, playClockKey, roomNicknames, roundNumber, scoreSides } from "@/lib/duel/view";
 import { formatSeconds, liveStats, progressSnapshot, sessionProgress } from "@/lib/practice";
 import { getSentence } from "@/lib/sentences";
 import { createThrottle } from "@/lib/throttle";
+import { ScoreBoard } from "./score-board";
 import type { useDuelRoom } from "./use-duel-room";
 
 type Room = ReturnType<typeof useDuelRoom>;
@@ -121,6 +122,7 @@ function PlayArea({
       {/* 진행 상황 */}
       <aside className="order-1 flex flex-col gap-3 lg:order-2 lg:gap-6">
         <SketchPanel as="div" tone="soft" className="flex flex-col gap-3 p-3 lg:gap-5 lg:p-6">
+        <ScoreBoard sides={scoreSides(state)} roundNumber={roundNumber(state)} />
         <h2 className={`${titleClass} hidden text-2xl lg:block`}>진행 상황</h2>
         <ProgressRow label="나" progress={myProgress} done={done} />
         <ProgressRow

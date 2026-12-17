@@ -63,6 +63,21 @@
   - **내 기록**: 최근 20개(날짜·모드·타수·정확도·시간·결과), 최고 타수, 평균 정확도(완주 기록만), 대결 승·패·무. 최근 500개를 불러와 집계한다(`summarize`). 비로그인이면 로그인 안내, 데모 모드면 로그인 기능이 없다는 안내를 보여 준다.
 - **미리보기**: 개발 환경 + `?preview=1`일 때만 가짜 로그인과 가짜 기록(`lib/auth/preview.ts`).
 
+### 대결 v1 — 시리즈(3판 2선승)·바로 재대결 (진행 중)
+
+- **시리즈**: 한 번의 대결 = 3판 2선승. 설정은 `lib/duel/series.ts` 하나(`ROUNDS_TO_WIN = 2`, `SENTENCES_PER_ROUND = 1`, `BEST_OF = 2×선승−1`). 다른 곳에 판 수를 적지 않는다(`seriesLabel()`).
+  - 한 판 = 문장 하나. `SENTENCES_PER_ROUND > 1`은 아직 지원하지 않는다(start 이벤트가 `sentenceId` 하나만 싣는다).
+  - 판 승자는 예전 규칙 그대로(완주 시간이 짧은 사람, 나가면 부전패). 두 사람이 같은 `finish` 기록을 비교하므로 양쪽 점수가 같다. 판이 닫힌 뒤 늦게 온 기록은 보여 주기만 하고 승자는 바꾸지 않는다.
+  - **비긴 판**: 점수 없이 새 문장으로 다시 한다(판 기록에는 무승부로 남는다).
+  - 시리즈 안에서는 같은 문장을 다시 고르지 않는다(`pickSentence(usedIds, rng)`). 재대결 첫 판도 지난 시리즈 문장을 뺀다.
+- **판 사이(`between`)**: 판이 끝나면 2.5초(`BETWEEN_ROUNDS_MS`) 동안 판 결과(승자·패자 캐릭터 이김/짐 자세, 두 사람 기록, 점수)를 보여 주고, 호스트가 다음 판 `start`를 보낸다.
+- **바로 재대결**: 시리즈 결과에서 둘 다 "다시 하기"를 누르면 대기실·준비를 거치지 않고 호스트가 바로 새 시리즈 `start`를 보낸다(점수·쓴 문장 초기화).
+  - 누른 뒤 "상대를 기다리는 중…". 15초(`REMATCH_TIMEOUT_MS`) 안에 상대가 안 누르면 시간 초과 안내 + "대기실로".
+  - 상대가 방을 나가면(presence) 결과 화면에서 바로 알리고 "대기실로"를 보여 준다(예전처럼 저절로 대기실로 가지 않는다).
+- **이탈**: 판 중이든 판 사이든 상대가 사라지면 10초 재접속 대기 → 넘으면 **시리즈 전체 부전승**. 새 세션으로 들어오면 바로 부전승. 완주하고 나간 상대는 그 판은 기록대로 판정하고 판 사이부터 대기를 센다.
+- **기록**: 예전과 같은 모양의 행을 **판마다 하나** 저장한다(`match_results`, 마이그레이션 없음). 그래서 내 기록의 전적(승·패·무)은 **판 수**를 센다. 시리즈 승패는 아직 저장하지 않는다. 판 사이에 상대가 나가 생긴 시리즈 부전승은 새 판이 없으므로 행을 만들지 않는다.
+- **presence 캐릭터**: `PresenceMeta.character`(선택, `isCharacterId`로 검증, 이상한 값이면 그 필드만 버림). 판 사이·결과 화면의 캐릭터에 쓴다.
+
 ### 이후 (미정)
 
 - 문장 카테고리/길이 선택, 개인 기록(localStorage).
@@ -175,7 +190,8 @@ type PresenceMeta = {
   nickname: string;
   ready: boolean;     // 이 라운드에 준비했는지
   joinedAt: number;   // epoch ms. 호스트·정원 순서 결정용. 어댑터가 정하고, 같은 페이지에서는 재연결해도 유지
-  round: number;      // 지금 있는 라운드(재대결마다 +1)
+  round: number;      // 지금 있는 라운드(판마다·재대결마다 +1)
+  character?: "mieum" | "ieung" | "siot"; // 고른 키캡 캐릭터(선택)
 };
 ```
 
@@ -195,7 +211,7 @@ type PresenceMeta = {
 | `start` | `sentenceId`, `startAt` | 호스트 | 둘 다 준비되면 호스트가 0.4초 뒤(그 사이 취소하면 보내지 않음) 문장을 고르고(직전 문장 제외) `startAt = Date.now() + 3000`(호스트 시계 기준 epoch ms)을 보낸다 |
 | `progress` | `typedJamo`, `correctJamo`, `progress`(0~1) | 각자 | 입력마다, **최대 10회/초로 스로틀**(trailing, 완주 시 flush해서 마지막 값은 반드시 전송) |
 | `finish` | `wpm`, `accuracy`, `timeMs` | 각자 | 완주 시. `timeMs`는 내 시계로 보정한 `startAt` 기준 |
-| `rematch` | — | 각자 | 재대결 요청. 둘 다 보내면 대기실로 |
+| `rematch` | — | 각자 | 재대결 요청. 둘 다 보내면 호스트가 바로 새 시리즈 `start`(`round + 1`) |
 
 - 알 수 없는 `playerId`(presence에 없는 사람)의 이벤트, 다른 라운드의 이벤트, 경기 명단 밖 사람의 `progress`/`finish`는 무시한다.
 - **동시 start**: presence가 잠깐 어긋나 두 사람이 모두 자기가 호스트라고 보고 start를 보낼 수 있다. 같은 라운드의 start가 카운트다운 중에 또 오면 **입장 순이 더 빠른 사람의 start로 바꾼다**. 그러면 양쪽 모두 같은 start로 맞춰진다.
@@ -203,7 +219,7 @@ type PresenceMeta = {
 
 ### 상태 머신 (`lib/duel/machine.ts`)
 
-`lobby → countdown → playing → finished → (재대결) lobby`. 순수 리듀서이고, 입력은 `presence`, `event`, `setReady`, `tick`이다.
+`lobby → countdown → playing → between → countdown → … → finished → (바로 재대결) countdown / (대기실로) lobby`. 순수 리듀서이고, 입력은 `presence`, `event`, `setReady`, `tick`, `toLobby`이다. `round`는 이벤트 번호로, 판이 새로 시작할 때마다 1씩 오른다(대기실의 첫 판만 지금 번호). 판 사이·재대결의 `start`는 고정 명단의 호스트가 보낸 `round + 1`만 받는다. 아래는 한 판 기준 설명이고, 시리즈는 1장 "대결 v1"을 본다.
 
 - **lobby**: 참가자 = 입장 순 앞의 2명. 호스트이고, 둘 다 준비했으면 start.
 - **countdown**: start를 받으면 그 순간의 두 참가자를 **명단(roster)으로 고정**한다. 내 준비 상태는 풀린다. `now >= startAt`이면 playing.

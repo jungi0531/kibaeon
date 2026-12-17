@@ -16,6 +16,25 @@ describe("parsePresenceMeta", () => {
   });
 });
 
+describe("parsePresenceMeta: 캐릭터(선택)", () => {
+  const base = { playerId: "abcd-1234", nickname: "가나", ready: false, joinedAt: 1, round: 0 };
+
+  it("알려진 캐릭터 id 는 그대로", () => {
+    expect(parsePresenceMeta({ ...base, character: "siot" })).toEqual({ ...base, character: "siot" });
+  });
+
+  it("없으면 필드도 없다(예전 클라이언트와 호환)", () => {
+    expect(parsePresenceMeta(base)).toEqual(base);
+    expect(parsePresenceMeta(base)).not.toHaveProperty("character");
+  });
+
+  it("모르는 값·다른 타입이면 캐릭터만 버리고 나머지는 받는다", () => {
+    for (const character of ["dragon", "", 3, null, { id: "siot" }, "SIOT"]) {
+      expect(parsePresenceMeta({ ...base, character })).toEqual(base);
+    }
+  });
+});
+
 describe("parseDuelEvent", () => {
   it("각 이벤트 종류", () => {
     expect(parseDuelEvent({ type: "ready", playerId: "p", round: 0, ready: true })).toEqual({ type: "ready", playerId: "p", round: 0, ready: true });

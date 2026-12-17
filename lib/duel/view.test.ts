@@ -8,10 +8,8 @@ import {
   lobbySeats,
   matchResultRow,
   meFirst,
-  rematchControl,
   playClock,
   playClockKey,
-  resultHeadline,
   roomNicknames,
   secondsLeft,
 } from "./view";
@@ -45,16 +43,6 @@ describe("secondsLeft", () => {
   });
 });
 
-describe("resultHeadline", () => {
-  it("승·패·무·부전승·결과 없음", () => {
-    expect(resultHeadline({ kind: "win", winnerId: "me", byForfeit: false }, "me")).toBe("이겼어요!");
-    expect(resultHeadline({ kind: "win", winnerId: "me", byForfeit: true }, "me")).toBe("상대가 나갔어요 — 부전승이에요");
-    expect(resultHeadline({ kind: "win", winnerId: "you", byForfeit: false }, "me")).toBe("아쉽게 졌어요");
-    expect(resultHeadline({ kind: "draw" }, "me")).toBe("비겼어요!");
-    expect(resultHeadline({ kind: "none" }, "me")).toBe("경기가 끝났어요");
-  });
-});
-
 describe("meFirst", () => {
   it("내가 먼저, 원본은 그대로", () => {
     const roster = [
@@ -63,33 +51,6 @@ describe("meFirst", () => {
     ];
     expect(meFirst(roster, "me").map((r) => r.playerId)).toEqual(["me", "x"]);
     expect(roster[0].playerId).toBe("x");
-  });
-});
-
-describe("rematchControl", () => {
-  const finished = () => run(playing(), finishOf(A.playerId, 5000), finishOf(B.playerId, 6000));
-
-  it("처음: 다시 하기", () => {
-    expect(rematchControl(finished())).toEqual({ label: "다시 하기", disabled: false, hint: "" });
-  });
-
-  it("내가 누름: 기다리는 중", () => {
-    const s = run(finished(), { type: "event", event: { type: "rematch", playerId: A.playerId, round: 0 }, now: 0 });
-    expect(rematchControl(s)).toEqual({ label: "상대를 기다리는 중…", disabled: true, hint: "둘 다 누르면 대기실로 돌아가요." });
-  });
-
-  it("상대가 누름: 상대가 원해요", () => {
-    const s = run(finished(), { type: "event", event: { type: "rematch", playerId: B.playerId, round: 0 }, now: 0 });
-    expect(rematchControl(s)).toEqual({
-      label: "다시 하기 (상대가 원해요)",
-      disabled: false,
-      hint: "상대가 한 번 더 하고 싶어 해요.",
-    });
-  });
-
-  it("상대가 나감: 대기실로", () => {
-    const s = run(finished(), presence([A]));
-    expect(rematchControl(s)).toEqual({ label: "대기실로", disabled: false, hint: "상대가 방을 나갔어요." });
   });
 });
 
@@ -119,13 +80,14 @@ describe("lobbySeats / lobbyHint", () => {
 });
 
 describe("buildStartEvent", () => {
-  it("startAt = 지금 + 카운트다운, 직전 문장 제외", () => {
-    const e = buildStartEvent({ meId: "me", round: 2, lastSentenceId: 1, now: 1000, rng: () => 0 });
+  it("startAt = 지금 + 카운트다운, 쓴 문장 제외", () => {
+    const e = buildStartEvent({ meId: "me", round: 2, usedSentenceIds: [1], now: 1000, rng: () => 0 });
     expect(e).toEqual({ type: "start", playerId: "me", round: 2, sentenceId: 2, startAt: 1000 + COUNTDOWN_MS });
+    expect(buildStartEvent({ meId: "me", round: 2, usedSentenceIds: [1, 2, 3], now: 0, rng: () => 0 }).sentenceId).toBe(4);
   });
 
-  it("직전 문장이 없으면 전체에서 고른다", () => {
-    expect(buildStartEvent({ meId: "me", round: 0, lastSentenceId: undefined, now: 0, rng: () => 0 }).sentenceId).toBe(1);
+  it("쓴 문장이 없으면 전체에서 고른다", () => {
+    expect(buildStartEvent({ meId: "me", round: 0, usedSentenceIds: [], now: 0, rng: () => 0 }).sentenceId).toBe(1);
   });
 });
 
@@ -147,7 +109,7 @@ describe("matchResultRow", () => {
   it("미완주·경기 중에는 null", () => {
     expect(matchResultRow(playing(), "K7P2QX", "가나")).toBeNull();
     const s = run(playing(), finishOf(B.playerId, 6000), { type: "tick", now: 10_000 + FINISH_GRACE_MS });
-    expect(s.phase).toBe("finished");
+    expect(s.phase).toBe("between");
     expect(matchResultRow(s, "K7P2QX", "가나")).toBeNull();
   });
 

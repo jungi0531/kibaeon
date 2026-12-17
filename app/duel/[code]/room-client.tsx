@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { DuelBetween } from "@/components/duel/between";
 import { DuelLobby } from "@/components/duel/lobby";
 import { NicknameForm } from "@/components/duel/nickname-form";
 import { DuelHeader } from "@/components/duel/page-header";
@@ -87,9 +88,9 @@ function DuelSession({
   auth: AuthState;
   onEditNickname: () => void;
 }) {
-  const room = useDuelRoom(code, guest, auth);
-  const { state, status, connection } = room;
   const character = useCharacter();
+  const room = useDuelRoom(code, guest, auth, character);
+  const { state, status, connection } = room;
   // 내가 만든 공개 방이면 로비 목록에 알린다(아니면 아무것도 안 함)
   useLobbyAdvert({ code, hostNickname: guest.nickname, character, state });
 
@@ -123,6 +124,8 @@ function DuelSession({
         <DuelLobby code={code} room={room} character={character} onEditNickname={auth.status === "signedIn" ? null : onEditNickname} />
       ) : state.phase === "finished" ? (
         <DuelResult room={room} />
+      ) : state.phase === "between" ? (
+        <DuelBetween room={room} />
       ) : (
         <DuelPlay key={state.round} room={room} />
       )}

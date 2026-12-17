@@ -99,6 +99,28 @@ describe("duelRecordRow", () => {
   it("경기 중이면 null", () => {
     expect(duelRecordRow({ state: playing(), roomCode: "K7P2QX", nickname: "가나", userId: USER })).toBeNull();
   });
+
+  it("시리즈의 판마다 그 판의 행(문장·승패), 다음 판이 진행 중이면 null", () => {
+    const one = run(playing(), fin(A.playerId, 5000), fin(B.playerId, 6000));
+    expect(one.phase).toBe("between");
+    const second = run(
+      one,
+      { type: "event", event: { type: "start", playerId: A.playerId, round: 1, sentenceId: 9, startAt: 30_000 }, now: 27_000 },
+      { type: "tick", now: 30_000 },
+    );
+    expect(duelRecordRow({ state: second, roomCode: "K7P2QX", nickname: "가나", userId: USER })).toBeNull();
+    const done = run(
+      second,
+      { type: "event", event: { type: "finish", playerId: B.playerId, round: 1, wpm: 330, accuracy: 97, timeMs: 4000 }, now: 34_000 },
+      { type: "event", event: { type: "finish", playerId: A.playerId, round: 1, wpm: 300, accuracy: 90, timeMs: 4500 }, now: 34_500 },
+    );
+    expect(duelRecordRow({ state: done, roomCode: "K7P2QX", nickname: "가나", userId: USER })).toMatchObject({
+      sentence_id: 9,
+      time_ms: 4500,
+      outcome: "lose",
+      won: false,
+    });
+  });
 });
 
 describe("validateRecordInsert", () => {

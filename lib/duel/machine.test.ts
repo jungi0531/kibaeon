@@ -16,6 +16,7 @@ import {
   type DuelState,
 } from "./machine";
 import { COUNTDOWN_MS, FINISH_GRACE_MS, RECONNECT_GRACE_MS, type DuelEvent, type PresenceMeta } from "./protocol";
+import { ROUNDS_TO_WIN } from "./series";
 
 const A: PresenceMeta = { playerId: "aaaa-1111", nickname: "가나", ready: false, joinedAt: 100, round: 0 };
 const B: PresenceMeta = { playerId: "bbbb-2222", nickname: "다라", ready: false, joinedAt: 200, round: 0 };
@@ -38,6 +39,24 @@ const playingAsA = (startAt = 10_000) =>
 
 const finish = (playerId: string, timeMs: number, now: number, round = 0): DuelAction =>
   ev({ type: "finish", playerId, round, wpm: 300, accuracy: 95, timeMs }, now);
+
+/** 시리즈 마지막 판 번호(A 가 내리 이길 때) */
+const LAST = ROUNDS_TO_WIN - 1;
+
+/** me 시점: A 가 내리 이겨 시리즈가 끝난 결과 화면 */
+const finishedSeries = (me = A.playerId) => {
+  let s = run(
+    createDuelState(me),
+    presence([A, B]),
+    ev({ type: "start", playerId: A.playerId, round: 0, sentenceId: 3, startAt: 10_000 }, 7_000),
+    tick(10_000),
+  );
+  for (let r = 0; r <= LAST; r++) {
+    if (r > 0) s = run(s, ev({ type: "start", playerId: A.playerId, round: r, sentenceId: 3 + r, startAt: r * 30_000 }, r * 30_000 - COUNTDOWN_MS), tick(r * 30_000));
+    s = run(s, finish(A.playerId, 12_000, r * 30_000 + 12_000, r), finish(B.playerId, 13_000, r * 30_000 + 13_000, r));
+  }
+  return s;
+};
 
 describe("정원과 입장", () => {
   it("presence 에 내가 보이기 전엔 connecting", () => {
@@ -166,7 +185,7 @@ describe("진행과 승자 판정", () => {
     expect(s.progress).toEqual({});
   });
 
-  it("한 명이 끝나면 유예 시간 뒤 결과 화면, 끝낸 사람 승리", () => {
+  it("한 명이 끝나면 유예 시간 뒤 판 결과, 끝낸 사람 승리", () => {
     let s = run(playingAsA(), finish(A.playerId, 12_000, 22_000));
     expect(s.phase).toBe("playing");
     expect(s.finishDeadline).toBe(22_000 + FINISH_GRACE_MS);
@@ -174,19 +193,19 @@ describe("진행과 승자 판정", () => {
     s = run(s, tick(22_000 + FINISH_GRACE_MS - 1));
     expect(s.phase).toBe("playing");
     s = run(s, tick(22_000 + FINISH_GRACE_MS));
-    expect(s.phase).toBe("finished");
+    expect(s.phase).toBe("between");
     expect(outcome(s)).toEqual({ kind: "win", winnerId: A.playerId, byForfeit: false });
   });
 
-  it("둘 다 끝나면 바로 결과, 걸린 시간이 짧은 사람이 승리", () => {
+  it("둘 다 끝나면 바로 판 결과, 걸린 시간이 짧은 사람이 승리", () => {
     const s = run(playingAsA(), finish(A.playerId, 15_000, 25_000), finish(B.playerId, 14_000, 25_100));
-    expect(s.phase).toBe("finished");
+    expect(s.phase).toBe("between");
     expect(outcome(s)).toEqual({ kind: "win", winnerId: B.playerId, byForfeit: false });
   });
 
   it("동시 완주(같은 시간)는 무승부", () => {
     const s = run(playingAsA(), finish(B.playerId, 15_000, 25_000), finish(A.playerId, 15_000, 25_000));
-    expect(s.phase).toBe("finished");
+    expect(s.phase).toBe("between");
     expect(outcome(s)).toEqual({ kind: "draw" });
   });
 
@@ -197,7 +216,7 @@ describe("진행과 승자 판정", () => {
 
   it("유예 뒤 늦게 도착한 기록도 결과에 보인다", () => {
     const s = run(playingAsA(), finish(A.playerId, 12_000, 22_000), tick(40_000), finish(B.playerId, 30_000, 40_001));
-    expect(s.phase).toBe("finished");
+    expect(s.phase).toBe("between");
     expect(s.results[B.playerId]).toBeDefined();
     expect(outcome(s)).toMatchObject({ winnerId: A.playerId });
   });
@@ -250,25 +269,22 @@ describe("이탈", () => {
 });
 
 describe("재대결", () => {
-  const finishedAsA = () => run(playingAsA(), finish(A.playerId, 12_000, 22_000), finish(B.playerId, 13_000, 23_000));
+  const finishedAsA = () => finishedSeries();
 
-  it("둘 다 원하면 대기실로, 라운드+1, 준비 해제, 기록 초기화", () => {
-    let s = run(finishedAsA(), ev({ type: "rematch", playerId: A.playerId, round: 0 }));
+  it("둘 다 원하면 대기실을 거치지 않고 새 시리즈(호스트가 start)", () => {
+    let s = run(finishedAsA(), ev({ type: "rematch", playerId: A.playerId, round: LAST }));
     expect(s.phase).toBe("finished");
     expect(s.rematchBy).toEqual([A.playerId]);
-    s = run(s, ev({ type: "rematch", playerId: B.playerId, round: 0 }));
-    expect(s).toMatchObject({ phase: "lobby", round: 1, myReady: false, results: {}, progress: {}, roster: [], rematchBy: [] });
+    s = run(s, ev({ type: "rematch", playerId: B.playerId, round: LAST }));
+    expect(s.phase).toBe("finished");
+    s = run(s, ev({ type: "start", playerId: A.playerId, round: LAST + 1, sentenceId: 2, startAt: 200_000 }, 197_000));
+    expect(s).toMatchObject({ phase: "countdown", round: LAST + 1, myReady: false, results: {}, progress: {}, rounds: [], rematchBy: [] });
   });
 
-  it("새 라운드에서 상대의 이전 라운드 준비 상태는 세지 않는다", () => {
-    const s = run(
-      finishedAsA(),
-      ev({ type: "rematch", playerId: A.playerId, round: 0 }),
-      ev({ type: "rematch", playerId: B.playerId, round: 0 }),
-      presence([A, { ...B, ready: true, round: 0 }]),
-    );
+  it("대기실로 간 뒤 상대의 이전 라운드 준비 상태는 세지 않는다", () => {
+    const s = run(finishedAsA(), { type: "toLobby" }, presence([A, { ...B, ready: true, round: LAST }]));
     expect(isOpponentReady(s)).toBe(false);
-    expect(isOpponentReady(run(s, presence([A, { ...B, ready: true, round: 1 }])))).toBe(true);
+    expect(isOpponentReady(run(s, presence([A, { ...B, ready: true, round: LAST + 1 }])))).toBe(true);
   });
 
   it("늦게 들어온 사람은 상대 라운드를 따라간다", () => {
@@ -277,15 +293,16 @@ describe("재대결", () => {
   });
 
   it("상대가 나간 뒤 다시 하기를 누르면 혼자 대기실로", () => {
-    const s = run(finishedAsA(), presence([A]), ev({ type: "rematch", playerId: A.playerId, round: 0 }));
+    const s = run(finishedAsA(), presence([A]), ev({ type: "rematch", playerId: A.playerId, round: LAST }));
     expect(opponentAvailable(run(finishedAsA(), presence([A])))).toBe(false);
     expect(s.phase).toBe("lobby");
-    expect(s.round).toBe(1);
+    expect(s.round).toBe(LAST + 1);
   });
 
-  it("재대결을 기다리는 중 상대가 나가면 대기실로", () => {
-    const s = run(finishedAsA(), ev({ type: "rematch", playerId: A.playerId, round: 0 }), presence([A]));
-    expect(s.phase).toBe("lobby");
+  it("재대결을 기다리는 중 상대가 나가면 결과 화면에 남는다(알림은 화면이)", () => {
+    const s = run(finishedAsA(), ev({ type: "rematch", playerId: A.playerId, round: LAST }), presence([A]));
+    expect(s.phase).toBe("finished");
+    expect(opponentAvailable(s)).toBe(false);
   });
 
   it("다른 라운드의 rematch 는 무시", () => {
@@ -293,17 +310,16 @@ describe("재대결", () => {
     expect(s.rematchBy).toEqual([]);
   });
 
-  it("다음 라운드도 정상 진행", () => {
+  it("대기실에서 다음 시리즈도 정상 진행", () => {
     const s = run(
       finishedAsA(),
-      ev({ type: "rematch", playerId: A.playerId, round: 0 }),
-      ev({ type: "rematch", playerId: B.playerId, round: 0 }),
+      { type: "toLobby" },
       { type: "setReady", ready: true },
-      presence([A, { ...B, ready: true, round: 1 }]),
+      presence([A, { ...B, ready: true, round: LAST + 1 }]),
     );
     expect(shouldHostStart(s)).toBe(true);
-    const next = run(s, ev({ type: "start", playerId: A.playerId, round: 1, sentenceId: 2, startAt: 50_000 }, 47_000));
-    expect(next).toMatchObject({ phase: "countdown", round: 1, sentenceId: 2 });
+    const next = run(s, ev({ type: "start", playerId: A.playerId, round: LAST + 1, sentenceId: 2, startAt: 250_000 }, 247_000));
+    expect(next).toMatchObject({ phase: "countdown", round: LAST + 1, sentenceId: 2, rounds: [] });
   });
 });
 
@@ -342,13 +358,8 @@ describe("보강: 정원", () => {
 
 describe("보강: 호스트 승계", () => {
   it("결과 화면에서 호스트가 나간 뒤 대기실로 가면 남은 사람이 호스트, 새로 온 사람보다 앞", () => {
-    const s = run(
-      playingAsA(),
-      finish(A.playerId, 1000, 11_000),
-      finish(B.playerId, 2000, 11_000),
-      presence([B]),
-    );
-    const asB = run({ ...s, meId: B.playerId }, ev({ type: "rematch", playerId: B.playerId, round: 0 }), presence([B, C]));
+    const s = run(finishedSeries(B.playerId), presence([B]));
+    const asB = run(s, ev({ type: "rematch", playerId: B.playerId, round: LAST }), presence([B, C]));
     expect(asB.phase).toBe("lobby");
     expect(hostId(asB)).toBe(B.playerId);
   });
@@ -378,9 +389,9 @@ describe("보강: 승자 판정", () => {
     expect(outcome(s)).toEqual({ kind: "win", winnerId: B.playerId, byForfeit: false });
   });
 
-  it("완주한 뒤 나간 상대는 부전패가 아니다(먼저 끝낸 사람이 이김)", () => {
+  it("완주한 뒤 나간 상대는 그 판의 부전패가 아니다(먼저 끝낸 사람이 이김)", () => {
     const s = run(playingAsA(), finish(B.playerId, 9000, 19_000), presence([A], 19_100), tick(19_100 + RECONNECT_GRACE_MS));
-    expect(s.phase).toBe("finished");
+    expect(s.phase).toBe("between");
     expect(s.forfeitBy).toBeNull();
     expect(outcome(s)).toEqual({ kind: "win", winnerId: B.playerId, byForfeit: false });
   });
@@ -390,7 +401,7 @@ describe("보강: 승자 판정", () => {
     expect(s.forfeitBy).toBeNull();
     expect(s.phase).toBe("playing");
     s = run(s, tick(19_000 + FINISH_GRACE_MS));
-    expect(s.phase).toBe("finished");
+    expect(s.phase).toBe("between");
     expect(outcome(s)).toMatchObject({ winnerId: B.playerId, byForfeit: false });
   });
 
@@ -415,55 +426,49 @@ describe("보강: 승자 판정", () => {
 });
 
 describe("보강: 재대결", () => {
-  const finishedAsA = () => run(playingAsA(), finish(A.playerId, 12_000, 22_000), finish(B.playerId, 13_000, 23_000));
+  const finishedAsA = () => finishedSeries();
 
   it("상대의 rematch 가 내가 결과 화면에 가기 전에 와도 기억한다", () => {
-    // 상대는 먼저 결과 화면에 가서 다시 하기를 눌렀고, 나는 아직 유예 시간 중
-    const s = run(
-      playingAsA(),
-      finish(A.playerId, 12_000, 22_000),
-      ev({ type: "rematch", playerId: B.playerId, round: 0 }, 22_100),
-      tick(22_000 + FINISH_GRACE_MS),
+    // 상대는 먼저 결과 화면에 가서 다시 하기를 눌렀고, 나는 아직 마지막 판의 유예 시간 중
+    const one = run(playingAsA(), finish(A.playerId, 12_000, 22_000), finish(B.playerId, 13_000, 22_100));
+    let s = one;
+    for (let r = 1; r < LAST; r++) {
+      s = run(s, ev({ type: "start", playerId: A.playerId, round: r, sentenceId: 3 + r, startAt: r * 30_000 }, r * 30_000 - COUNTDOWN_MS), tick(r * 30_000));
+      s = run(s, finish(A.playerId, 12_000, r * 30_000 + 12_000, r), finish(B.playerId, 13_000, r * 30_000 + 13_000, r));
+    }
+    const t = 900_000;
+    s = run(
+      s,
+      ev({ type: "start", playerId: A.playerId, round: LAST, sentenceId: 30, startAt: t }, t - COUNTDOWN_MS),
+      tick(t),
+      finish(A.playerId, 12_000, t + 12_000, LAST),
+      ev({ type: "rematch", playerId: B.playerId, round: LAST }, t + 12_100),
+      tick(t + 12_000 + FINISH_GRACE_MS),
     );
     expect(s.phase).toBe("finished");
-    const next = run(s, ev({ type: "rematch", playerId: A.playerId, round: 0 }));
-    expect(next.phase).toBe("lobby");
+    const next = run(s, ev({ type: "rematch", playerId: A.playerId, round: LAST }));
+    expect(next.rematchBy).toEqual([B.playerId, A.playerId]);
   });
 
   it("같은 사람이 rematch 를 두 번 보내도 한 번으로", () => {
-    const s = run(finishedAsA(), ev({ type: "rematch", playerId: B.playerId, round: 0 }), ev({ type: "rematch", playerId: B.playerId, round: 0 }));
+    const s = run(finishedAsA(), ev({ type: "rematch", playerId: B.playerId, round: LAST }), ev({ type: "rematch", playerId: B.playerId, round: LAST }));
     expect(s.rematchBy).toEqual([B.playerId]);
     expect(s.phase).toBe("finished");
   });
 
-  it("재대결 후 늦게 도착한 지난 라운드 ready 이벤트는 준비로 세지 않는다", () => {
-    const s = run(
-      finishedAsA(),
-      ev({ type: "rematch", playerId: A.playerId, round: 0 }),
-      ev({ type: "rematch", playerId: B.playerId, round: 0 }),
-      ev({ type: "ready", playerId: B.playerId, round: 0, ready: true }),
-    );
-    expect(s.round).toBe(1);
+  it("대기실로 간 뒤 늦게 도착한 지난 라운드 ready 이벤트는 준비로 세지 않는다", () => {
+    const s = run(finishedAsA(), { type: "toLobby" }, ev({ type: "ready", playerId: B.playerId, round: LAST, ready: true }));
+    expect(s.round).toBe(LAST + 1);
     expect(isOpponentReady(s)).toBe(false);
   });
 
   it("새 라운드의 ready 이벤트는 바로 반영", () => {
-    const s = run(
-      finishedAsA(),
-      ev({ type: "rematch", playerId: A.playerId, round: 0 }),
-      ev({ type: "rematch", playerId: B.playerId, round: 0 }),
-      ev({ type: "ready", playerId: B.playerId, round: 1, ready: true }),
-    );
+    const s = run(finishedAsA(), { type: "toLobby" }, ev({ type: "ready", playerId: B.playerId, round: LAST + 1, ready: true }));
     expect(isOpponentReady(s)).toBe(true);
   });
 
   it("지난 라운드 start 는 새 라운드 대기실에서 무시", () => {
-    const s = run(
-      finishedAsA(),
-      ev({ type: "rematch", playerId: A.playerId, round: 0 }),
-      ev({ type: "rematch", playerId: B.playerId, round: 0 }),
-      ev({ type: "start", playerId: A.playerId, round: 0, sentenceId: 4, startAt: 1 }),
-    );
+    const s = run(finishedAsA(), { type: "toLobby" }, ev({ type: "start", playerId: A.playerId, round: LAST, sentenceId: 4, startAt: 1 }));
     expect(s.phase).toBe("lobby");
   });
 

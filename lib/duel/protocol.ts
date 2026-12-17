@@ -2,6 +2,7 @@
  * 대결 실시간 프로토콜 (docs/plan.md 4장).
  * 채널 `room:{code}` 의 presence 페이로드와 broadcast 이벤트(이벤트 이름은 모두 "duel", 종류는 payload.type).
  */
+import { isCharacterId, type CharacterId } from "@/lib/characters";
 
 export interface PresenceMeta {
   playerId: string;
@@ -10,8 +11,10 @@ export interface PresenceMeta {
   ready: boolean;
   /** 입장 시각(epoch ms). 호스트·정원 순서 결정용. 같은 페이지에서 재연결해도 유지된다 */
   joinedAt: number;
-  /** 이 사람이 있는 라운드. 재대결마다 1씩 오른다 */
+  /** 이 사람이 있는 라운드(이벤트 번호). 판마다·재대결마다 오른다 */
   round: number;
+  /** 고른 키캡 캐릭터(선택). 예전 클라이언트는 보내지 않는다 */
+  character?: CharacterId;
 }
 
 export type DuelEvent =
@@ -44,12 +47,14 @@ const int = (v: unknown, min: number, max: number): v is number =>
 /** presence 페이로드 검증. 이상한 값은 null */
 export const parsePresenceMeta = (v: unknown): PresenceMeta | null => {
   if (!isObj(v)) return null;
-  const { playerId, nickname, ready, joinedAt, round } = v;
+  const { playerId, nickname, ready, joinedAt, round, character } = v;
   if (!str(playerId) || typeof nickname !== "string" || typeof ready !== "boolean") return null;
   if (!num(joinedAt) || !int(round, 0, 1_000_000)) return null;
   const name = nickname.trim().slice(0, 12);
   if (!name) return null;
-  return { playerId, nickname: name, ready, joinedAt, round };
+  const meta: PresenceMeta = { playerId, nickname: name, ready, joinedAt, round };
+  // 캐릭터는 꾸밈 정보라 이상한 값이면 그 필드만 버린다
+  return isCharacterId(character) ? { ...meta, character } : meta;
 };
 
 /** broadcast 페이로드 검증. 신뢰할 수 없는 입력이므로 모든 필드를 확인한다 */
