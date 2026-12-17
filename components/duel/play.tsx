@@ -8,6 +8,7 @@ import { TypingInput, useTypingSession } from "@/components/typing";
 import { useDisplayClock } from "@/components/use-display-clock";
 import { opponentOf } from "@/lib/duel/machine";
 import { createTypoTracker, raceLanes, trackTypo } from "@/lib/duel/race";
+import { createSlipTracker, feedSlip } from "@/lib/duel/slips";
 import { PROGRESS_INTERVAL_MS } from "@/lib/duel/protocol";
 import { playClock, playClockKey, scoreCaption, scoreSides } from "@/lib/duel/view";
 import { evaluateChars, formatSeconds, liveStats, progressSnapshot, sessionProgress } from "@/lib/practice";
@@ -57,6 +58,10 @@ function PlayArea({
   const typoRef = useRef(createTypoTracker());
   const [myHits, setMyHits] = useState(0);
 
+  // 오타 명장면: 입력 스냅숏마다 확실한 오타만 모은다(조합 중은 판정하지 않음)
+  const slipRef = useRef(createSlipTracker());
+  const { reportSlips } = room;
+
   const { session, done, inputProps, view } = useTypingSession(text, {
     startedAt: startAt,
     onChange: (s, composing) => {
@@ -64,6 +69,9 @@ function PlayArea({
       const typo = trackTypo(typoRef.current, evaluateChars(text, s.value, composing), composing, Date.now());
       typoRef.current = typo.tracker;
       if (typo.hit) setMyHits((n) => n + 1);
+      const slips = feedSlip(slipRef.current, { value: s.value, composing, target: text, now: Date.now() });
+      if (slips.slips !== slipRef.current.slips) reportSlips(round, slips.slips);
+      slipRef.current = slips;
     },
     onComplete: (result) => {
       setFinishedAt(startAt + result.timeMs);

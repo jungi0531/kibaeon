@@ -71,3 +71,51 @@ describe("arrivalStamp (입장 시각)", () => {
     expect(arrivalStamp(9000, [{ joinedAt: 5000 }])).toBe(9000);
   });
 });
+
+describe("parseDuelEvent: slip (오타 명장면)", () => {
+  const base = { type: "slip", playerId: "p", round: 4 };
+
+  it("없으면 none", () => {
+    expect(parseDuelEvent({ ...base, kind: "none" })).toEqual({ ...base, kind: "none" });
+    // none 에 딸려 온 글자는 버린다
+    expect(parseDuelEvent({ ...base, kind: "none", typed: "x", expected: "y" })).toEqual({ ...base, kind: "none" });
+  });
+
+  it("틀린 단어·지운 글자", () => {
+    expect(parseDuelEvent({ ...base, kind: "word", typed: "하세여", expected: "하세요" })).toEqual({ ...base, kind: "word", typed: "하세여", expected: "하세요" });
+    expect(parseDuelEvent({ ...base, kind: "erased", typed: "가나더", expected: "가나다", converted: "무시" })).toEqual({
+      ...base,
+      kind: "erased",
+      typed: "가나더",
+      expected: "가나다",
+    });
+  });
+
+  it("한영: 변환 글자가 꼭 있어야 한다", () => {
+    expect(parseDuelEvent({ ...base, kind: "hanyeong", typed: "dkssud", expected: "안녕", converted: "안녕" })).toEqual({
+      ...base,
+      kind: "hanyeong",
+      typed: "dkssud",
+      expected: "안녕",
+      converted: "안녕",
+    });
+    expect(parseDuelEvent({ ...base, kind: "hanyeong", typed: "dkssud", expected: "안녕" })).toBeNull();
+  });
+
+  it("제어·서식 문자는 뺀다", () => {
+    expect(parseDuelEvent({ ...base, kind: "word", typed: "하\u0000세\u202e여", expected: "하세요\n" })).toMatchObject({ typed: "하세여", expected: "하세요" });
+  });
+
+  it("모르는 종류·문자열이 아님·빈 값·24자 초과는 거절", () => {
+    expect(parseDuelEvent({ ...base, kind: "boom", typed: "a", expected: "b" })).toBeNull();
+    expect(parseDuelEvent({ ...base, typed: "a", expected: "b" })).toBeNull();
+    expect(parseDuelEvent({ ...base, kind: "word", typed: 3, expected: "b" })).toBeNull();
+    expect(parseDuelEvent({ ...base, kind: "word", typed: ["a"], expected: "b" })).toBeNull();
+    expect(parseDuelEvent({ ...base, kind: "word", typed: "", expected: "b" })).toBeNull();
+    expect(parseDuelEvent({ ...base, kind: "word", typed: "\u0000\u0001", expected: "b" })).toBeNull();
+    expect(parseDuelEvent({ ...base, kind: "word", typed: "가".repeat(25), expected: "b" })).toBeNull();
+    expect(parseDuelEvent({ ...base, kind: "word", typed: "가".repeat(24), expected: "b" })).toMatchObject({ typed: "가".repeat(24) });
+    expect(parseDuelEvent({ ...base, kind: "hanyeong", typed: "dk", expected: "안", converted: 5 })).toBeNull();
+    expect(parseDuelEvent({ ...base, kind: "word", typed: "a".repeat(10_000), expected: "b" })).toBeNull();
+  });
+});

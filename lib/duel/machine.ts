@@ -17,6 +17,7 @@ import {
   type DuelEvent,
   type PresenceMeta,
 } from "./protocol";
+import type { SharedSlip } from "./slips";
 import { BETWEEN_ROUNDS_MS, REMATCH_TIMEOUT_MS, seriesWinnerId, type RoundRecord } from "./series";
 
 export type Phase = "lobby" | "countdown" | "playing" | "between" | "finished";
@@ -38,6 +39,12 @@ export interface FinishInfo {
   wpm: number;
   accuracy: number;
   timeMs: number;
+}
+
+/** 오타 명장면: 이 사람이 마지막으로 보낸(가장 나중 판의) 이번 시리즈 오타 */
+export interface PlayerSlip {
+  round: number;
+  slip: SharedSlip;
 }
 
 export interface DuelState {
@@ -71,6 +78,8 @@ export interface DuelState {
   rematchSince: number | null;
   /** 다시 하기를 누르고 REMATCH_TIMEOUT_MS 가 지났는지 */
   rematchTimedOut: boolean;
+  /** 오타 명장면(사람별). 새 시리즈마다 비운다. 화면에만 쓰고 저장하지 않는다 */
+  slips: Record<string, PlayerSlip>;
 }
 
 export type DuelAction =
@@ -101,6 +110,7 @@ export const createDuelState = (meId: string): DuelState => ({
   rematchBy: [],
   rematchSince: null,
   rematchTimedOut: false,
+  slips: {},
 });
 
 // ---------------------------------------------------------------------------
@@ -248,10 +258,10 @@ export const localStartAt = (remoteStartAt: number, now: number): number =>
 // 리듀서
 
 type RoundFields = Pick<DuelState, "progress" | "results" | "finishDeadline" | "opponentGoneSince" | "nextRoundAt">;
-type SeriesFields = Pick<DuelState, "forfeitBy" | "rounds" | "rematchBy" | "rematchSince" | "rematchTimedOut">;
+type SeriesFields = Pick<DuelState, "forfeitBy" | "rounds" | "rematchBy" | "rematchSince" | "rematchTimedOut" | "slips">;
 
 const freshRound = (): RoundFields => ({ progress: {}, results: {}, finishDeadline: null, opponentGoneSince: null, nextRoundAt: null });
-const freshSeries = (): SeriesFields => ({ forfeitBy: null, rounds: [], rematchBy: [], rematchSince: null, rematchTimedOut: false });
+const freshSeries = (): SeriesFields => ({ forfeitBy: null, rounds: [], rematchBy: [], rematchSince: null, rematchTimedOut: false, slips: {} });
 
 const backToLobby = (s: DuelState): DuelState => ({
   ...s,
@@ -433,6 +443,27 @@ const onRematch = (s: DuelState, event: EventOf<"rematch">, now: number): DuelSt
   return local && s.rematchSince === null ? { ...s, rematchBy, rematchSince: now } : { ...s, rematchBy };
 };
 
+/** 이번 시리즈 첫 판의 번호 */
+const seriesFirstRound = (s: DuelState): number => s.rounds[0]?.round ?? s.round;
+
+/**
+ * 오타 명장면: 이번 시리즈의 이미 시작된 판 번호만, 사람마다 더 나중 판의 것으로 바꾼다.
+ * (지난 시리즈의 늦은 이벤트·아직 없는 판 번호는 무시)
+ */
+const onSlip = (s: DuelState, event: EventOf<"slip">): DuelState => {
+  if (s.phase === "lobby" || !inRoster(s, event.playerId)) return s;
+  if (event.round > s.round || event.round < seriesFirstRound(s)) return s;
+  const prev = s.slips[event.playerId];
+  if (prev && prev.round > event.round) return s;
+  const slip: SharedSlip =
+    event.kind === "none"
+      ? { kind: "none" }
+      : event.converted === undefined
+        ? { kind: event.kind, typed: event.typed, expected: event.expected }
+        : { kind: event.kind, typed: event.typed, expected: event.expected, converted: event.converted };
+  return { ...s, slips: { ...s.slips, [event.playerId]: { round: event.round, slip } } };
+};
+
 const onEvent = (s: DuelState, event: DuelEvent, now: number): DuelState => {
   if (!isLocal(s, event) && !memberOf(s, event.playerId)) return s; // 모르는 사람
   switch (event.type) {
@@ -446,6 +477,8 @@ const onEvent = (s: DuelState, event: DuelEvent, now: number): DuelState => {
       return onFinish(s, event, now);
     case "rematch":
       return onRematch(s, event, now);
+    case "slip":
+      return onSlip(s, event);
   }
 };
 

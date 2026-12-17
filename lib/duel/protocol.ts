@@ -3,6 +3,7 @@
  * 채널 `room:{code}` 의 presence 페이로드와 broadcast 이벤트(이벤트 이름은 모두 "duel", 종류는 payload.type).
  */
 import { isCharacterId, type CharacterId } from "@/lib/characters";
+import { SLIP_KINDS, SLIP_TEXT_MAX, stripUnsafeChars, type SharedSlip, type SlipKind } from "./slips";
 
 export interface PresenceMeta {
   playerId: string;
@@ -22,7 +23,14 @@ export type DuelEvent =
   | { type: "start"; playerId: string; round: number; sentenceId: number; startAt: number }
   | { type: "progress"; playerId: string; round: number; typedJamo: number; correctJamo: number; progress: number }
   | { type: "finish"; playerId: string; round: number; wpm: number; accuracy: number; timeMs: number }
-  | { type: "rematch"; playerId: string; round: number };
+  | { type: "rematch"; playerId: string; round: number }
+  | SlipEvent;
+
+/**
+ * 오타 명장면: 판이 끝날 때마다 이번 시리즈에서 고른 내 오타 하나(없으면 kind "none").
+ * round = 방금 끝난 판의 번호. 화면에만 보이고 DB·콘솔·오류 보고로는 보내지 않는다.
+ */
+export type SlipEvent = { type: "slip"; playerId: string; round: number } & SharedSlip;
 
 export const BROADCAST_EVENT = "duel";
 export const channelName = (code: string) => `room:${code}`;
@@ -43,6 +51,27 @@ const str = (v: unknown): v is string => typeof v === "string" && v.length > 0 &
 const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const int = (v: unknown, min: number, max: number): v is number =>
   num(v) && Number.isInteger(v) && v >= min && v <= max;
+
+/** 오타 글자: 문자열만, 제어·서식 문자는 빼고, 비어 있거나 SLIP_TEXT_MAX 자를 넘으면 거절(자르지 않음) */
+const slipText = (v: unknown): string | null => {
+  if (typeof v !== "string" || v.length > SLIP_TEXT_MAX * 4) return null;
+  const text = stripUnsafeChars(v).trim();
+  const length = Array.from(text).length;
+  return length > 0 && length <= SLIP_TEXT_MAX ? text : null;
+};
+
+const isSlipKind = (v: unknown): v is SlipKind => typeof v === "string" && (SLIP_KINDS as readonly string[]).includes(v);
+
+const parseSharedSlip = (v: Obj): SharedSlip | null => {
+  if (v.kind === "none") return { kind: "none" };
+  if (!isSlipKind(v.kind)) return null;
+  const typed = slipText(v.typed);
+  const expected = slipText(v.expected);
+  if (typed === null || expected === null) return null;
+  if (v.kind !== "hanyeong") return { kind: v.kind, typed, expected };
+  const converted = slipText(v.converted);
+  return converted === null ? null : { kind: v.kind, typed, expected, converted };
+};
 
 /** presence 페이로드 검증. 이상한 값은 null */
 export const parsePresenceMeta = (v: unknown): PresenceMeta | null => {
@@ -78,6 +107,10 @@ export const parseDuelEvent = (v: unknown): DuelEvent | null => {
         : null;
     case "rematch":
       return { type: "rematch", playerId, round };
+    case "slip": {
+      const slip = parseSharedSlip(v);
+      return slip ? { type: "slip", playerId, round, ...slip } : null;
+    }
     default:
       return null;
   }

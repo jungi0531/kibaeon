@@ -3,7 +3,8 @@
  * 컴포넌트는 이 결과를 그리기만 한다.
  */
 import type { MatchResultRow } from "./records";
-import { COUNTDOWN_MS, RECONNECT_GRACE_MS, type DuelEvent } from "./protocol";
+import { COUNTDOWN_MS, RECONNECT_GRACE_MS, type DuelEvent, type SlipEvent } from "./protocol";
+import { bestSeriesSlip, shareSlip, type SharedSlip, type Slip, type SlipKind } from "./slips";
 import type { CharacterId } from "@/lib/characters";
 import {
   characterOf,
@@ -241,3 +242,51 @@ export const matchResultRow = (s: DuelState, roomCode: string, nickname: string)
 };
 
 export const inviteUrl = (origin: string, code: string): string => `${origin.replace(/\/+$/, "")}/duel/${code}`;
+
+/* ------------------------------------------------------------------ 오타 명장면 */
+
+/** 결과 화면에서 상대 오타를 기다리는 최대 시간. 지나면 받은 것(없으면 깔끔)으로 보여 준다 */
+export const SLIP_WAIT_MS = 3000;
+
+export const SLIP_LABELS: Record<SlipKind, string> = {
+  hanyeong: "한영키의 배신",
+  word: "손가락이 미끄러진 순간",
+  erased: "지우기 직전의 그 글자",
+};
+
+export type SlipCardStatus = "pending" | "clean" | "gone" | "slip";
+
+export interface SlipCard {
+  playerId: string;
+  name: string;
+  isMe: boolean;
+  status: SlipCardStatus;
+  slip?: Exclude<SharedSlip, { kind: "none" }>;
+  label?: string;
+}
+
+/**
+ * 결과 화면의 두 장면(나 먼저). 마지막 판 번호의 것이 오면 확정.
+ * 아직이면 기다리는 중 → waitedOut(SLIP_WAIT_MS 지남) 뒤엔 받은 것, 없으면 깔끔(나간 사람은 "gone").
+ */
+export const slipCards = (s: DuelState, waitedOut: boolean): SlipCard[] => {
+  const last = lastRound(s)?.round ?? s.round;
+  return scoreSides(s).map(({ playerId, name, isMe }) => {
+    const base = { playerId, name, isMe };
+    const entry = s.slips[playerId];
+    if (!entry || (entry.round < last && !waitedOut)) {
+      if (!waitedOut) return { ...base, status: "pending" };
+      return { ...base, status: s.forfeitBy === playerId ? "gone" : "clean" };
+    }
+    const { slip } = entry;
+    return slip.kind === "none" ? { ...base, status: "clean" } : { ...base, status: "slip", slip, label: SLIP_LABELS[slip.kind] };
+  });
+};
+
+/** 판이 끝났을 때 보낼 내 오타: 이번 시리즈 판들에서 고른 하나(없으면 none). 판 사이·결과가 아니면 null */
+export const mySlipEvent = (s: DuelState, byRound: ReadonlyMap<number, readonly Slip[]>): SlipEvent | null => {
+  const round = lastRound(s);
+  if (!round) return null;
+  const best = bestSeriesSlip(byRound, s.rounds.map((r) => r.round));
+  return { type: "slip", playerId: s.meId, round: round.round, ...shareSlip(best) };
+};

@@ -7,7 +7,8 @@ import { createDuelState, duelReducer, hostStartDelay, hostStartRound, roomStatu
 import type { DuelEvent } from "@/lib/duel/protocol";
 import type { AuthState } from "@/lib/auth/state";
 import { recordMatchResult } from "@/lib/duel/records";
-import { buildStartEvent, lastRound, sentencesToAvoid } from "@/lib/duel/view";
+import type { Slip } from "@/lib/duel/slips";
+import { buildStartEvent, lastRound, mySlipEvent, sentencesToAvoid } from "@/lib/duel/view";
 import { saveRecord } from "@/lib/records/api";
 import { duelRowToSave } from "@/lib/records/rows";
 import { getRealtimeAdapter, type ConnectionStatus, type LocalPresence, type RealtimeRoom } from "@/lib/realtime";
@@ -119,7 +120,27 @@ export function useDuelRoom(code: string, guest: Guest, auth: AuthState, charact
     void (save.kind === "member" ? saveRecord(save.row) : recordMatchResult(save.row));
   }, [state, code, guest.nickname, auth]);
 
+  // 오타 명장면: 판마다 내 오타를 모아 두고(화면에만), 판이 끝날 때마다 이번 시리즈에서 고른 하나를 상대에게 보낸다.
+  // 저장·로그·오류 보고로는 보내지 않는다
+  const slipsRef = useRef(new Map<number, readonly Slip[]>());
+  const reportSlips = useCallback((round: number, slips: readonly Slip[]) => {
+    slipsRef.current.set(round, slips);
+  }, []);
+  const closedRound = lastRound(state)?.round ?? null;
+  const sentSlipRound = useRef<number | null>(null);
+  useEffect(() => {
+    if (closedRound === null || sentSlipRound.current === closedRound) return;
+    const s = stateRef.current;
+    const event = mySlipEvent(s, slipsRef.current);
+    if (!event) return;
+    sentSlipRound.current = closedRound;
+    // 지난 시리즈의 판은 버린다
+    const first = s.rounds[0]?.round ?? closedRound;
+    for (const round of slipsRef.current.keys()) if (round < first) slipsRef.current.delete(round);
+    send(event);
+  }, [closedRound, send]);
+
   const toLobby = useCallback(() => dispatch({ type: "toLobby" }), []);
 
-  return { state, status, connection, send, setReady, toLobby };
+  return { state, status, connection, send, setReady, toLobby, reportSlips };
 }
