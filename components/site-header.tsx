@@ -7,7 +7,6 @@ import { keycapClass } from "@/components/paper/keycap-class";
 import { SketchRule } from "@/components/paper/sketch-panel";
 import { GoogleIcon } from "@/components/paper/icons";
 import { withPreview } from "@/lib/auth/preview";
-import { displayNickname } from "@/lib/auth/state";
 import { signInWithGoogle, signOut } from "@/lib/auth/store";
 import { SoundToggle } from "./sound-toggle";
 import { useAuth } from "./use-auth";
@@ -44,9 +43,6 @@ export function SiteHeader() {
 
           {auth.status === "signedIn" && (
             <nav aria-label="내 계정" className="flex min-w-0 items-center gap-2 lg:gap-3">
-              <span className={`hidden max-w-48 truncate text-sm font-medium lg:inline ${auth.nickname === null ? "text-muted" : ""}`}>
-                {displayNickname(auth.nickname)}
-              </span>
               <Link href={withPreview("/me", preview)} className={small}>
                 마이룸
               </Link>
