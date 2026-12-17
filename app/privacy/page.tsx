@@ -68,6 +68,10 @@ export default function PrivacyPage() {
             데이터는 Supabase(서울 리전)에 저장되고, 사이트는 Vercel 에서 호스팅해요. 방문 통계는 Vercel Analytics 로 쿠키 없이 익명으로
             모아서 봐요.
           </p>
+          <p>
+            사이트에서 오류가 나면 오류 내용(오류 메시지, 페이지 주소, 브라우저 종류)을 Sentry(미국 서버)로 보내 문제를 찾아 고쳐요.
+            이때 구글 이름·이메일·프로필 사진은 보내지 않아요.
+          </p>
         </Part>
 
         <Part title="얼마나 두나요">
