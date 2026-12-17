@@ -62,7 +62,7 @@ function CharacterPicker({ selected }: { selected: CharacterId }) {
               playKeySound();
             }}
             onClick={() => choose(c.id)}
-            className={`keycap min-h-20 flex-col gap-0.5 px-2 pt-4 pb-2 lg:min-h-24 ${on ? "keycap-primary" : ""}`}
+            className={`keycap min-h-20 flex-col gap-0.5 px-2 pt-4 pb-3 lg:min-h-24 ${on ? "keycap-primary" : ""}`}
           >
             <span aria-hidden className="keycap-legend">
               {c.letter}

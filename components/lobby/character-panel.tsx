@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRef } from "react";
 import { DrawnKeycap } from "@/components/paper/drawn-keycap";
+import { Keycap } from "@/components/paper/keycap";
 import { SketchPanel } from "@/components/paper/sketch-panel";
 import { GoogleIcon } from "@/components/paper/icons";
 import { useGuest } from "@/components/duel/use-guest";
@@ -81,19 +82,15 @@ function LoginStatus() {
     return <p className="text-sm text-muted">구글 로그인{auth.preview ? " (미리보기)" : ""}</p>;
   }
   return (
-    <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
       <span>게스트</span>
       {auth.status === "signedOut" && (
-        <button
-          type="button"
-          onClick={() => void signInWithGoogle("/")}
-          className="inline-flex items-center gap-1.5 rounded-md font-medium text-fg underline underline-offset-4 hover:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
-        >
+        <Keycap size="sm" onClick={() => void signInWithGoogle("/")} className="gap-1.5 font-medium">
           <GoogleIcon className="h-4 w-4" />
           구글로 로그인
-        </button>
+        </Keycap>
       )}
-    </p>
+    </div>
   );
 }
 

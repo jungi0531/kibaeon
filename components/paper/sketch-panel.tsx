@@ -6,8 +6,8 @@ type Tone = "ink" | "soft" | "dashed";
 const toneClass: Record<Tone, string> = { ink: "", soft: "sketch-soft", dashed: "sketch-dashed" };
 
 /**
- * 손그림 테두리 패널. 흔들리는 선은 장식용 span(.sketch-line)에만 필터를 걸어 글자는 또렷하게 둔다.
- * tone: ink(진한 연필, 기본) · soft(옅은 선) · dashed(빈 자리 표시)
+ * 패널. 손그림(연필) 테두리는 큰 패널(tone="ink")에만 쓴다. 흔들리는 선은 장식용 SVG(.sketch-line)에만 그려 글자는 또렷하다.
+ * 안쪽 작은 칸(soft: 옅은 곧은 선, dashed: 빈 자리 점선)은 흔들림 없는 얇은 CSS 테두리.
  */
 export function SketchPanel<T extends ElementType = "section">({
   as,
@@ -27,7 +27,7 @@ export function SketchPanel<T extends ElementType = "section">({
   const Tag: ElementType = as ?? "section";
   return (
     <Tag className={`sketch ${toneClass[tone]} ${className}`} {...rest}>
-      <SketchOutline double={double} />
+      {tone === "ink" && <SketchOutline double={double} />}
       {children}
     </Tag>
   );

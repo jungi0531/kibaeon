@@ -23,6 +23,11 @@ export interface SketchRectOptions {
   inset?: number;
 }
 
+/** 패널 테두리 기본 흔들림 폭(px). 만화처럼 보이지 않게 연필 자국 정도로 은은하게 */
+export const SKETCH_AMPLITUDE = 0.8;
+/** 가로줄 흔들림 폭(px) */
+export const SKETCH_RULE_AMPLITUDE = 0.6;
+
 /** seed → [0,1) 난수 생성기 (mulberry32) */
 const rng = (seed: number): (() => number) => {
   let a = (Math.floor(seed * 2654435761) >>> 0) || 1;
@@ -112,7 +117,7 @@ export const sketchRectPath = (width: number, height: number, seed: number, opti
   if (!(width > 0) || !(height > 0)) return "";
   const margin = options.margin ?? 6;
   const inset = options.inset ?? 0;
-  const amplitude = options.amplitude ?? 1.6;
+  const amplitude = options.amplitude ?? SKETCH_AMPLITUDE;
   const offset = margin + inset;
   const w = width - inset * 2;
   const h = height - inset * 2;
@@ -132,7 +137,7 @@ export const sketchRectPath = (width: number, height: number, seed: number, opti
 /** 가로 구분선의 손그림 경로. 높이 margin*2 의 가운데를 따라 흔들린다 */
 export const sketchRulePath = (width: number, seed: number, margin = 4): string => {
   if (!(width > 0)) return "";
-  const waves = wavesFor(seed, 1.1);
+  const waves = wavesFor(seed, SKETCH_RULE_AMPLITUDE);
   const count = Math.max(2, Math.round(width / STEP));
   const pts: Point[] = [];
   for (let i = 0; i <= count; i++) {

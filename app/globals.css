@@ -4,7 +4,7 @@
  * 컨셉: 손그림(색연필) + 빈티지 키보드.
  * - 종이: 따뜻한 미색 + 아주 옅은 SVG 노이즈 결(이미지 파일 없음).
  * - 선: 연필처럼 살짝 흔들리는 테두리(장식용 SVG 곡선 경로, 글자에는 안 씀).
- * - 버튼: 베이지 키캡 + 딱딱한 아래 그림자(번짐 없음), 누르면 4px 내려간다.
+ * - 버튼: 빈티지 키캡(밝은 윗면 + 옆면 벽 + 딱딱한 아래 그림자, 번짐 없음). 누르면 가라앉는다.
  * 그라데이션·글로우·흐린 그림자 금지.
  */
 @theme {
@@ -18,9 +18,11 @@
   /* 키캡 */
   --color-key: #efe4cf;
   --color-key-hover: #f5ecdb;
+  --color-key-side: #cdb68e;
   --color-key-edge: #8f7656;
   --color-key-primary: #e8b86d;
   --color-key-primary-hover: #eec383;
+  --color-key-primary-side: #c9944a;
   --color-key-primary-edge: #9a6a2c;
   --color-key-primary-ink: #3f3428;
 
@@ -67,9 +69,11 @@
     --color-danger: #f2875a;
     --color-key: #4a4036;
     --color-key-hover: #544939;
+    --color-key-side: #392f26;
     --color-key-edge: #1c1814;
     --color-key-primary: #c9944a;
     --color-key-primary-hover: #d4a15a;
+    --color-key-primary-side: #9c6c2c;
     --color-key-primary-edge: #5e3f15;
     --color-key-primary-ink: #24190d;
   }
@@ -149,31 +153,23 @@ body {
     inset: 1px;
     border-width: 1.5px;
     background: none;
-    opacity: 0.28;
+    opacity: 0.2;
   }
   .sketch-line-2 .sketch-stroke {
     fill: none;
     stroke-width: 1.5px;
   }
+  /* 안쪽 작은 칸: 흔들림 없는 얇은 곧은 테두리 */
+  .sketch-soft,
   .sketch-dashed {
-    --sketch-fill: transparent;
+    border: 1.5px solid var(--color-border);
+    border-radius: 8px;
+    background-color: var(--sketch-fill, var(--color-surface));
   }
-  .sketch-dashed .sketch-line {
+  .sketch-dashed {
     border-style: dashed;
     border-color: var(--color-muted);
-  }
-  .sketch-dashed .sketch-stroke {
-    stroke: var(--color-muted);
-    stroke-dasharray: 7 5;
-  }
-  .sketch-soft .sketch-line {
-    border-color: var(--color-border);
-  }
-  .sketch-soft .sketch-stroke {
-    stroke: var(--color-border);
-  }
-  .sketch-soft .sketch-line-2 {
-    display: none;
+    background-color: transparent;
   }
 
   /* 손그림 가로줄 */
@@ -193,79 +189,103 @@ body {
     stroke-linecap: round;
   }
 
-  /* ---------------------------------------------------------------- 키캡 */
+  /* ---------------------------------------------------------------- 키캡
+   * 빈티지 키캡 한 개: 바깥 상자 = 키캡 몸통(옆면 색), ::before = 윗면(더 밝고 살짝 오목).
+   * 옆면 두께: 위 1.5px · 좌우 3px · 아래 7px. 아래에는 번짐 없는 딱딱한 그림자.
+   * 누르면 3px 내려가고 옆면이 얇아진다(윗면이 바닥 쪽으로 가라앉는 느낌).
+   * 손그림 흔들림은 쓰지 않는다(모서리가 또렷해야 키캡처럼 보인다). 그라데이션 없음. */
   .keycap {
+    --kc-face: var(--color-key);
+    --kc-face-hover: var(--color-key-hover);
+    --kc-side: var(--color-key-side);
+    --kc-edge: var(--color-key-edge);
+    --kc-wall-top: 1.5px;
+    --kc-wall-x: 3px;
+    --kc-wall-bottom: 7px;
+    --kc-drop: 4px;
     position: relative;
+    isolation: isolate;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    margin-bottom: 4px; /* 아래 그림자만큼 자리 */
+    margin-bottom: var(--kc-drop); /* 아래 그림자만큼 자리 */
     border: 2px solid var(--color-fg);
-    border-radius: 7px;
-    background-color: var(--color-key);
+    border-radius: 6px;
+    background-color: var(--kc-side);
     color: var(--color-fg);
     font-weight: 600;
     text-align: center;
-    box-shadow:
-      inset 0 -3px 0 color-mix(in srgb, var(--color-key-edge) 22%, transparent),
-      0 4px 0 var(--color-key-edge);
+    box-shadow: 0 var(--kc-drop) 0 var(--kc-edge);
     transition:
-      transform 60ms ease-out,
-      box-shadow 60ms ease-out,
-      background-color 120ms;
+      transform 50ms ease-out,
+      box-shadow 50ms ease-out;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
   }
-  .keycap:hover:not(:disabled, [aria-disabled="true"]) {
-    background-color: var(--color-key-hover);
+  /* 윗면: 옆면보다 밝고, 위쪽 밝은 줄 + 아래쪽 옅은 그늘로 살짝 오목하게 */
+  .keycap::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: var(--kc-wall-top) var(--kc-wall-x) var(--kc-wall-bottom);
+    border: 1px solid color-mix(in srgb, var(--kc-side) 55%, var(--color-fg));
+    border-radius: 4px;
+    background-color: var(--kc-face);
+    box-shadow:
+      inset 0 2px 0 color-mix(in srgb, var(--kc-face) 45%, #fffaf0),
+      inset 0 -2px 0 color-mix(in srgb, var(--kc-face) 70%, var(--kc-side));
+    pointer-events: none;
+    transition:
+      inset 50ms ease-out,
+      background-color 120ms;
+  }
+  .keycap:hover:not(:disabled, [aria-disabled="true"])::before {
+    background-color: var(--kc-face-hover);
   }
   .keycap:active:not(:disabled, [aria-disabled="true"]),
   .keycap[data-pressed="true"] {
-    transform: translateY(4px);
-    box-shadow:
-      inset 0 -1px 0 color-mix(in srgb, var(--color-key-edge) 22%, transparent),
-      0 0 0 var(--color-key-edge);
+    --kc-wall-x: 2px;
+    --kc-wall-bottom: 4px;
+    transform: translateY(var(--kc-drop));
+    box-shadow: 0 0 0 var(--kc-edge);
   }
   .keycap:focus-visible {
     outline: 2px solid var(--color-fg);
     outline-offset: 3px;
   }
   .keycap-primary {
+    --kc-face: var(--color-key-primary);
+    --kc-face-hover: var(--color-key-primary-hover);
+    --kc-side: var(--color-key-primary-side);
+    --kc-edge: var(--color-key-primary-edge);
     color: var(--color-key-primary-ink);
-    background-color: var(--color-key-primary);
-    box-shadow:
-      inset 0 -3px 0 color-mix(in srgb, var(--color-key-primary-edge) 25%, transparent),
-      0 4px 0 var(--color-key-primary-edge);
-  }
-  .keycap-primary:hover:not(:disabled, [aria-disabled="true"]) {
-    background-color: var(--color-key-primary-hover);
-  }
-  .keycap-primary:active:not(:disabled, [aria-disabled="true"]),
-  .keycap-primary[data-pressed="true"] {
-    box-shadow: 0 0 0 var(--color-key-primary-edge);
   }
   .keycap:disabled,
   .keycap[aria-disabled="true"] {
+    --kc-face: color-mix(in srgb, var(--color-key) 55%, var(--color-bg));
+    --kc-side: color-mix(in srgb, var(--color-key-side) 55%, var(--color-bg));
+    --kc-edge: color-mix(in srgb, var(--color-key-edge) 45%, transparent);
+    --kc-wall-bottom: 5px;
     cursor: not-allowed;
     color: var(--color-muted);
     border-color: var(--color-muted);
-    background-color: color-mix(in srgb, var(--color-key) 60%, var(--color-bg));
-    transform: translateY(2px);
-    box-shadow: 0 2px 0 color-mix(in srgb, var(--color-key-edge) 55%, transparent);
+    transform: translateY(1px);
+    box-shadow: 0 2px 0 var(--kc-edge);
   }
-  /* 키캡 모서리의 작은 각인 (예: Enter) */
+  /* 키캡 왼쪽 위 각인 (예: Enter, ㅁ) — 진짜 키캡처럼 */
   .keycap-legend {
     position: absolute;
-    top: 2px;
-    right: 6px;
+    top: calc(var(--kc-wall-top) + 3px);
+    left: calc(var(--kc-wall-x) + 5px);
     font-family: var(--font-mono);
     font-size: 10px;
     font-weight: 400;
-    line-height: 1.2;
+    line-height: 1.1;
     letter-spacing: 0.02em;
-    color: color-mix(in srgb, var(--color-fg) 55%, transparent);
+    color: color-mix(in srgb, currentColor 55%, transparent);
     pointer-events: none;
+    transition: left 50ms ease-out;
   }
 
   /* 입력창: 종이에 눌러 쓴 칸 */

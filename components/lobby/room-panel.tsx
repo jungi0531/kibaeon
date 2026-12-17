@@ -77,15 +77,11 @@ export function RoomPanel() {
       <div id="lobby-sheet">
         {sheet && (
           <SketchPanel tone="soft" className="flex flex-col gap-3 p-4 [--sketch-fill:var(--color-bg)] lg:p-6">
-            <div className="flex items-baseline justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
               <h3 className={`${titleClass} text-2xl`}>{sheet === "create" ? "방 만들기" : "코드로 입장"}</h3>
-              <button
-                type="button"
-                onClick={() => setSheet(null)}
-                className="rounded-md text-sm text-muted underline underline-offset-4 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
-              >
+              <Keycap size="sm" legend="Esc" onClick={() => setSheet(null)} className="min-w-16 pt-3 font-medium">
                 닫기
-              </button>
+              </Keycap>
             </div>
             {sheet === "create" ? (
               <>

@@ -42,7 +42,7 @@ export function SketchOutline({ double }: { double: boolean }) {
   const box = ready ? size.w + MARGIN * 2 : 0;
   const boxH = ready ? size.h + MARGIN * 2 : 0;
   const d = ready ? sketchRectPath(size.w, size.h, seedOf(id, 3), { margin: MARGIN }) : "";
-  const d2 = ready && double ? sketchRectPath(size.w, size.h, seedOf(id, 11), { margin: MARGIN, inset: 1.5, amplitude: 1.8 }) : "";
+  const d2 = ready && double ? sketchRectPath(size.w, size.h, seedOf(id, 11), { margin: MARGIN, inset: 1.5, amplitude: 1 }) : "";
   const style = ready
     ? { left: -MARGIN, top: -MARGIN, width: box, height: boxH }
     : { left: 0, top: 0, right: 0, bottom: 0 };

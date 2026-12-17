@@ -1,10 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useState } from "react";
 import { CrownIcon } from "@/components/paper/icons";
-import { Keycap } from "@/components/paper/keycap";
+import { Keycap, KeycapLink } from "@/components/paper/keycap";
 import { DrawnKeycap } from "@/components/paper/drawn-keycap";
 import { SketchPanel } from "@/components/paper/sketch-panel";
 import { titleClass } from "@/components/ui";
@@ -36,16 +35,16 @@ export function DuelLobby({
       <InviteCard code={code} />
 
       <SketchPanel className="flex flex-col gap-4 p-5 lg:p-8">
-        <div className="flex items-baseline justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
           <h2 className={`${titleClass} text-3xl lg:text-4xl`}>참가자 {count}/2</h2>
           {onEditNickname ? (
-            <button type="button" onClick={onEditNickname} className="text-sm text-muted underline underline-offset-4 hover:text-fg">
+            <Keycap size="sm" onClick={onEditNickname} className="shrink-0 font-medium">
               닉네임 바꾸기
-            </button>
+            </Keycap>
           ) : (
-            <Link href="/me" className="text-sm text-muted underline underline-offset-4 hover:text-fg">
+            <KeycapLink href="/me" size="sm" className="shrink-0 font-medium">
               닉네임 바꾸기
-            </Link>
+            </KeycapLink>
           )}
         </div>
 

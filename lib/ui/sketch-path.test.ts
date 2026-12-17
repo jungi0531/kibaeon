@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sketchRectPath, sketchRulePath } from "./sketch-path";
+import { SKETCH_AMPLITUDE, SKETCH_RULE_AMPLITUDE, sketchRectPath, sketchRulePath } from "./sketch-path";
 
 const coords = (d: string): number[] =>
   (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
@@ -63,5 +63,29 @@ describe("sketchRulePath", () => {
 
   it("폭이 0 이하면 빈 경로", () => {
     expect(sketchRulePath(0, 1)).toBe("");
+  });
+});
+
+describe("흔들림 폭(연필처럼 은은하게)", () => {
+  it("기본 진폭은 0.8px 이하", () => {
+    expect(SKETCH_AMPLITUDE).toBeLessThanOrEqual(0.8);
+    expect(SKETCH_RULE_AMPLITUDE).toBeLessThanOrEqual(0.8);
+  });
+
+  it("패널 위쪽 변은 곧은 선에서 진폭만큼만 벗어난다", () => {
+    const margin = 6;
+    for (const seed of [1, 2, 3, 42, 99]) {
+      const n = coords(sketchRectPath(400, 300, seed, { margin }));
+      for (let i = 0; i < n.length; i += 2) {
+        if (n[i] > 40 && n[i] < 360 && n[i + 1] < 12) expect(Math.abs(n[i + 1] - margin)).toBeLessThanOrEqual(SKETCH_AMPLITUDE + 0.15);
+      }
+    }
+  });
+
+  it("가로줄도 가운데에서 진폭만큼만 벗어난다", () => {
+    for (const seed of [1, 5, 77]) {
+      const n = coords(sketchRulePath(600, seed, 4));
+      for (let i = 1; i < n.length; i += 2) expect(Math.abs(n[i] - 4)).toBeLessThanOrEqual(SKETCH_RULE_AMPLITUDE + 0.15);
+    }
   });
 });
