@@ -8,6 +8,7 @@ import {
   rematchControl,
   roundBanner,
   roundNumber,
+  scoreCaption,
   scoreSides,
   seriesHeadline,
   sentencesToAvoid,
@@ -174,5 +175,25 @@ describe("판마다 기록(시리즈 승리는 아직 저장하지 않음)", () 
     const s = run(firstRound(), finish(B.playerId, 0, 7000, 17_000), { type: "tick", now: 17_000 + FINISH_GRACE_MS });
     expect(lastRound(s)?.winnerId).toBe(B.playerId);
     expect(matchResultRow(s, "K7P2QX", "가나")).toBeNull();
+  });
+});
+
+describe("scoreCaption (점수판 위 문구)", () => {
+  it("경기 중엔 몇 라운드", () => {
+    expect(scoreCaption(firstRound())).toBe("1라운드");
+    expect(scoreCaption(oneAll())).toBe("3라운드");
+  });
+  it("판 사이엔 '최종' 이 아닌 지금 점수", () => {
+    const between = winRound(firstRound(), A.playerId, 20_000);
+    expect(between.phase).toBe("between");
+    expect(scoreCaption(between)).toBe("지금 점수");
+  });
+  it("시리즈가 끝났을 때만 최종 점수", () => {
+    const done = seriesWonByA();
+    expect(done.phase).toBe("finished");
+    expect(scoreCaption(done)).toBe("최종 점수");
+  });
+  it("대기실엔 문구 없음", () => {
+    expect(scoreCaption(createDuelState(A.playerId))).toBe("");
   });
 });

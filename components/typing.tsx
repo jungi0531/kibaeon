@@ -21,8 +21,8 @@ import { playKeySound, prepareSound } from "@/lib/sound";
 export interface TypingOptions {
   /** 대결처럼 시작 시각이 정해져 있으면 넘긴다 */
   startedAt?: number | null;
-  /** 입력값이 바뀔 때마다 */
-  onChange?: (session: PracticeSession) => void;
+  /** 입력값이 바뀔 때마다. composing: 이 값이 아직 IME 조합 중인지 */
+  onChange?: (session: PracticeSession, composing: boolean) => void;
   /** 조합이 끝난 상태에서 목표와 똑같이 쳤을 때 한 번 */
   onComplete: (result: PracticeResult, session: PracticeSession) => void;
   /**
@@ -52,7 +52,7 @@ export function useTypingSession(target: string, options: TypingOptions) {
     const { session: next, added } = applyInput(session, value, at);
     if (added > 0) playKeySound();
     setSession(next);
-    options.onChange?.(next);
+    options.onChange?.(next, isComposing);
     if (canFinish(target, value, isComposing)) complete(next, at);
   };
 
@@ -63,7 +63,7 @@ export function useTypingSession(target: string, options: TypingOptions) {
     const { session: next } = applyInput(session, value, at);
     if (canFinish(target, value, false) || (allowTypos && canSubmitPractice(target, value, false))) {
       setSession(next);
-      options.onChange?.(next);
+      options.onChange?.(next, false);
       complete(next, at);
     }
   };

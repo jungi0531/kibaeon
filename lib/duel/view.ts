@@ -106,6 +106,21 @@ export const rematchControl = (s: DuelState): RematchControl => {
 export const roundNumber = (s: DuelState): number =>
   s.phase === "between" || s.phase === "finished" ? Math.max(1, s.rounds.length) : s.rounds.length + 1;
 
+/** 점수판 위 문구: 경기 중엔 몇 라운드, 판 사이엔 지금 점수, "최종" 은 시리즈가 끝났을 때만 */
+export const scoreCaption = (s: DuelState): string => {
+  switch (s.phase) {
+    case "lobby":
+      return "";
+    case "countdown":
+    case "playing":
+      return `${roundNumber(s)}라운드`;
+    case "between":
+      return "지금 점수";
+    case "finished":
+      return "최종 점수";
+  }
+};
+
 export interface ScoreSide {
   playerId: string;
   name: string;

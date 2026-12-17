@@ -7,9 +7,10 @@ import { SketchPanel } from "@/components/paper/sketch-panel";
 import { titleClass } from "@/components/ui";
 import { characterById } from "@/lib/characters";
 import type { CharacterState } from "@/lib/character/pose";
-import { lastRound, playClock, roundBanner, scoreSides, type ScoreSide } from "@/lib/duel/view";
+import { lastRound, playClock, roundBanner, scoreCaption, scoreSides, type ScoreSide } from "@/lib/duel/view";
 import { formatSeconds } from "@/lib/practice";
 import { useDisplayClock } from "@/components/use-display-clock";
+import { PlayerName } from "./player-name";
 import { ScoreBoard } from "./score-board";
 import type { useDuelRoom } from "./use-duel-room";
 
@@ -52,8 +53,7 @@ export function DuelBetween({ room }: { room: Room }) {
               </div>
               <span className="flex max-w-full items-center gap-1 text-sm font-semibold lg:text-lg">
                 {winner && <CrownIcon className="h-4 w-4 shrink-0" />}
-                <span className="truncate">{side.name}</span>
-                {side.isMe && <span className="shrink-0 text-xs font-normal text-muted">(나)</span>}
+                <PlayerName name={side.name} isMe={side.isMe} />
               </span>
               <span className="text-sm text-muted tabular-nums lg:text-base">
                 {result ? `${formatSeconds(result.timeMs)} · ${result.wpm}타/분` : "완주하지 못했어요"}
@@ -64,7 +64,7 @@ export function DuelBetween({ room }: { room: Room }) {
       </ul>
 
       <SketchPanel as="div" tone="soft" className="p-3 lg:p-6">
-        <ScoreBoard sides={sides} />
+        <ScoreBoard sides={sides} caption={scoreCaption(state)} />
       </SketchPanel>
 
       {goneLeft !== null && (

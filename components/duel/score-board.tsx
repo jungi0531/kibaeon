@@ -2,6 +2,7 @@
 import type { RoundMark } from "@/lib/duel/series";
 import { seriesLabel } from "@/lib/duel/series";
 import type { ScoreSide } from "@/lib/duel/view";
+import { PlayerName } from "./player-name";
 
 const MARK_LABEL: Record<RoundMark, string> = { win: "이김", lose: "짐", draw: "비김" };
 
@@ -35,31 +36,29 @@ function Marks({ marks, align }: { marks: RoundMark[]; align: "start" | "end" })
   );
 }
 
-export function ScoreBoard({ sides, roundNumber, compact = false }: { sides: ScoreSide[]; roundNumber?: number; compact?: boolean }) {
+/** caption: 점수 위 문구(view.scoreCaption — 경기 중 "N라운드", 판 사이 "지금 점수", 끝나면 "최종 점수") */
+export function ScoreBoard({ sides, caption, compact = false }: { sides: ScoreSide[]; caption: string; compact?: boolean }) {
   const [me, opp] = sides;
   if (!me) return null;
   return (
     <div className="flex flex-col gap-1">
       <p className="flex items-baseline justify-between gap-2 text-xs text-muted lg:text-sm">
-        <span>{roundNumber !== undefined ? `${roundNumber}라운드` : "최종 점수"}</span>
+        <span>{caption}</span>
         <span>{seriesLabel()}</span>
       </p>
       <div
         className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 lg:gap-3"
-        aria-label={`점수 ${me.name} ${me.wins}, ${opp?.name ?? "상대"} ${opp?.wins ?? 0}`}
+        aria-label={`점수 ${me.name} (나) ${me.wins}, ${opp?.name ?? "상대"} ${opp?.wins ?? 0}`}
       >
         <div className="flex min-w-0 flex-col gap-1">
-          <span className="truncate text-sm font-semibold lg:text-base">
-            {me.name}
-            <span className="ml-1 text-xs font-normal text-muted">(나)</span>
-          </span>
+          <PlayerName name={me.name} isMe className="text-sm font-semibold lg:text-base" />
           {!compact && <Marks marks={me.marks} align="start" />}
         </div>
         <span className={`font-hand font-bold tabular-nums ${compact ? "text-3xl" : "text-4xl lg:text-5xl"}`} aria-hidden>
           {me.wins} : {opp?.wins ?? 0}
         </span>
         <div className="flex min-w-0 flex-col items-end gap-1">
-          <span className="max-w-full truncate text-sm font-semibold lg:text-base">{opp?.name ?? "상대"}</span>
+          <PlayerName name={opp?.name ?? "상대"} isMe={false} className="justify-end text-sm font-semibold lg:text-base" />
           {!compact && opp && <Marks marks={opp.marks} align="end" />}
         </div>
       </div>

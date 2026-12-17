@@ -8,8 +8,9 @@ import { SketchPanel } from "@/components/paper/sketch-panel";
 import { titleClass } from "@/components/ui";
 import { characterById } from "@/lib/characters";
 import { seriesOutcome } from "@/lib/duel/machine";
-import { rematchControl, scoreSides, seriesHeadline } from "@/lib/duel/view";
+import { rematchControl, scoreCaption, scoreSides, seriesHeadline } from "@/lib/duel/view";
 import { formatSeconds } from "@/lib/practice";
+import { PlayerName } from "./player-name";
 import { ScoreBoard } from "./score-board";
 import type { useDuelRoom } from "./use-duel-room";
 
@@ -50,8 +51,7 @@ export function DuelResult({ room }: { room: Room }) {
               </div>
               <span className="flex max-w-full items-center gap-1 text-base font-semibold lg:text-2xl">
                 {winner && <CrownIcon className="h-4 w-4 shrink-0 lg:h-5 lg:w-5" />}
-                <span className="truncate">{side.name}</span>
-                {side.isMe && <span className="shrink-0 text-xs font-normal text-muted lg:text-sm">(나)</span>}
+                <PlayerName name={side.name} isMe={side.isMe} />
               </span>
               <span className="text-sm text-muted">
                 {winner ? "승리" : side.playerId === state.forfeitBy ? "나감" : `${side.wins}판 이김`}
@@ -62,7 +62,7 @@ export function DuelResult({ room }: { room: Room }) {
       </ul>
 
       <SketchPanel as="div" tone="soft" className="flex flex-col gap-3 p-3 lg:gap-4 lg:p-6">
-        <ScoreBoard sides={sides} />
+        <ScoreBoard sides={sides} caption={scoreCaption(state)} />
         {state.rounds.length > 0 && (
           <table className="w-full text-sm tabular-nums lg:text-base">
             <caption className="sr-only">판별 기록</caption>
@@ -72,8 +72,8 @@ export function DuelResult({ room }: { room: Room }) {
                   판
                 </th>
                 {sides.map((side) => (
-                  <th key={side.playerId} scope="col" className="max-w-0 truncate py-1 text-right font-normal">
-                    {side.isMe ? "나" : side.name}
+                  <th key={side.playerId} scope="col" className="max-w-0 py-1 text-right font-normal">
+                    <PlayerName name={side.name} isMe={side.isMe} className="justify-end" />
                   </th>
                 ))}
               </tr>

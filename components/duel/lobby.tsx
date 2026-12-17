@@ -9,6 +9,7 @@ import { SketchPanel } from "@/components/paper/sketch-panel";
 import { titleClass } from "@/components/ui";
 import { characterById, type CharacterId } from "@/lib/characters";
 import { inviteUrl, lobbyHint, lobbySeats } from "@/lib/duel/view";
+import { PlayerName } from "./player-name";
 import type { useDuelRoom } from "./use-duel-room";
 
 type Room = ReturnType<typeof useDuelRoom>;
@@ -58,8 +59,7 @@ export function DuelLobby({
                   ) : (
                     <DrawnKeycap label={Array.from(seat.nickname)[0] ?? "?"} className="mx-1 h-9 w-9 shrink-0 text-xl" />
                   )}
-                  <span className="truncate font-semibold lg:text-lg">{seat.nickname}</span>
-                  {seat.isMe && <span className="shrink-0 text-sm text-muted">(나)</span>}
+                  <PlayerName name={seat.nickname} isMe={seat.isMe} className="font-semibold lg:text-lg" />
                   {seat.isHost && (
                     <span className="inline-flex shrink-0 items-center gap-0.5 text-xs text-muted">
                       <CrownIcon className="h-3.5 w-3.5" />
