@@ -19,14 +19,15 @@
 | Stage 1 | 혼자 연습 (문장 타이핑, 자모 단위 타수·정확도, 키 소리) (완료) |
 | Stage 2 | 1:1 실시간 대결 (초대 링크, 게스트 닉네임, 준비 → 카운트다운 → 경기 → 결과 → 재대결) (완료) |
 | Stage 3 | 선택적 구글 로그인 + 기록 저장 + 내 기록(`/me`) (완료) |
+| 비주얼 컨셉 | **손그림(색연필) + 빈티지 키보드** 컨셉, `/` 를 온라인 게임 로비로 (진행 중 — 소유자 요청) |
 
-**범위 밖** (요청이 없으면 손대지 않는다): 비주얼 컨셉 작업, 새 이미지 제작, 사운드팩, 아이콘/OG 이미지.
-기존 자산(`public/characters/` 키캡 캐릭터 PNG, `public/sounds/retro/` 키보드 사운드)은 보존만 하고, 쓰더라도 바꾸지 않는다.
+**범위 밖** (요청이 없으면 손대지 않는다): 새 이미지 제작, 사운드팩, 아이콘/OG 이미지.
+기존 자산(`public/characters/` 키캡 캐릭터 PNG, `public/sounds/retro/` 키보드 사운드)은 보존만 하고, 쓰더라도 바꾸지 않는다(파일 수정·교체 금지).
 
 ## 스택
 
 - **Next.js (App Router) + TypeScript** — `package.json`은 저장소 루트에 있다.
-- **Supabase**: Realtime **broadcast**(경기 이벤트) / **presence**(방 참가자), Postgres + **RLS**(방·프로필·기록), Auth(**Google만**, `@supabase/ssr`, 세션 갱신은 `proxy.ts`).
+- **Supabase**: Realtime **broadcast**(경기 이벤트) / **presence**(방 참가자, 로비 방 목록 채널 `lobby`), Postgres + **RLS**(방·프로필·기록), Auth(**Google만**, `@supabase/ssr`, 세션 갱신은 `proxy.ts`).
 - **Tailwind CSS v4** (`@tailwindcss/postcss`, 테마는 `app/globals.css`의 `@theme`).
 - 테스트: **Vitest**. 린트: ESLint (`eslint-config-next`).
 - 배포: **Vercel**.
@@ -94,11 +95,15 @@ npm run build      # 프로덕션 빌드
 6. **모바일**: 안드로이드 Gboard 등은 `compositionend` 없이 `input`만 오거나 단어 단위로 조합하는 경우가 있다. 이벤트 순서에 의존하지 말고, 매 `input`마다 value 전체를 목표 문장과 다시 비교하는 방식으로 구현한다. iOS Safari에서 input을 `opacity-0`으로 숨길 때도 포커스와 키보드가 유지되는지 확인한다.
 7. 완료 판정은 **조합이 끝난 상태에서 value === 목표 문장**일 때만.
 
-### 디자인
+### 디자인 (손그림 + 빈티지 키보드)
 
-- **깔끔하고 중립적인 미니멀**. 무채색 바탕, 강조색은 최소한.
-- **그라데이션·글로우(번지는 그림자, neon) 금지**. 테두리와 여백으로 구분한다.
-- 색은 `app/globals.css`의 테마 토큰(`bg`, `surface`, `border`, `fg`, `muted`, `accent`, `danger`)만 쓴다. 다크 모드는 `prefers-color-scheme`.
+- **종이**: 따뜻한 미색 바탕 + CSS 인라인 SVG 노이즈 결(이미지 파일 없음). 글자는 잉크 갈색, 순수 검정 금지.
+- **손그림 선**: 패널은 `components/paper/sketch-panel.tsx`. 흔들리는 선은 레이아웃의 SVG 필터(`#pencil`)를 **장식 층(.sketch-line)에만** 건다. 글자·내용에는 필터를 걸지 않는다.
+- **키캡 버튼**: `components/paper/keycap.tsx`(`Keycap`/`KeycapLink`, 누르면 키 소리) 또는 `components/ui.ts`의 `buttonClass`. 딱딱한 아래 그림자, 누르면 4px 내려간다.
+- **글꼴**: 제목·로고 Gaegu(`font-hand`), 본문·타자 문장 Noto Sans KR(`font-sans`), 코드·각인 Nanum Gothic Coding(`font-mono`).
+- **그라데이션·글래스모피즘·글로우·흐린 그림자 금지**. 이모지 아이콘 대신 `components/paper/icons.tsx`의 선 아이콘.
+- 색은 `app/globals.css`의 테마 토큰(`bg`, `surface`, `border`, `fg`, `muted`, `accent`, `danger`, `key*`)만 쓴다. 다크 모드는 `prefers-color-scheme`(어두운 종이/칠판).
+- 움직임(둥실거림·패럴랙스)은 `prefers-reduced-motion`에서 끈다. 패럴랙스는 마우스 포인터에서만.
 - 키보드 포커스 표시(`focus-visible`)를 항상 남긴다.
 
 ### 코드

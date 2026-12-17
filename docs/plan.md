@@ -226,6 +226,16 @@ type PresenceMeta = {
   - 단, 상대가 이미 완주했다면 끊김·새로고침은 무시하고 기록대로 판정한다.
 - **내 쪽 끊김**(Supabase): 채널 상태가 `CHANNEL_ERROR`/`TIMED_OUT`이면 "연결이 끊겼어요. 다시 연결하는 중…"을 표시한다. supabase-js가 다시 붙고, `SUBSCRIBED`가 되면 presence를 다시 track한다. 탭이 백그라운드에서 돌아오면(`visibilitychange`) presence를 다시 track한다.
 
+### 로비 방 목록 (채널 `lobby`, DB 변경 없음)
+
+- `rooms` 테이블에는 방장·상태가 없으므로, 공개 방 목록은 Supabase Realtime **presence 채널 `lobby`**로 만든다(`room:{code}`와 별개).
+- 방을 만들 때 "로비에 공개"(기본 켬)를 고른다. 이 값은 초대 링크(URL)에 넣지 않고, **만든 사람 탭의 sessionStorage**(`kibaeon:lobby-public:{code}`)에만 둔다. 그래서 **방을 만든 사람만**, **방 화면에 있는 동안만** 알린다.
+- 항목: `{ code, hostNickname, character, players: 1|2, phase: "waiting"|"playing", updatedAt }`. 경기(카운트다운·경기·결과) 중이면 `playing`, 대기실이면 `waiting`. 인원은 방 presence 인원(최대 2). 30초마다 다시 알려 `updatedAt`을 갱신한다.
+- 받는 쪽(`lib/lobby/listing.ts`): 검증(`parseLobbyEntry`) → 방 코드별 최신 하나 → 2분 넘게 갱신 없는 항목 제외 → 대기중 먼저·최신순. 대기중이고 1/2일 때만 입장할 수 있다(`canJoin`). 입장은 `/duel/{code}`로 이동(게스트는 방에서 닉네임 입력).
+- 방장이 방을 나가면 presence에서 빠지므로 목록에서도 바로 사라진다.
+- supabase-js의 `channel(topic)`은 같은 topic이 남아 있으면 그 채널을 돌려주므로, 한 탭에서는 lobby 채널 하나를 나눠 쓰고 마지막 사용처가 떠난 뒤 잠시(5초) 뒤에 지운다(로비 → 방 이동 시 재사용).
+- 데모 모드: `BroadcastChannel('kibaeon:lobby')` + heartbeat(방 데모와 같은 방식).
+
 ## 5. 게스트 신원
 
 - 닉네임을 처음 저장할 때 `crypto.randomUUID()`로 `playerId`를 만든다. 보안 컨텍스트가 아니라 `randomUUID`가 없으면 `getRandomValues`로 만든다.
