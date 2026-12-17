@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { getSentence, randomSentence } from "@/lib/sentences";
 import { PracticeClient } from "./practice-client";
 
-export const metadata: Metadata = { title: "혼자 연습 · 키배온" };
+export const metadata: Metadata = { title: "혼자 연습" };
 
 export default async function PracticePage({
   searchParams,
