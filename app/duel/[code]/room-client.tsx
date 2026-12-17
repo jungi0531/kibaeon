@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { DuelLobby } from "@/components/duel/lobby";
 import { NicknameForm } from "@/components/duel/nickname-form";
@@ -11,7 +10,11 @@ import { useDuelRoom } from "@/components/duel/use-duel-room";
 import { useGuest } from "@/components/duel/use-guest";
 import { useAuth } from "@/components/use-auth";
 import { signedInProfile, type AuthState } from "@/lib/auth/state";
-import { buttonClass } from "@/components/ui";
+import { KeycapLink } from "@/components/paper/keycap";
+import { SketchPanel } from "@/components/paper/sketch-panel";
+import { useLobbyAdvert } from "@/components/duel/use-lobby-advert";
+import { useCharacter } from "@/components/use-character";
+import { titleClass } from "@/components/ui";
 import { saveNickname } from "@/lib/duel/guest-store";
 import { effectiveGuest, type Guest } from "@/lib/duel/identity";
 
@@ -35,7 +38,7 @@ export function RoomClient({ code }: { code: string }) {
   if (waiting) {
     return (
       <main className={shell}>
-        <DuelHeader title={`대결방 ${code}`} backHref="/duel" />
+        <DuelHeader title={`대결방 ${code}`} backHref="/" />
         <p className="text-muted">불러오는 중…</p>
       </main>
     );
@@ -44,10 +47,10 @@ export function RoomClient({ code }: { code: string }) {
   if (guest === null || (editing && !profile)) {
     return (
       <main className={shell}>
-        <DuelHeader title={`대결방 ${code}`} backHref="/duel" />
-        <section className="flex flex-col gap-5 rounded-xl border border-border p-5 lg:mx-auto lg:w-full lg:max-w-xl lg:p-10">
+        <DuelHeader title={`대결방 ${code}`} backHref="/" />
+        <SketchPanel className="flex flex-col gap-5 p-5 lg:mx-auto lg:w-full lg:max-w-xl lg:p-10">
           <div className="flex flex-col gap-1">
-            <h2 className="text-2xl font-bold lg:text-3xl">{guest ? "닉네임 바꾸기" : "대결에 초대받았어요"}</h2>
+            <h2 className={`${titleClass} text-3xl lg:text-4xl`}>{guest ? "닉네임 바꾸기" : "대결에 초대받았어요"}</h2>
             <p className="text-sm text-muted">닉네임만 정하면 바로 들어갈 수 있어요. 회원가입은 필요 없어요.</p>
           </div>
           <NicknameForm
@@ -58,14 +61,14 @@ export function RoomClient({ code }: { code: string }) {
               setEditing(false);
             }}
           />
-        </section>
+        </SketchPanel>
       </main>
     );
   }
 
   return (
     <main className={shell}>
-      <DuelHeader title={`대결방 ${code}`} backHref="/duel" />
+      <DuelHeader title={`대결방 ${code}`} backHref="/" />
       <DuelSession code={code} guest={guest} auth={auth} onEditNickname={() => setEditing(true)} />
     </main>
   );
@@ -84,35 +87,38 @@ function DuelSession({
 }) {
   const room = useDuelRoom(code, guest, auth);
   const { state, status, connection } = room;
+  const character = useCharacter();
+  // 내가 만든 공개 방이면 로비 목록에 알린다(아니면 아무것도 안 함)
+  useLobbyAdvert({ code, hostNickname: guest.nickname, character, state });
 
   if (status === "full") {
     return (
-      <section className="flex flex-col gap-4 rounded-xl border border-border p-6 lg:mx-auto lg:w-full lg:max-w-xl lg:p-10">
-        <h2 className="text-2xl font-bold lg:text-3xl">방이 가득 찼어요</h2>
+      <SketchPanel className="flex flex-col gap-4 p-6 lg:mx-auto lg:w-full lg:max-w-xl lg:p-10">
+        <h2 className={`${titleClass} text-3xl lg:text-4xl`}>방이 가득 찼어요</h2>
         <p className="text-muted">이 방에서는 이미 두 사람이 대결 중이에요.</p>
         <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
-          <Link href="/duel" className={buttonClass("primary")}>
+          <KeycapLink href="/duel" variant="primary" size="lg">
             새 방 만들기
-          </Link>
-          <Link href="/" className={buttonClass()}>
-            홈으로
-          </Link>
+          </KeycapLink>
+          <KeycapLink href="/" size="lg">
+            로비로
+          </KeycapLink>
         </div>
-      </section>
+      </SketchPanel>
     );
   }
 
   return (
     <>
       {connection === "reconnecting" && (
-        <p role="status" className="rounded-lg border border-danger px-3 py-2 text-sm text-danger">
+        <p role="status" className="rounded-lg border-2 border-danger px-3 py-2 text-sm text-danger">
           연결이 끊겼어요. 다시 연결하는 중…
         </p>
       )}
       {status === "connecting" ? (
         <p className="text-muted">방에 들어가는 중…</p>
       ) : state.phase === "lobby" ? (
-        <DuelLobby code={code} room={room} onEditNickname={auth.status === "signedIn" ? null : onEditNickname} />
+        <DuelLobby code={code} room={room} character={character} onEditNickname={auth.status === "signedIn" ? null : onEditNickname} />
       ) : state.phase === "finished" ? (
         <DuelResult room={room} />
       ) : (
