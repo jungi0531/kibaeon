@@ -1,6 +1,8 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { keycapClass } from "@/components/paper/keycap-class";
+import { SpeakerIcon } from "@/components/paper/icons";
 import {
   OFF,
   getServerSoundSettings,
@@ -21,13 +23,18 @@ export function SoundToggle() {
     <button
       type="button"
       aria-pressed={on}
+      aria-label={`키 소리 ${label}`}
+      title={`키 소리 ${label}`}
       onClick={() => {
         setSoundSettings({ ...settings, pack: toggledPack(settings) });
         prepareSound();
       }}
-      className="rounded-lg border border-border px-3 py-1.5 text-sm text-muted transition-colors hover:border-fg hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+      className={keycapClass("default", "sm", on ? "" : "text-muted")}
     >
-      소리 <span className={on ? "font-medium text-fg" : ""}>{label}</span>
+      <SpeakerIcon muted={!on} className="h-4 w-4" />
+      <span className="hidden text-sm sm:inline">
+        소리 <span className={on ? "text-fg" : "font-normal"}>{label}</span>
+      </span>
     </button>
   );
 }

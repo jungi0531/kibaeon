@@ -1,30 +1,272 @@
 @import "tailwindcss";
 
-/* 깔끔하고 중립적인 미니멀 톤. 그라데이션·글로우 금지. */
+/*
+ * 컨셉: 손그림(색연필) + 빈티지 키보드.
+ * - 종이: 따뜻한 미색 + 아주 옅은 SVG 노이즈 결(이미지 파일 없음).
+ * - 선: 연필처럼 살짝 흔들리는 테두리(.sketch-line 에만 SVG 필터, 글자에는 안 씀).
+ * - 버튼: 베이지 키캡 + 딱딱한 아래 그림자(번짐 없음), 누르면 4px 내려간다.
+ * 그라데이션·글로우·흐린 그림자 금지.
+ */
 @theme {
-  --color-bg: #ffffff;
-  --color-surface: #f5f5f4;
-  --color-border: #e7e5e4;
-  --color-fg: #1c1917;
-  --color-muted: #78716c;
-  --color-accent: #1c1917;
-  --color-danger: #dc2626;
-  --font-sans: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --color-bg: #f7f1e6;
+  --color-surface: #fdf9f1;
+  --color-border: #d9cab0;
+  --color-fg: #3f3428;
+  --color-muted: #84725d;
+  --color-accent: #e8b86d;
+  --color-danger: #c2410c;
+  /* 키캡 */
+  --color-key: #efe4cf;
+  --color-key-hover: #f5ecdb;
+  --color-key-edge: #8f7656;
+  --color-key-primary: #e8b86d;
+  --color-key-primary-hover: #eec383;
+  --color-key-primary-edge: #9a6a2c;
+  --color-key-primary-ink: #3f3428;
+
+  --font-sans: var(--font-body), "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --font-hand: var(--font-hand-kr), var(--font-body), "Apple SD Gothic Neo", sans-serif;
+  --font-mono: var(--font-code), ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  --animate-bob: bob 3.4s ease-in-out infinite;
+  --animate-drift: drift 7s ease-in-out infinite;
+  --animate-drift-slow: drift 9s ease-in-out -3s infinite;
+
+  @keyframes bob {
+    0%,
+    100% {
+      translate: 0 0;
+    }
+    50% {
+      translate: 0 -7px;
+    }
+  }
+
+  @keyframes drift {
+    0%,
+    100% {
+      translate: 0 0;
+      rotate: -5deg;
+    }
+    50% {
+      translate: 0 -10px;
+      rotate: 4deg;
+    }
+  }
 }
 
+/* 어두운 종이 / 칠판: 짙은 갈회색 바탕 + 분필 같은 미색 글씨 */
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-bg: #0c0a09;
-    --color-surface: #1c1917;
-    --color-border: #292524;
-    --color-fg: #fafaf9;
-    --color-muted: #a8a29e;
-    --color-accent: #fafaf9;
+    --color-bg: #2a251f;
+    --color-surface: #332d26;
+    --color-border: #5a4f43;
+    --color-fg: #f1e9da;
+    --color-muted: #b9aa92;
+    --color-accent: #e8b86d;
+    --color-danger: #f2875a;
+    --color-key: #4a4036;
+    --color-key-hover: #544939;
+    --color-key-edge: #1c1814;
+    --color-key-primary: #c9944a;
+    --color-key-primary-hover: #d4a15a;
+    --color-key-primary-edge: #5e3f15;
+    --color-key-primary-ink: #24190d;
   }
+}
+
+:root {
+  /* 종이 결: fractalNoise 의 R 채널로 성긴 연필 가루를 만든다 */
+  --paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .25 0 0 0 0 .2 0 0 0 0 .14 .9 0 0 0 -.46'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
 }
 
 html,
 body {
-  background: var(--color-bg);
+  background-color: var(--color-bg);
   color: var(--color-fg);
+}
+
+body {
+  background-image: var(--paper-grain);
+  background-size: 180px 180px;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    /* 칠판에서는 결을 밝게 뒤집는다 */
+    background-image: none;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image: var(--paper-grain);
+    background-size: 180px 180px;
+    filter: invert(1);
+    opacity: 0.35;
+  }
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-accent) 45%, transparent);
+}
+
+@layer components {
+  /* ---------------------------------------------------------------- 손그림 패널 */
+  .sketch {
+    position: relative;
+    isolation: isolate;
+    border-radius: 10px;
+  }
+  /* 테두리와 바탕을 같은 층에서 함께 흔들어 가장자리가 어긋나지 않게 한다 */
+  .sketch-line {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-color: var(--sketch-fill, var(--color-surface));
+    border: 2px solid var(--color-fg);
+    border-radius: inherit;
+    filter: url(#pencil);
+  }
+  /* 두 번째 옅은 선: 살짝 돌려 겹쳐 그은 연필 자국 */
+  .sketch-line-2 {
+    inset: 1px;
+    border-width: 1.5px;
+    background: none;
+    opacity: 0.28;
+    rotate: -0.25deg;
+    filter: url(#pencil-2);
+  }
+  .sketch-dashed {
+    --sketch-fill: transparent;
+  }
+  .sketch-dashed .sketch-line {
+    border-style: dashed;
+    border-color: var(--color-muted);
+  }
+  .sketch-soft .sketch-line {
+    border-color: var(--color-border);
+  }
+  .sketch-soft .sketch-line-2 {
+    display: none;
+  }
+
+  /* 손그림 가로줄 */
+  .sketch-rule {
+    height: 0;
+    border: 0;
+    border-top: 2px solid var(--color-border);
+    filter: url(#pencil);
+  }
+
+  /* ---------------------------------------------------------------- 키캡 */
+  .keycap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-bottom: 4px; /* 아래 그림자만큼 자리 */
+    border: 2px solid var(--color-fg);
+    border-radius: 7px;
+    background-color: var(--color-key);
+    color: var(--color-fg);
+    font-weight: 600;
+    text-align: center;
+    box-shadow:
+      inset 0 -3px 0 color-mix(in srgb, var(--color-key-edge) 22%, transparent),
+      0 4px 0 var(--color-key-edge);
+    transition:
+      transform 60ms ease-out,
+      box-shadow 60ms ease-out,
+      background-color 120ms;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .keycap:hover:not(:disabled, [aria-disabled="true"]) {
+    background-color: var(--color-key-hover);
+  }
+  .keycap:active:not(:disabled, [aria-disabled="true"]),
+  .keycap[data-pressed="true"] {
+    transform: translateY(4px);
+    box-shadow:
+      inset 0 -1px 0 color-mix(in srgb, var(--color-key-edge) 22%, transparent),
+      0 0 0 var(--color-key-edge);
+  }
+  .keycap:focus-visible {
+    outline: 2px solid var(--color-fg);
+    outline-offset: 3px;
+  }
+  .keycap-primary {
+    color: var(--color-key-primary-ink);
+    background-color: var(--color-key-primary);
+    box-shadow:
+      inset 0 -3px 0 color-mix(in srgb, var(--color-key-primary-edge) 25%, transparent),
+      0 4px 0 var(--color-key-primary-edge);
+  }
+  .keycap-primary:hover:not(:disabled, [aria-disabled="true"]) {
+    background-color: var(--color-key-primary-hover);
+  }
+  .keycap-primary:active:not(:disabled, [aria-disabled="true"]),
+  .keycap-primary[data-pressed="true"] {
+    box-shadow: 0 0 0 var(--color-key-primary-edge);
+  }
+  .keycap:disabled,
+  .keycap[aria-disabled="true"] {
+    cursor: not-allowed;
+    color: var(--color-muted);
+    border-color: var(--color-muted);
+    background-color: color-mix(in srgb, var(--color-key) 60%, var(--color-bg));
+    transform: translateY(2px);
+    box-shadow: 0 2px 0 color-mix(in srgb, var(--color-key-edge) 55%, transparent);
+  }
+  /* 키캡 모서리의 작은 각인 (예: Enter) */
+  .keycap-legend {
+    position: absolute;
+    top: 2px;
+    right: 6px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 400;
+    line-height: 1.2;
+    letter-spacing: 0.02em;
+    color: color-mix(in srgb, var(--color-fg) 55%, transparent);
+    pointer-events: none;
+  }
+
+  /* 입력창: 종이에 눌러 쓴 칸 */
+  .paper-field {
+    border: 2px solid var(--color-border);
+    border-radius: 8px;
+    background-color: var(--color-surface);
+    color: var(--color-fg);
+    transition: border-color 120ms;
+  }
+  .paper-field:focus {
+    border-color: var(--color-fg);
+  }
+  .paper-field::placeholder {
+    color: var(--color-muted);
+  }
+}
+
+/* 움직임을 줄이는 설정이면 모든 장식 애니메이션을 끈다 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* 패럴랙스 레이어: useParallax 가 --px/--py 를 바꾼다 */
+.parallax-layer {
+  transform: translate3d(var(--px, 0px), var(--py, 0px), 0);
+  transition: transform 220ms ease-out;
+  will-change: transform;
 }

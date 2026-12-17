@@ -1,0 +1,111 @@
+/** 손으로 그린 듯 살짝 삐뚤한 선 아이콘(이모지 대신). 장식이면 aria-hidden, 의미가 있으면 label */
+import type { ReactNode } from "react";
+
+function Icon({ label, className = "h-4 w-4", children }: { label?: string; className?: string; children: ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`shrink-0 ${className}`}
+      role={label ? "img" : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+    >
+      {children}
+    </svg>
+  );
+}
+
+type P = { label?: string; className?: string };
+
+export const PeopleIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M8.8 11.2c-1.9.1-3.2-1.5-3.1-3.3.1-1.9 1.6-3.1 3.3-3 1.8.1 3 1.6 2.9 3.4-.1 1.7-1.4 2.9-3.1 2.9Z" />
+    <path d="M3.2 19.6c.2-3.3 2.6-5.6 5.7-5.5 3 .1 5.2 2.4 5.3 5.6" />
+    <path d="M15.6 4.9c1.6-.2 2.9 1.1 3 2.7.1 1.7-1.1 3-2.7 3.1" />
+    <path d="M17.2 14.2c2.1.5 3.5 2.6 3.6 5.2" />
+  </Icon>
+);
+
+export const HourglassIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M6.2 3.4c4 .2 7.8-.1 11.7.1" />
+    <path d="M6 20.6c4-.2 7.9.1 11.9-.1" />
+    <path d="M7.4 3.6c-.3 3.6 1.5 5.7 4.5 8.3 3-2.4 4.8-4.6 4.6-8.2" />
+    <path d="M7.3 20.4c-.1-3.5 1.7-5.8 4.6-8.4 2.9 2.7 4.7 4.8 4.6 8.4" />
+    <path d="M10 18.6c1.3-.9 2.8-.9 4 .1" />
+  </Icon>
+);
+
+export const CrownIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M4.2 17.8 3.4 7.6l4.9 4.1 3.8-6.4 3.6 6.5 5-4-1 10.2c-5.2.4-10.3.3-15.5-.2Z" />
+    <path d="M4.6 20.6c5 .3 10 .3 14.9-.1" />
+  </Icon>
+);
+
+export const LockIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M5.2 11c4.6-.3 9.1-.2 13.6.1.3 3.1.2 6.1-.1 9.1-4.5.3-9 .2-13.4-.1-.3-3-.3-6 0-9.1Z" />
+    <path d="M8.2 10.8c-.3-3.5.9-6.2 3.8-6.3 2.9-.1 4.1 2.6 3.8 6.2" />
+    <path d="M12 14.6v2.4" />
+  </Icon>
+);
+
+/** 게임중: 번개 모양 */
+export const BoltIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M13.4 2.8 5.6 13.4l5.6.2-1.4 8 8.4-11.1-5.7-.1 1-7.6Z" />
+  </Icon>
+);
+
+export const DoorIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M6.2 20.8c-.2-5.8-.1-11.6.2-17.4 3.8-.2 7.5-.1 11.3.1.2 5.8.2 11.6-.1 17.3" />
+    <path d="M3.8 20.9c5.6.1 11.1.1 16.5-.1" />
+    <path d="M14.4 12.2h.1" strokeWidth={2.6} />
+  </Icon>
+);
+
+export const ArrowLeftIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M19.6 12.3c-5-.3-9.9-.2-14.9.1" />
+    <path d="M10.2 6.4 4.5 12.3l5.9 5.5" />
+  </Icon>
+);
+
+export const SpeakerIcon = ({ muted, ...p }: P & { muted?: boolean }) => (
+  <Icon {...p}>
+    <path d="M3.6 9.4c1.5-.1 2.9-.1 4.4 0l4.6-4.3c.4 4.6.4 9.3 0 13.9L8 14.7c-1.5.1-2.9.1-4.4 0-.2-1.8-.2-3.6 0-5.3Z" />
+    {muted ? (
+      <>
+        <path d="m16 9.2 4.6 5.6" />
+        <path d="m20.5 9.1-4.4 5.8" />
+      </>
+    ) : (
+      <>
+        <path d="M15.8 9.1c1.3 1.8 1.4 4 0 5.9" />
+        <path d="M18.4 6.6c2.6 3.1 2.7 7.6.1 10.9" />
+      </>
+    )}
+  </Icon>
+);
+
+export const PencilIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M4.2 19.8 5 15.6 15.8 4.7c1-.9 2.4-.8 3.3.2.9.9.9 2.3 0 3.2L8.3 19c-1.4.4-2.7.6-4.1.8Z" />
+    <path d="m13.9 6.7 3.4 3.3" />
+  </Icon>
+);
+
+export const KeyboardIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M3 7.2c6-.3 12-.3 18 .1.3 3.2.3 6.4-.1 9.6-6 .3-12 .3-17.9-.1-.3-3.2-.3-6.4 0-9.6Z" />
+    <path d="M6.6 10.4h.1M10 10.3h.1M13.6 10.4h.1M17.2 10.3h.1" strokeWidth={2.4} />
+    <path d="M8 14c2.7.2 5.3.2 8-.1" />
+  </Icon>
+);
