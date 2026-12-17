@@ -5,6 +5,7 @@ import {
   advertisedEntry,
   canJoin,
   lobbyEntriesFromPresence,
+  lobbyPresenceOf,
   parseLobbyEntry,
   type LobbyEntry,
 } from "./listing";
@@ -113,17 +114,50 @@ describe("canJoin", () => {
   });
 });
 
-describe("advertisedEntry (대결 상태 → 로비에 알릴 값)", () => {
+describe("lobbyPresenceOf (대결 상태 → 로비에 보일 인원·상태)", () => {
   const member = (playerId: string, joinedAt: number) => ({ playerId, nickname: playerId, ready: false, joinedAt, round: 0 });
   const joined = (over: Partial<DuelState> = {}): DuelState => ({
     ...createDuelState("pa-000001"),
     members: [member("pa-000001", 1)],
     ...over,
   });
-  const base = { code: "K7P2QX", hostNickname: "가나", character: "siot" as const, now: NOW };
 
-  it("혼자 대기실에 있으면 1/2 대기중", () => {
-    expect(advertisedEntry({ ...base, state: joined() })).toEqual({
+  it("혼자 대기실에 있으면 1명 대기중", () => {
+    expect(lobbyPresenceOf(joined())).toEqual({ joined: true, players: 1, phase: "waiting" });
+  });
+
+  it("두 명이면 2, 세 명 이상이어도 2 로 자른다", () => {
+    expect(lobbyPresenceOf(joined({ members: [member("pa-000001", 1), member("pb-000002", 2)] })).players).toBe(2);
+    const three = [member("pa-000001", 1), member("pb-000002", 2), member("pc-000003", 3)];
+    expect(lobbyPresenceOf(joined({ members: three })).players).toBe(2);
+  });
+
+  it("카운트다운·경기·결과 화면은 게임중", () => {
+    for (const phase of ["countdown", "playing", "finished"] as const) {
+      expect(lobbyPresenceOf(joined({ phase })).phase).toBe("playing");
+    }
+  });
+
+  it("아직 입장 전이거나 정원 초과로 튕기면 joined=false", () => {
+    expect(lobbyPresenceOf(joined({ members: [] })).joined).toBe(false);
+    const full = [member("px-000001", 0), member("py-000002", 1), member("pa-000001", 2)];
+    expect(lobbyPresenceOf(joined({ members: full })).joined).toBe(false);
+  });
+});
+
+describe("advertisedEntry (로비에 알릴 항목)", () => {
+  const base = {
+    code: "K7P2QX",
+    hostNickname: "가나",
+    character: "siot" as const,
+    joined: true,
+    players: 1 as const,
+    phase: "waiting" as const,
+    now: NOW,
+  };
+
+  it("필드를 모아 지금 시각을 붙인다", () => {
+    expect(advertisedEntry(base)).toEqual({
       code: "K7P2QX",
       hostNickname: "가나",
       character: "siot",
@@ -133,32 +167,18 @@ describe("advertisedEntry (대결 상태 → 로비에 알릴 값)", () => {
     });
   });
 
-  it("두 명이면 2/2, 세 명 이상이어도 2 로 자른다", () => {
-    const two = joined({ members: [member("pa-000001", 1), member("pb-000002", 2)] });
-    expect(advertisedEntry({ ...base, state: two })?.players).toBe(2);
-    const three = joined({ members: [member("pa-000001", 1), member("pb-000002", 2), member("pc-000003", 3)] });
-    expect(advertisedEntry({ ...base, state: three })?.players).toBe(2);
+  it("방에 들어가 있지 않으면 알리지 않는다", () => {
+    expect(advertisedEntry({ ...base, joined: false })).toBeNull();
   });
 
-  it("카운트다운·경기·결과 화면은 게임중", () => {
-    for (const phase of ["countdown", "playing", "finished"] as const) {
-      expect(advertisedEntry({ ...base, state: joined({ phase }) })?.phase).toBe("playing");
-    }
-  });
-
-  it("아직 입장 전이거나 정원 초과로 튕긴 경우에는 알리지 않는다", () => {
-    expect(advertisedEntry({ ...base, state: joined({ members: [] }) })).toBeNull();
-    const full = joined({ members: [member("px-000001", 0), member("py-000002", 1), member("pa-000001", 2)] });
-    expect(advertisedEntry({ ...base, state: full })).toBeNull();
-  });
-
-  it("닉네임이 비어 있으면 알리지 않는다, 길면 12자로", () => {
-    expect(advertisedEntry({ ...base, hostNickname: "  ", state: joined() })).toBeNull();
-    expect(advertisedEntry({ ...base, hostNickname: "가".repeat(20), state: joined() })?.hostNickname).toBe("가".repeat(12));
+  it("방 코드가 이상하거나 닉네임이 비어 있으면 알리지 않는다, 길면 12자로", () => {
+    expect(advertisedEntry({ ...base, code: "nope" })).toBeNull();
+    expect(advertisedEntry({ ...base, hostNickname: "  " })).toBeNull();
+    expect(advertisedEntry({ ...base, hostNickname: "가".repeat(20) })?.hostNickname).toBe("가".repeat(12));
   });
 
   it("만든 값은 parseLobbyEntry 를 통과한다(왕복)", () => {
-    const e = advertisedEntry({ ...base, state: joined() });
+    const e = advertisedEntry({ ...base, players: 2, phase: "playing" });
     expect(parseLobbyEntry(e)).toEqual(e);
   });
 });

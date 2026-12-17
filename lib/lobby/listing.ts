@@ -66,25 +66,31 @@ export const lobbyEntriesFromPresence = (state: Record<string, unknown[]>, now: 
 
 export const canJoin = (entry: LobbyEntry): boolean => entry.phase === "waiting" && entry.players < ROOM_CAPACITY;
 
-export interface AdvertiseInput {
+export interface LobbyPresence {
+  /** 이 방의 참가자로 들어가 있는지(입장 전·정원 초과면 false) */
+  joined: boolean;
+  players: 1 | 2;
+  phase: LobbyPhase;
+}
+
+/** 대결 상태 → 로비에 보일 인원·상태. 카운트다운·경기·결과는 모두 게임중 */
+export const lobbyPresenceOf = (state: DuelState): LobbyPresence => ({
+  joined: roomStatus(state) === "joined",
+  players: state.members.length >= ROOM_CAPACITY ? 2 : 1,
+  phase: state.phase === "lobby" ? "waiting" : "playing",
+});
+
+export interface AdvertiseInput extends LobbyPresence {
   code: string;
   hostNickname: string;
   character: CharacterId;
-  state: DuelState;
   now: number;
 }
 
-/** 대결 상태 → 로비에 알릴 항목. 방에 제대로 들어가 있지 않으면 null */
-export const advertisedEntry = ({ code, hostNickname, character, state, now }: AdvertiseInput): LobbyEntry | null => {
-  if (roomStatus(state) !== "joined") return null;
+/** 로비에 알릴 항목. 방에 제대로 들어가 있지 않거나 값이 이상하면 null */
+export const advertisedEntry = ({ code, hostNickname, character, joined, players, phase, now }: AdvertiseInput): LobbyEntry | null => {
+  if (!joined || !isValidRoomCode(code)) return null;
   const name = Array.from(hostNickname.trim()).slice(0, NICKNAME_MAX).join("").trim();
-  if (!name || !isValidRoomCode(code)) return null;
-  return {
-    code,
-    hostNickname: name,
-    character,
-    players: state.members.length >= ROOM_CAPACITY ? 2 : 1,
-    phase: state.phase === "lobby" ? "waiting" : "playing",
-    updatedAt: now,
-  };
+  if (!name) return null;
+  return { code, hostNickname: name, character, players, phase, updatedAt: now };
 };
