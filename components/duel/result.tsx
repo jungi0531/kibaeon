@@ -30,11 +30,16 @@ export function DuelResult({ room }: { room: Room }) {
     else send({ type: "rematch", playerId: me, round: state.round });
   };
 
+  // 모바일: 위에서 아래로 한 줄(캐릭터 → 점수 → 명장면 → 다시 하기 → 결과 카드).
+  // 데스크톱: 한 화면(1440×900)에 캐릭터·점수·다시 하기가 다 보이도록 왼쪽 캐릭터, 오른쪽 점수 + 다시 하기. 명장면·결과 카드는 아래
   return (
-    <section aria-live="polite" className="flex flex-col gap-5 lg:gap-8">
-      <h2 className={`${titleClass} text-4xl lg:text-6xl`}>{seriesHeadline(state)}</h2>
+    <section
+      aria-live="polite"
+      className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start lg:gap-x-8 lg:gap-y-5"
+    >
+      <h2 className={`${titleClass} text-4xl lg:col-span-2 lg:text-5xl`}>{seriesHeadline(state)}</h2>
 
-      <ul className="grid grid-cols-2 gap-3 lg:gap-6">
+      <ul className="grid grid-cols-2 gap-3 lg:col-start-1 lg:row-span-2 lg:row-start-2 lg:gap-5">
         {sides.map((side) => {
           const winner = result.kind === "win" && result.winnerId === side.playerId;
           return (
@@ -42,9 +47,9 @@ export function DuelResult({ room }: { room: Room }) {
               as="li"
               key={side.playerId}
               tone={winner ? "ink" : "soft"}
-              className="flex flex-col items-center gap-2 p-3 lg:gap-4 lg:p-8"
+              className="flex flex-col items-center gap-2 p-3 lg:gap-3 lg:p-6"
             >
-              <div className="w-full max-w-[min(150px,22dvh)] lg:max-w-[240px]">
+              <div className="w-full max-w-[min(150px,22dvh)] lg:max-w-[min(200px,26dvh)]">
                 <KeycapCharacter
                   state={result.kind === "win" ? (winner ? "win" : "lose") : "idle"}
                   character={side.character}
@@ -63,7 +68,7 @@ export function DuelResult({ room }: { room: Room }) {
         })}
       </ul>
 
-      <SketchPanel as="div" tone="soft" className="flex flex-col gap-3 p-3 lg:gap-4 lg:p-6">
+      <SketchPanel as="div" tone="soft" className="flex flex-col gap-3 p-3 lg:col-start-2 lg:row-start-2 lg:gap-4 lg:p-6">
         <ScoreBoard sides={sides} caption={scoreCaption(state)} />
         {state.rounds.length > 0 && (
           <table className="w-full text-sm tabular-nums lg:text-base">
@@ -104,10 +109,12 @@ export function DuelResult({ room }: { room: Room }) {
         )}
       </SketchPanel>
 
-      {/* 오타 명장면(두 사람의 슬립 나란히). 점수·캐릭터 패널과 재대결 버튼 사이에 둔다 */}
-      <SlipReveal state={state} />
+      {/* 오타 명장면(두 사람의 슬립 나란히). 모바일은 점수와 재대결 버튼 사이, 데스크톱은 첫 화면 아래 */}
+      <div className="lg:col-span-2 lg:row-start-4 lg:pt-3">
+        <SlipReveal state={state} />
+      </div>
 
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2 lg:col-start-2 lg:row-start-3">
         <div className="grid grid-cols-1 gap-2 lg:grid-cols-2 lg:gap-4">
           <Keycap variant="primary" size="lg" disabled={rematch.disabled} onClick={onRematch}>
             {rematch.label}
@@ -122,7 +129,9 @@ export function DuelResult({ room }: { room: Room }) {
       </div>
 
       {/* 결과 카드(공유하기·이미지 저장·링크 복사)는 재대결 버튼 아래: 다시 하기가 먼저 눈에 띄게 */}
-      <ResultCard state={state} />
+      <div className="lg:col-span-2 lg:row-start-5 lg:pt-3">
+        <ResultCard state={state} />
+      </div>
     </section>
   );
 }
