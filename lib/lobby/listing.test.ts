@@ -1,0 +1,164 @@
+import { describe, expect, it } from "vitest";
+import { createDuelState, type DuelState } from "@/lib/duel/machine";
+import {
+  LOBBY_STALE_MS,
+  advertisedEntry,
+  canJoin,
+  lobbyEntriesFromPresence,
+  parseLobbyEntry,
+  type LobbyEntry,
+} from "./listing";
+
+const NOW = 1_000_000;
+const entry = (over: Partial<LobbyEntry> = {}): LobbyEntry => ({
+  code: "K7P2QX",
+  hostNickname: "가나",
+  character: "ieung",
+  players: 1,
+  phase: "waiting",
+  updatedAt: NOW - 1000,
+  ...over,
+});
+
+describe("parseLobbyEntry (신뢰할 수 없는 presence 값 검증)", () => {
+  it("올바른 값은 필요한 필드만 남긴다", () => {
+    expect(parseLobbyEntry({ ...entry(), presence_ref: "r1", extra: 1 })).toEqual(entry());
+  });
+
+  it("닉네임 앞뒤 공백은 정리한다", () => {
+    expect(parseLobbyEntry({ ...entry(), hostNickname: "  가나  " })?.hostNickname).toBe("가나");
+  });
+
+  it("방 코드가 형식에 맞지 않으면 버린다", () => {
+    for (const code of ["", "k7p2qx", "K7P2Q", "K7P2QXX", "O0I1AA", 123]) {
+      expect(parseLobbyEntry({ ...entry(), code })).toBeNull();
+    }
+  });
+
+  it("닉네임은 1~12자", () => {
+    expect(parseLobbyEntry({ ...entry(), hostNickname: "" })).toBeNull();
+    expect(parseLobbyEntry({ ...entry(), hostNickname: "   " })).toBeNull();
+    expect(parseLobbyEntry({ ...entry(), hostNickname: "가".repeat(13) })).toBeNull();
+    expect(parseLobbyEntry({ ...entry(), hostNickname: "가".repeat(12) })?.hostNickname).toBe("가".repeat(12));
+    expect(parseLobbyEntry({ ...entry(), hostNickname: 7 })).toBeNull();
+  });
+
+  it("캐릭터·인원·상태·시각을 확인한다", () => {
+    expect(parseLobbyEntry({ ...entry(), character: "pikachu" })).toBeNull();
+    expect(parseLobbyEntry({ ...entry(), players: 0 })).toBeNull();
+    expect(parseLobbyEntry({ ...entry(), players: 3 })).toBeNull();
+    expect(parseLobbyEntry({ ...entry(), players: 1.5 })).toBeNull();
+    expect(parseLobbyEntry({ ...entry(), players: 2 })?.players).toBe(2);
+    expect(parseLobbyEntry({ ...entry(), phase: "finished" })).toBeNull();
+    expect(parseLobbyEntry({ ...entry(), phase: "playing" })?.phase).toBe("playing");
+    expect(parseLobbyEntry({ ...entry(), updatedAt: Number.NaN })).toBeNull();
+    expect(parseLobbyEntry({ ...entry(), updatedAt: "1" })).toBeNull();
+  });
+
+  it("객체가 아니면 null", () => {
+    for (const v of [null, undefined, "x", 1, [entry()]]) expect(parseLobbyEntry(v)).toBeNull();
+  });
+});
+
+describe("lobbyEntriesFromPresence (presenceState → 방 목록)", () => {
+  it("빈 상태는 빈 목록", () => {
+    expect(lobbyEntriesFromPresence({}, NOW)).toEqual([]);
+  });
+
+  it("presence key 별 배열을 펼치고 잘못된 값은 뺀다", () => {
+    const state = {
+      a: [{ ...entry({ code: "AAAAAA" }), presence_ref: "1" }],
+      b: [{ nope: true }, entry({ code: "BBBBBB" })],
+      c: [],
+    };
+    expect(lobbyEntriesFromPresence(state, NOW).map((e) => e.code).sort()).toEqual(["AAAAAA", "BBBBBB"]);
+  });
+
+  it("같은 방 코드는 updatedAt 이 가장 새로운 것만 남긴다(순서와 상관없이)", () => {
+    const old = entry({ players: 1, updatedAt: NOW - 5000 });
+    const fresh = entry({ players: 2, updatedAt: NOW - 100 });
+    expect(lobbyEntriesFromPresence({ a: [fresh], b: [old] }, NOW)).toEqual([fresh]);
+    expect(lobbyEntriesFromPresence({ a: [old], b: [fresh] }, NOW)).toEqual([fresh]);
+  });
+
+  it("오래된(LOBBY_STALE_MS 이상) 항목은 버린다. 경계값 포함", () => {
+    const state = {
+      a: [entry({ code: "AAAAAA", updatedAt: NOW - LOBBY_STALE_MS })],
+      b: [entry({ code: "BBBBBB", updatedAt: NOW - LOBBY_STALE_MS + 1 })],
+    };
+    expect(lobbyEntriesFromPresence(state, NOW).map((e) => e.code)).toEqual(["BBBBBB"]);
+  });
+
+  it("상대 시계가 빨라 미래 시각이어도 보여 준다", () => {
+    expect(lobbyEntriesFromPresence({ a: [entry({ updatedAt: NOW + 60_000 })] }, NOW)).toHaveLength(1);
+  });
+
+  it("대기중 먼저, 그다음 최신순, 같으면 코드순", () => {
+    const state = {
+      a: [entry({ code: "AAAAAA", phase: "playing", players: 2, updatedAt: NOW - 10 })],
+      b: [entry({ code: "BBBBBB", phase: "waiting", updatedAt: NOW - 500 })],
+      c: [entry({ code: "CCCCCC", phase: "waiting", updatedAt: NOW - 20 })],
+      d: [entry({ code: "DDDDDD", phase: "waiting", updatedAt: NOW - 20 })],
+    };
+    expect(lobbyEntriesFromPresence(state, NOW).map((e) => e.code)).toEqual(["CCCCCC", "DDDDDD", "BBBBBB", "AAAAAA"]);
+  });
+});
+
+describe("canJoin", () => {
+  it("대기중이고 한 자리가 비어 있을 때만", () => {
+    expect(canJoin(entry())).toBe(true);
+    expect(canJoin(entry({ players: 2 }))).toBe(false);
+    expect(canJoin(entry({ phase: "playing" }))).toBe(false);
+    expect(canJoin(entry({ phase: "playing", players: 1 }))).toBe(false);
+  });
+});
+
+describe("advertisedEntry (대결 상태 → 로비에 알릴 값)", () => {
+  const member = (playerId: string, joinedAt: number) => ({ playerId, nickname: playerId, ready: false, joinedAt, round: 0 });
+  const joined = (over: Partial<DuelState> = {}): DuelState => ({
+    ...createDuelState("pa-000001"),
+    members: [member("pa-000001", 1)],
+    ...over,
+  });
+  const base = { code: "K7P2QX", hostNickname: "가나", character: "siot" as const, now: NOW };
+
+  it("혼자 대기실에 있으면 1/2 대기중", () => {
+    expect(advertisedEntry({ ...base, state: joined() })).toEqual({
+      code: "K7P2QX",
+      hostNickname: "가나",
+      character: "siot",
+      players: 1,
+      phase: "waiting",
+      updatedAt: NOW,
+    });
+  });
+
+  it("두 명이면 2/2, 세 명 이상이어도 2 로 자른다", () => {
+    const two = joined({ members: [member("pa-000001", 1), member("pb-000002", 2)] });
+    expect(advertisedEntry({ ...base, state: two })?.players).toBe(2);
+    const three = joined({ members: [member("pa-000001", 1), member("pb-000002", 2), member("pc-000003", 3)] });
+    expect(advertisedEntry({ ...base, state: three })?.players).toBe(2);
+  });
+
+  it("카운트다운·경기·결과 화면은 게임중", () => {
+    for (const phase of ["countdown", "playing", "finished"] as const) {
+      expect(advertisedEntry({ ...base, state: joined({ phase }) })?.phase).toBe("playing");
+    }
+  });
+
+  it("아직 입장 전이거나 정원 초과로 튕긴 경우에는 알리지 않는다", () => {
+    expect(advertisedEntry({ ...base, state: joined({ members: [] }) })).toBeNull();
+    const full = joined({ members: [member("px-000001", 0), member("py-000002", 1), member("pa-000001", 2)] });
+    expect(advertisedEntry({ ...base, state: full })).toBeNull();
+  });
+
+  it("닉네임이 비어 있으면 알리지 않는다, 길면 12자로", () => {
+    expect(advertisedEntry({ ...base, hostNickname: "  ", state: joined() })).toBeNull();
+    expect(advertisedEntry({ ...base, hostNickname: "가".repeat(20), state: joined() })?.hostNickname).toBe("가".repeat(12));
+  });
+
+  it("만든 값은 parseLobbyEntry 를 통과한다(왕복)", () => {
+    const e = advertisedEntry({ ...base, state: joined() });
+    expect(parseLobbyEntry(e)).toEqual(e);
+  });
+});
