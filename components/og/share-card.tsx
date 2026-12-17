@@ -1,5 +1,6 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { ImageResponse } from "next/og";
-import { loadGoogleFont } from "@/lib/site/og-font";
 import { SITE_HOST, SITE_NAME, SITE_TAGLINE } from "@/lib/site/site";
 
 /** 공유 이미지(오픈 그래프·트위터) 한 장. 종이 + 손글씨 로고 + 빈티지 키캡. 그라데이션 없음 */
@@ -14,7 +15,11 @@ const margin = "#e9c9a8";
 const key = { face: "#efe4cf", side: "#cdb68e", edge: "#8f7656" };
 const primary = { face: "#e8b86d", side: "#c9944a", edge: "#9a6a2c" };
 
-const SMALL_KEYS = ["ㅂ", "ㅐ", "ㅇ", "ㅗ", "ㄴ"];
+// Noto Sans KR 낱자모 ㅐ 는 이 렌더러에서 H 처럼 깨져 보여서, 제대로 그려지는 소리마디 글자를 쓴다
+const SMALL_KEYS = ["키", "배", "온"];
+
+/** 손글씨 제목 '키배온' 그림 크기(assets/og/title-kibaeon.png, 원본 565×189) */
+const TITLE_IMG = { width: 540, height: 181 };
 
 function Key({ label, size, tone }: { label: string; size: number; tone: typeof key }) {
   return (
@@ -31,8 +36,8 @@ function Key({ label, size, tone }: { label: string; size: number; tone: typeof 
         background: tone.face,
         boxShadow: `0 ${size * 0.1}px 0 ${tone.side}, 0 ${size * 0.1}px 0 ${Math.max(3, size * 0.035)}px ${tone.edge}`,
         color: ink,
-        fontFamily: "Gaegu",
-        fontSize: size * 1.15, // Gaegu 의 낱자모는 작게 그려져 크게 준다
+        fontFamily: "Noto Sans KR",
+        fontSize: size * 0.5,
         lineHeight: 1,
       }}
     >
@@ -41,14 +46,41 @@ function Key({ label, size, tone }: { label: string; size: number; tone: typeof 
   );
 }
 
+/** 큰 'ㅋ' 키캡. ㅋ 는 막대 세 개로 그려 글꼴에 기대지 않는다(파비콘과 같은 모양) */
+function BigKeycap({ size }: { size: number }) {
+  const bar = { position: "absolute", background: ink, borderRadius: size * 0.025 } as const;
+  return (
+    <div
+      style={{
+        position: "relative",
+        display: "flex",
+        width: size,
+        height: size * 0.92,
+        marginBottom: size * 0.12,
+        borderRadius: size * 0.18,
+        border: `${size * 0.035}px solid ${primary.edge}`,
+        background: primary.face,
+        boxShadow: `0 ${size * 0.1}px 0 ${primary.side}, 0 ${size * 0.1}px 0 ${size * 0.035}px ${primary.edge}`,
+      }}
+    >
+      <div style={{ ...bar, left: size * 0.22, top: size * 0.17, width: size * 0.5, height: size * 0.1 }} />
+      <div style={{ ...bar, left: size * 0.62, top: size * 0.17, width: size * 0.1, height: size * 0.52 }} />
+      <div style={{ ...bar, left: size * 0.25, top: size * 0.39, width: size * 0.44, height: size * 0.1 }} />
+    </div>
+  );
+}
+
+async function loadAsset(...segments: string[]): Promise<Buffer | null> {
+  try {
+    return await readFile(path.join(process.cwd(), "assets", ...segments));
+  } catch {
+    return null;
+  }
+}
+
 export async function renderShareCard(): Promise<ImageResponse> {
-  const handText = `${SITE_NAME}ㅋ${SMALL_KEYS.join("")}`;
-  const sansText = `${SITE_TAGLINE}${SITE_HOST}`;
-  const [hand, sans] = await Promise.all([loadGoogleFont("Gaegu", 700, handText), loadGoogleFont("Noto Sans KR", 700, sansText)]);
-  const fonts = [
-    ...(hand ? [{ name: "Gaegu", data: hand, weight: 700 as const, style: "normal" as const }] : []),
-    ...(sans ? [{ name: "Noto Sans KR", data: sans, weight: 700 as const, style: "normal" as const }] : []),
-  ];
+  const [sans, title] = await Promise.all([loadAsset("fonts", "NotoSansKR-Bold-og.ttf"), loadAsset("og", "title-kibaeon.png")]);
+  const fonts = sans ? [{ name: "Noto Sans KR", data: sans, weight: 700 as const, style: "normal" as const }] : [];
 
   const lines = Array.from({ length: Math.floor(SHARE_SIZE.height / 42) }, (_, i) => 40 + i * 42);
 
@@ -62,7 +94,22 @@ export async function renderShareCard(): Promise<ImageResponse> {
         <div style={{ position: "absolute", top: 0, bottom: 0, left: 96, width: 3, background: margin }} />
 
         <div style={{ position: "relative", display: "flex", flexDirection: "column", justifyContent: "center", flex: 1, padding: "0 0 0 150px" }}>
-          <div style={{ display: "flex", fontFamily: "Gaegu", fontSize: 220, lineHeight: 1, letterSpacing: -6 }}>{SITE_NAME}</div>
+          {/*
+            손글씨 제목은 Gaegu 로 미리 그린 PNG.
+            satori 는 Gaegu 의 '온' 처럼 획이 겹친 글자를 깨뜨려 그려서 글꼴 대신 그림을 쓴다.
+          */}
+          {title ? (
+            // eslint-disable-next-line @next/next/no-img-element -- next/og 는 <img> 만 그린다
+            <img
+              src={`data:image/png;base64,${title.toString("base64")}`}
+              alt={SITE_NAME}
+              width={TITLE_IMG.width}
+              height={TITLE_IMG.height}
+              style={{ marginLeft: -10 }}
+            />
+          ) : (
+            <div style={{ display: "flex", fontSize: 170, fontWeight: 700, lineHeight: 1 }}>{SITE_NAME}</div>
+          )}
           <div style={{ display: "flex", marginTop: 28, fontSize: 48, fontWeight: 700 }}>{SITE_TAGLINE}</div>
           <div style={{ display: "flex", gap: 14, marginTop: 44 }}>
             {SMALL_KEYS.map((label) => (
@@ -73,7 +120,7 @@ export async function renderShareCard(): Promise<ImageResponse> {
 
         <div style={{ position: "relative", display: "flex", alignItems: "center", paddingRight: 120 }}>
           <div style={{ display: "flex", transform: "rotate(-6deg)" }}>
-            <Key label="ㅋ" size={260} tone={primary} />
+            <BigKeycap size={260} />
           </div>
         </div>
 

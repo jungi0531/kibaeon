@@ -3,7 +3,7 @@ import { absoluteUrl, ROBOTS_DISALLOW, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, 
 
 describe("사이트 상수", () => {
   it("배포 주소는 끝에 / 가 없다", () => {
-    expect(SITE_URL).toBe("https://kibaeon.vercel.app");
+    expect(SITE_URL).toBe("https://kibaeon.com");
   });
   it("기본 제목에 사이트 이름이 들어 있다", () => {
     expect(SITE_NAME).toBe("키배온");
@@ -14,16 +14,16 @@ describe("사이트 상수", () => {
 
 describe("absoluteUrl", () => {
   it("루트는 끝에 / 없이", () => {
-    expect(absoluteUrl("/")).toBe("https://kibaeon.vercel.app");
+    expect(absoluteUrl("/")).toBe("https://kibaeon.com");
   });
   it("경로를 붙인다", () => {
-    expect(absoluteUrl("/practice")).toBe("https://kibaeon.vercel.app/practice");
+    expect(absoluteUrl("/practice")).toBe("https://kibaeon.com/practice");
   });
   it("앞에 / 가 없어도 붙인다", () => {
-    expect(absoluteUrl("privacy")).toBe("https://kibaeon.vercel.app/privacy");
+    expect(absoluteUrl("privacy")).toBe("https://kibaeon.com/privacy");
   });
   it("빈 문자열은 루트", () => {
-    expect(absoluteUrl("")).toBe("https://kibaeon.vercel.app");
+    expect(absoluteUrl("")).toBe("https://kibaeon.com");
   });
 });
 
@@ -41,11 +41,11 @@ describe("사이트맵", () => {
   it("항목은 절대 주소이고 로비가 가장 높은 우선순위", () => {
     const entries = sitemapEntries(new Date("2026-12-17T00:00:00Z"));
     expect(entries.map((e) => e.url)).toEqual([
-      "https://kibaeon.vercel.app",
-      "https://kibaeon.vercel.app/practice",
-      "https://kibaeon.vercel.app/duel",
-      "https://kibaeon.vercel.app/privacy",
-      "https://kibaeon.vercel.app/feedback",
+      "https://kibaeon.com",
+      "https://kibaeon.com/practice",
+      "https://kibaeon.com/duel",
+      "https://kibaeon.com/privacy",
+      "https://kibaeon.com/feedback",
     ]);
     expect(entries[0].priority).toBe(1);
     expect(entries.every((e) => e.lastModified?.toISOString() === "2026-12-17T00:00:00.000Z")).toBe(true);

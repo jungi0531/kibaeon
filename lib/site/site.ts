@@ -1,7 +1,7 @@
 /** 사이트 주소·이름·검색 노출 설정 (순수). 메타데이터·사이트맵·robots 가 같이 쓴다 */
 
-export const SITE_URL = "https://kibaeon.vercel.app";
-export const SITE_HOST = "kibaeon.vercel.app";
+export const SITE_URL = "https://kibaeon.com";
+export const SITE_HOST = "kibaeon.com";
 export const SITE_NAME = "키배온";
 export const SITE_TAGLINE = "친구와 1:1 실시간 타자 대결";
 export const SITE_TITLE = `${SITE_NAME} · ${SITE_TAGLINE}`;
