@@ -103,6 +103,32 @@ export const liveStats = (session: PracticeSession, now: number): LiveStats => {
 export const canFinish = (target: string, value: string, composing: boolean): boolean =>
   !composing && target.length > 0 && value === target;
 
+/**
+ * 혼자 연습 제출 판정(Enter): 조합이 끝났고 입력 글자 수가 목표 글자 수 이상이면
+ * 오타가 있어도 제출할 수 있다(한컴타자 단문 연습처럼 끝까지 쳤으면 Enter 로 다음 문장).
+ * 정확히 같으면 기존처럼 자동 완료되므로, 여기서는 Enter 로 넘어가는 경우만 다룬다.
+ */
+export const canSubmitPractice = (target: string, value: string, composing: boolean): boolean =>
+  !composing && target.length > 0 && Array.from(value).length >= Array.from(target).length;
+
+/** 현재 입력 자모 중 목표의 같은 자리와 일치하는 자모 수 */
+const correctJamoInPlace = (session: PracticeSession): number => {
+  let correct = 0;
+  const n = Math.min(session.jamo.length, session.targetJamo.length);
+  for (let i = 0; i < n; i++) if (session.jamo[i] === session.targetJamo[i]) correct++;
+  return correct;
+};
+
+/**
+ * 혼자 연습 결과. 정확히 끝냈으면 finishSession 과 같고(목표 자모 수 기준),
+ * 오타가 남은 채 제출했으면 맞은 자모만 타수로 센다(맞은 것만 세는 관례).
+ */
+export const finishPracticeSession = (session: PracticeSession, now: number): PracticeResult => {
+  const base = finishSession(session, now);
+  if (session.value === session.target) return base;
+  return { ...base, wpm: typingSpeed(correctJamoInPlace(session), base.timeMs) };
+};
+
 export interface PracticeResult {
   wpm: number;
   accuracy: number;
