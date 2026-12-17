@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { SentenceView } from "@/components/sentence-view";
 import { TypingInput, useTypingSession } from "@/components/typing";
-import { countdownSeconds, opponentOf } from "@/lib/duel/machine";
-import { PROGRESS_INTERVAL_MS, RECONNECT_GRACE_MS } from "@/lib/duel/protocol";
-import { secondsLeft } from "@/lib/duel/view";
+import { useDisplayClock } from "@/components/use-display-clock";
+import { opponentOf } from "@/lib/duel/machine";
+import { PROGRESS_INTERVAL_MS } from "@/lib/duel/protocol";
+import { playClock, playClockKey } from "@/lib/duel/view";
 import { formatSeconds, liveStats, progressSnapshot, sessionProgress } from "@/lib/practice";
 import { getSentence } from "@/lib/sentences";
 import { createThrottle } from "@/lib/throttle";
@@ -14,23 +15,21 @@ import type { useDuelRoom } from "./use-duel-room";
 type Room = ReturnType<typeof useDuelRoom>;
 
 export function DuelPlay({ room }: { room: Room }) {
-  const { state, now, send } = room;
+  const { state, send } = room;
   const sentence = getSentence(state.sentenceId ?? 0);
   if (!sentence || state.startAt === null) return <p className="text-muted">문장을 불러오지 못했어요.</p>;
-  return <PlayArea room={room} text={sentence.text} startAt={state.startAt} now={now} send={send} />;
+  return <PlayArea room={room} text={sentence.text} startAt={state.startAt} send={send} />;
 }
 
 function PlayArea({
   room,
   text,
   startAt,
-  now,
   send,
 }: {
   room: Room;
   text: string;
   startAt: number;
-  now: number;
   send: Room["send"];
 }) {
   const { state } = room;
@@ -68,10 +67,12 @@ function PlayArea({
   const opponentProgress = opponent ? (state.progress[opponent.playerId]?.progress ?? 0) : 0;
   const opponentDone = opponent ? !!state.results[opponent.playerId] : false;
   const myProgress = sessionProgress(session);
+
+  // 화면 시계(표시용): 보이는 값(카운트다운 초, 0.1초 경과, 남은 초)이 바뀔 때만 다시 그린다
+  const clockActive = state.phase === "countdown" || state.phase === "playing";
+  const now = useDisplayClock(clockActive, (t) => playClockKey(state, t, finishedAt));
+  const { countdown: seconds, elapsedMs, goneLeft, graceLeft } = playClock(state, now, finishedAt);
   const stats = liveStats(session, counting ? startAt : (finishedAt ?? now));
-  const seconds = countdownSeconds(state, now);
-  const goneLeft = secondsLeft(state.opponentGoneSince === null ? null : state.opponentGoneSince + RECONNECT_GRACE_MS, now);
-  const graceLeft = secondsLeft(state.finishDeadline, now);
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8">
@@ -100,7 +101,7 @@ function PlayArea({
         <dl className="grid grid-cols-3 gap-2 lg:gap-4">
           <MiniStat label="타수" value={`${stats.wpm}`} unit="타/분" />
           <MiniStat label="정확도" value={`${stats.accuracy}`} unit="%" />
-          <MiniStat label="시간" value={formatSeconds(stats.elapsedMs)} />
+          <MiniStat label="시간" value={formatSeconds(elapsedMs)} />
         </dl>
 
         <p role="status" className="min-h-5 text-sm text-muted">

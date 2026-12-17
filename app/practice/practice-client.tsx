@@ -6,7 +6,9 @@ import { SentenceView } from "@/components/sentence-view";
 import { SoundToggle } from "@/components/sound-toggle";
 import { TypingInput, useTypingSession } from "@/components/typing";
 import { useAuth } from "@/components/use-auth";
+import { useDisplayClock } from "@/components/use-display-clock";
 import { canSaveRecords } from "@/lib/auth/state";
+import { practiceClockActive, practiceClockKey } from "@/lib/clock";
 import { formatSeconds, liveStats, type PracticeResult } from "@/lib/practice";
 import { saveRecord } from "@/lib/records/api";
 import { practiceRecordRow } from "@/lib/records/rows";
@@ -64,22 +66,17 @@ function PracticeRound({
   onNext: () => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [now, setNow] = useState(0);
   const [result, setResult] = useState<PracticeResult | null>(null);
   const { session, inputProps, view } = useTypingSession(sentence.text, {
-    onChange: () => setNow(Date.now()),
     onComplete: (r) => {
       setResult(r);
       onResult(r);
     },
   });
 
-  // 경과 시간·타수 실시간 갱신
-  useEffect(() => {
-    if (session.startedAt === null || result) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 200);
-    return () => window.clearInterval(timer);
-  }, [session.startedAt, result]);
+  // 경과 시간·타수 실시간 갱신(표시용). 0.1초 표시가 바뀔 때마다 다시 그린다
+  const { startedAt } = session;
+  const now = useDisplayClock(practiceClockActive(startedAt, result !== null), (t) => practiceClockKey(startedAt, t));
 
   // 새 라운드 시작 시 입력창 포커스
   useEffect(() => {

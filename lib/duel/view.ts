@@ -3,8 +3,9 @@
  * 컴포넌트는 이 결과를 그리기만 한다.
  */
 import type { MatchResultRow } from "./records";
-import { COUNTDOWN_MS, type DuelEvent } from "./protocol";
+import { COUNTDOWN_MS, RECONNECT_GRACE_MS, type DuelEvent } from "./protocol";
 import {
+  countdownSeconds,
   hostId,
   isOpponentReady,
   opponentAvailable,
@@ -15,11 +16,41 @@ import {
   type Outcome,
   type RosterEntry,
 } from "./machine";
+import { formatSeconds } from "@/lib/practice";
 import { randomSentence } from "@/lib/sentences";
 
 /** 마감까지 남은 초(올림). 마감이 없으면 null */
 export const secondsLeft = (deadline: number | null, now: number): number | null =>
   deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000));
+
+/** 경기 화면에 보이는 시간 값들 */
+export interface PlayClock {
+  /** 카운트다운 남은 초(카운트다운이 아니면 0) */
+  countdown: number;
+  /** 내 경과 시간(ms). 카운트다운 중 0, 완주하면 완주 시각에서 멈춤 */
+  elapsedMs: number;
+  /** 상대 재접속 대기 남은 초 */
+  goneLeft: number | null;
+  /** 상대 완주 후 마감까지 남은 초 */
+  graceLeft: number | null;
+}
+
+export const playClock = (s: DuelState, now: number, finishedAt: number | null): PlayClock => {
+  const counting = s.phase === "countdown";
+  const end = finishedAt ?? now;
+  return {
+    countdown: countdownSeconds(s, now),
+    elapsedMs: counting || s.startAt === null ? 0 : Math.max(0, end - s.startAt),
+    goneLeft: secondsLeft(s.opponentGoneSince === null ? null : s.opponentGoneSince + RECONNECT_GRACE_MS, now),
+    graceLeft: secondsLeft(s.finishDeadline, now),
+  };
+};
+
+/** 화면 시계 키: 보이는 값(초 단위 남은 시간, 0.1초 단위 경과)이 바뀔 때만 바뀐다 */
+export const playClockKey = (s: DuelState, now: number, finishedAt: number | null): string => {
+  const c = playClock(s, now, finishedAt);
+  return `${c.countdown}|${formatSeconds(c.elapsedMs)}|${c.goneLeft}|${c.graceLeft}`;
+};
 
 export const resultHeadline = (result: Outcome, meId: string): string => {
   if (result.kind === "draw") return "비겼어요!";
