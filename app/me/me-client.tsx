@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { NicknameForm } from "@/components/duel/nickname-form";
-import { buttonClass } from "@/components/ui";
+import { Keycap, KeycapLink } from "@/components/paper/keycap";
+import { SketchPanel, SketchRule } from "@/components/paper/sketch-panel";
+import { cellClass, titleClass } from "@/components/ui";
 import { useAuth } from "@/components/use-auth";
-import { previewRecords } from "@/lib/auth/preview";
 import type { AuthState } from "@/lib/auth/state";
 import { signInWithGoogle, updateNickname } from "@/lib/auth/store";
 import { formatSeconds } from "@/lib/practice";
-import { fetchMyRecords } from "@/lib/records/api";
+import { loadMyRecords } from "@/lib/records/load";
 import { formatRecordDate, modeLabel, resultLabel, summarize, type RecordEntry } from "@/lib/records/stats";
 
 const RECENT_COUNT = 20;
@@ -20,7 +21,7 @@ export function MeClient() {
 
   return (
     <main className={shell}>
-      <h1 className="text-2xl font-bold lg:text-4xl">내 기록</h1>
+      <h1 className={`${titleClass} text-4xl lg:text-6xl`}>내 기록</h1>
       {auth.status === "disabled" ? (
         <Notice title="데모 모드에서는 로그인 기능이 없어요">
           Supabase를 설정하면 구글 로그인으로 연습·대결 기록을 저장할 수 있어요. 연습과 대결은 지금도 그대로 할 수 있어요.
@@ -30,9 +31,9 @@ export function MeClient() {
       ) : auth.status === "signedOut" ? (
         <Notice title="로그인하면 기록이 저장돼요">
           구글로 로그인하면 연습과 대결 결과가 쌓이고, 최고 타수와 전적을 볼 수 있어요. 로그인하지 않아도 연습·대결은 그대로 할 수 있어요.
-          <button type="button" onClick={() => void signInWithGoogle("/me")} className={buttonClass("primary", "mt-2 w-full lg:w-fit")}>
+          <Keycap variant="primary" size="lg" onClick={() => void signInWithGoogle("/me")} className="mt-2 w-full lg:w-fit">
             구글로 로그인
-          </button>
+          </Keycap>
         </Notice>
       ) : (
         <SignedIn auth={auth} />
@@ -43,27 +44,24 @@ export function MeClient() {
 
 function Notice({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-border p-5 lg:max-w-2xl lg:p-8">
-      <h2 className="text-lg font-bold lg:text-xl">{title}</h2>
+    <SketchPanel className="flex flex-col gap-3 p-5 lg:max-w-2xl lg:p-8">
+      <h2 className={`${titleClass} text-2xl lg:text-3xl`}>{title}</h2>
       <div className="flex flex-col gap-2 text-sm text-muted lg:text-base">{children}</div>
-      <Link href="/" className="text-sm underline underline-offset-4">
-        처음으로
+      <Link href="/" className="w-fit text-sm underline underline-offset-4">
+        로비로
       </Link>
-    </section>
+    </SketchPanel>
   );
 }
 
 type Load = { status: "loading" } | { status: "ready"; records: RecordEntry[] } | { status: "error" };
-
-const loadRecords = async (auth: Extract<AuthState, { status: "signedIn" }>): Promise<RecordEntry[]> =>
-  auth.preview ? previewRecords(Date.now()) : fetchMyRecords(auth.userId);
 
 function SignedIn({ auth }: { auth: Extract<AuthState, { status: "signedIn" }> }) {
   const [load, setLoad] = useState<Load>({ status: "loading" });
 
   useEffect(() => {
     let alive = true;
-    loadRecords(auth).then(
+    loadMyRecords(auth).then(
       (records) => alive && setLoad({ status: "ready", records }),
       () => alive && setLoad({ status: "error" }),
     );
@@ -103,41 +101,40 @@ function Summary({ records }: { records: RecordEntry[] }) {
 
 function Stat({ label, value, unit }: { label: string; value: string; unit: string }) {
   return (
-    <div className="flex flex-col gap-1 rounded-xl border border-border bg-surface px-4 py-3 lg:px-6 lg:py-5">
+    <SketchPanel as="div" tone="soft" className="flex flex-col gap-1 px-4 py-3 lg:px-6 lg:py-5">
       <dt className="text-xs text-muted lg:text-sm">{label}</dt>
       <dd className="flex flex-wrap items-baseline gap-x-1">
         <span className="text-xl font-bold whitespace-nowrap tabular-nums lg:text-3xl">{value}</span>
         {unit && <span className="text-xs text-muted lg:text-sm">{unit}</span>}
       </dd>
-    </div>
+    </SketchPanel>
   );
 }
 
 function RecentList({ records }: { records: RecordEntry[] }) {
   if (records.length === 0) {
     return (
-      <section className="flex flex-col gap-3 rounded-xl border border-dashed border-border p-6 text-center">
+      <SketchPanel tone="dashed" double={false} className="flex flex-col gap-3 p-6 text-center">
         <p className="text-muted">아직 기록이 없어요. 연습이나 대결을 해 보세요!</p>
         <div className="flex justify-center gap-2">
-          <Link href="/practice" className={buttonClass("primary")}>
+          <KeycapLink href="/practice" variant="primary">
             혼자 연습
-          </Link>
-          <Link href="/duel" className={buttonClass()}>
-            친구와 대결
-          </Link>
+          </KeycapLink>
+          <KeycapLink href="/duel">친구와 대결</KeycapLink>
         </div>
-      </section>
+      </SketchPanel>
     );
   }
 
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="text-lg font-bold lg:text-xl">최근 기록 {records.length}개</h2>
+      <h2 className={`${titleClass} text-2xl lg:text-3xl`}>최근 기록 {records.length}개</h2>
+      <SketchRule />
 
       {/* 모바일: 카드 목록 */}
       <ul className="flex flex-col gap-2 lg:hidden">
         {records.map((r) => (
-          <li key={r.id} className="flex items-center justify-between gap-3 rounded-lg border border-border px-4 py-3">
+          <li key={r.id} className={`flex items-center justify-between gap-3 px-4 py-3 ${cellClass}`}>
             <div className="flex min-w-0 flex-col">
               <span className="text-sm font-medium">
                 {modeLabel(r.mode)} <span className="text-muted">· {resultLabel(r)}</span>
@@ -156,7 +153,7 @@ function RecentList({ records }: { records: RecordEntry[] }) {
       {/* 데스크톱: 표 */}
       <table className="hidden w-full border-collapse text-left lg:table">
         <thead>
-          <tr className="border-b border-border text-sm text-muted">
+          <tr className="border-b-2 border-fg text-sm text-muted">
             <th className="py-3 font-medium">날짜</th>
             <th className="py-3 font-medium">모드</th>
             <th className="py-3 text-right font-medium">타수</th>
@@ -167,7 +164,7 @@ function RecentList({ records }: { records: RecordEntry[] }) {
         </thead>
         <tbody>
           {records.map((r) => (
-            <tr key={r.id} className="border-b border-border tabular-nums">
+            <tr key={r.id} className="border-b border-dashed border-border tabular-nums">
               <td className="py-3">{formatRecordDate(r.createdAt)}</td>
               <td className="py-3">{modeLabel(r.mode)}</td>
               <td className="py-3 text-right font-semibold">{r.wpm === null ? "—" : `${r.wpm} 타/분`}</td>
@@ -185,9 +182,9 @@ function RecentList({ records }: { records: RecordEntry[] }) {
 function ProfileCard({ nickname, email }: { nickname: string; email: string | null }) {
   const [message, setMessage] = useState("");
   return (
-    <section className="flex flex-col gap-4 rounded-xl border border-border p-5 lg:self-start lg:p-6">
+    <SketchPanel className="flex flex-col gap-4 p-5 lg:self-start lg:p-6">
       <div className="flex flex-col gap-1">
-        <h2 className="text-lg font-bold">프로필</h2>
+        <h2 className={`${titleClass} text-2xl`}>프로필</h2>
         {email && <p className="truncate text-sm text-muted">{email}</p>}
       </div>
       <NicknameForm
@@ -202,6 +199,6 @@ function ProfileCard({ nickname, email }: { nickname: string; email: string | nu
       <p role="status" className="min-h-5 text-sm text-muted">
         {message || "대결과 연습에서 이 닉네임을 써요."}
       </p>
-    </section>
+    </SketchPanel>
   );
 }

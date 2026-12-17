@@ -1,7 +1,9 @@
 "use client";
 
-import Link from "next/link";
-import { buttonClass } from "@/components/ui";
+import { CrownIcon } from "@/components/paper/icons";
+import { Keycap, KeycapLink } from "@/components/paper/keycap";
+import { SketchPanel } from "@/components/paper/sketch-panel";
+import { titleClass } from "@/components/ui";
 import { outcome } from "@/lib/duel/machine";
 import { meFirst, rematchControl, resultHeadline } from "@/lib/duel/view";
 import { formatSeconds } from "@/lib/practice";
@@ -19,23 +21,26 @@ export function DuelResult({ room }: { room: Room }) {
 
   return (
     <section aria-live="polite" className="flex flex-col gap-6 lg:gap-10">
-      <h2 className="text-2xl font-bold lg:text-4xl">{title}</h2>
+      <h2 className={`${titleClass} text-4xl lg:text-6xl`}>{title}</h2>
 
       <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-6">
         {rows.map((p) => {
           const r = state.results[p.playerId];
           const winner = result.kind === "win" && result.winnerId === p.playerId;
           return (
-            <li
+            <SketchPanel
+              as="li"
               key={p.playerId}
-              className={`flex flex-col gap-3 rounded-xl border p-4 lg:p-8 ${winner ? "border-fg" : "border-border"} bg-surface`}
+              tone={winner ? "ink" : "soft"}
+              className="flex flex-col gap-3 p-4 lg:p-8"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="truncate text-lg font-semibold lg:text-2xl">
                   {p.nickname}
                   {p.playerId === me && <span className="ml-1 text-sm font-normal text-muted">(나)</span>}
                 </span>
-                <span className="shrink-0 text-sm font-medium">
+                <span className="inline-flex shrink-0 items-center gap-1 text-sm font-medium">
+                  {winner && <CrownIcon className="h-4 w-4" />}
                   {winner ? "승리" : result.kind === "draw" ? "무승부" : p.playerId === state.forfeitBy ? "나감" : ""}
                 </span>
               </div>
@@ -48,24 +53,24 @@ export function DuelResult({ room }: { room: Room }) {
               ) : (
                 <p className="text-muted">완주하지 못했어요</p>
               )}
-            </li>
+            </SketchPanel>
           );
         })}
       </ul>
 
       <div className="flex flex-col gap-2">
         <div className="grid grid-cols-1 gap-2 lg:grid-cols-2 lg:gap-4">
-          <button
-            type="button"
+          <Keycap
+            variant="primary"
+            size="lg"
             disabled={rematch.disabled}
             onClick={() => send({ type: "rematch", playerId: me, round: state.round })}
-            className={buttonClass("primary")}
           >
             {rematch.label}
-          </button>
-          <Link href="/" className={buttonClass()}>
-            홈으로
-          </Link>
+          </Keycap>
+          <KeycapLink href="/" size="lg">
+            로비로
+          </KeycapLink>
         </div>
         <p role="status" className="min-h-5 text-sm text-muted">
           {rematch.hint}

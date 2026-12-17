@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { SketchPanel } from "@/components/paper/sketch-panel";
 import { SentenceView } from "@/components/sentence-view";
+import { cellClass, titleClass } from "@/components/ui";
 import { TypingInput, useTypingSession } from "@/components/typing";
 import { useDisplayClock } from "@/components/use-display-clock";
 import { opponentOf } from "@/lib/duel/machine";
@@ -78,18 +80,18 @@ function PlayArea({
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8">
       {/* 내 영역 */}
       <section className="order-2 flex flex-col gap-4 lg:order-1 lg:gap-6">
-        <div className="relative rounded-xl border border-border bg-surface px-4 py-4 lg:px-10 lg:py-10">
+        <SketchPanel as="div" className="px-4 py-4 lg:px-10 lg:py-10">
           <SentenceView text={text} chars={view.chars} extra={view.extra} />
           {counting && (
             <div
               role="status"
               aria-live="assertive"
-              className="absolute inset-0 flex items-center justify-center rounded-xl bg-surface/90 text-6xl font-bold tabular-nums lg:text-8xl"
+              className="absolute inset-0 flex items-center justify-center rounded-[inherit] bg-surface font-hand text-7xl font-bold tabular-nums lg:text-9xl"
             >
               {seconds > 0 ? seconds : "시작!"}
             </div>
           )}
-        </div>
+        </SketchPanel>
 
         <TypingInput
           ref={inputRef}
@@ -116,8 +118,9 @@ function PlayArea({
       </section>
 
       {/* 진행 상황 */}
-      <aside className="order-1 flex flex-col gap-3 lg:order-2 lg:gap-6 lg:rounded-xl lg:border lg:border-border lg:p-6">
-        <h2 className="hidden text-lg font-bold lg:block">진행 상황</h2>
+      <aside className="order-1 flex flex-col gap-3 lg:order-2 lg:gap-6">
+        <SketchPanel as="div" tone="soft" className="flex flex-col gap-3 p-3 lg:gap-5 lg:p-6">
+        <h2 className={`${titleClass} hidden text-2xl lg:block`}>진행 상황</h2>
         <ProgressRow label="나" progress={myProgress} done={done} />
         <ProgressRow
           label={opponent?.nickname ?? "상대"}
@@ -130,6 +133,7 @@ function PlayArea({
             상대 연결이 끊겼어요. {goneLeft}초 기다리는 중…
           </p>
         )}
+        </SketchPanel>
       </aside>
     </div>
   );
@@ -149,9 +153,9 @@ function ProgressRow({ label, progress, done, muted }: { label: string; progress
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent}
-        className="h-2 w-full overflow-hidden rounded-full bg-border lg:h-3"
+        className="h-3 w-full overflow-hidden rounded-[4px] border-2 border-fg bg-bg lg:h-4"
       >
-        <div className="h-full rounded-full bg-fg transition-[width] duration-150" style={{ width: `${percent}%` }} />
+        <div className="h-full bg-accent transition-[width] duration-150" style={{ width: `${percent}%` }} />
       </div>
     </div>
   );
@@ -159,7 +163,7 @@ function ProgressRow({ label, progress, done, muted }: { label: string; progress
 
 function MiniStat({ label, value, unit }: { label: string; value: string; unit?: string }) {
   return (
-    <div className="flex flex-col rounded-lg border border-border px-3 py-2 lg:px-5 lg:py-4">
+    <div className={`flex flex-col px-3 py-2 lg:px-5 lg:py-4 ${cellClass}`}>
       <dt className="text-xs text-muted lg:text-sm">{label}</dt>
       <dd className="text-lg font-semibold whitespace-nowrap tabular-nums lg:text-2xl">
         {value}
