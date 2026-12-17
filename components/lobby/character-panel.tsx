@@ -61,7 +61,7 @@ export function CharacterPanel() {
 function LoginStatus() {
   const auth = useAuth();
   if (auth.status === "signedIn") {
-    return <p className="text-sm text-muted">구글 로그인{auth.preview ? " (미리보기)" : ""}</p>;
+    return auth.preview ? <p className="text-sm text-muted">미리보기</p> : null;
   }
   return <p className="text-sm text-muted">게스트</p>;
 }
