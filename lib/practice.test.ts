@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   applyInput,
   canFinish,
+  canSubmitPractice,
+  finishPracticeSession,
   createSession,
   evaluateChars,
   finishSession,
@@ -260,5 +262,41 @@ describe("보강: 연습 로직 엣지", () => {
   it("canFinish: 공백만 다른 경우·앞뒤 공백은 완료가 아니다", () => {
     expect(canFinish("가 나", "가나", false)).toBe(false);
     expect(canFinish("가나", " 가나", false)).toBe(false);
+  });
+});
+
+describe("혼자 연습 — 오타가 있어도 Enter 로 제출", () => {
+  it("canSubmitPractice: 조합이 끝났고 입력 글자 수가 목표 글자 수 이상이면 제출 가능", () => {
+    expect(canSubmitPractice("가나", "가나", false)).toBe(true);
+    expect(canSubmitPractice("가나", "가다", false)).toBe(true);
+    expect(canSubmitPractice("가나", "가나다", false)).toBe(true);
+  });
+
+  it("canSubmitPractice: 아직 덜 쳤거나 조합 중이거나 목표가 비면 제출 불가", () => {
+    expect(canSubmitPractice("가나", "가", false)).toBe(false);
+    expect(canSubmitPractice("가나", "", false)).toBe(false);
+    expect(canSubmitPractice("가나", "가다", true)).toBe(false);
+    expect(canSubmitPractice("", "", false)).toBe(false);
+  });
+
+  it("연습 결과: 정확히 쳤으면 기존 finishSession 과 같다(고친 실수는 정확도에만 남음)", () => {
+    const s = typeSequence("가나", ["ㄱ", "가", "간", "가너", "간", "가나"], 0);
+    expect(finishPracticeSession(s, 6000)).toEqual(finishSession(s, 6000));
+    expect(finishPracticeSession(s, 6000)).toEqual({ wpm: 40, accuracy: 80, timeMs: 6000 });
+  });
+
+  it("연습 결과: 오타가 남은 채 제출하면 목표와 자리가 같은(맞은) 자모만 타수로 센다", () => {
+    // 목표 "가나" = ㄱㅏㄴㅏ (4타). "가다" = ㄱㅏㄷㅏ → 맞은 자모 3타
+    const s = typeSequence("가나", ["ㄱ", "가", "갇", "가다"], 0);
+    const r = finishPracticeSession(s, 6000);
+    expect(r.wpm).toBe(30); // 3타 / 6초
+    expect(r.accuracy).toBe(75); // 입력 4타 중 3타 정타
+    expect(r.timeMs).toBe(6000);
+    // 기존 완료 계산은 목표 전체를 세므로 다르다
+    expect(finishSession(s, 6000).wpm).toBe(40);
+  });
+
+  it("연습 결과: 시작 전이면 시간 0, 타수 0", () => {
+    expect(finishPracticeSession(createSession("가"), 5000)).toEqual({ wpm: 0, accuracy: 100, timeMs: 0 });
   });
 });
