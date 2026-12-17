@@ -9,7 +9,7 @@ import type { CharacterId } from "@/lib/characters";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { isDemoMode } from "@/lib/supabase/config";
 import { PREVIEW_PROFILE, isPreviewEnabled } from "./preview";
-import { validateProfileNickname } from "./profile-nickname";
+import { nicknameSaveError, validateProfileNickname } from "./profile-nickname";
 import { authCallbackUrl } from "./redirect";
 import { initialAuthState, parseProfileRow, type AuthState, type ProfileRow } from "./state";
 
@@ -116,8 +116,13 @@ export const updateNickname = async (input: string): Promise<SaveNicknameResult>
   if (!state.preview) {
     const supabase = getSupabaseClient();
     if (!supabase) return { ok: false, error: "지금은 저장할 수 없어요." };
-    const { error } = await supabase.from("profiles").upsert({ id: state.userId, nickname }, { onConflict: "id" });
-    if (error) return { ok: false, error: "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요." };
+    try {
+      const { error } = await supabase.from("profiles").upsert({ id: state.userId, nickname }, { onConflict: "id" });
+      // 다른 사람이 이미 쓰는 닉네임(대소문자 무시)이면 고유 인덱스가 막는다
+      if (error) return { ok: false, error: nicknameSaveError(error) };
+    } catch (error) {
+      return { ok: false, error: nicknameSaveError(error) };
+    }
   }
   setState({ ...state, nickname });
   return { ok: true, nickname };

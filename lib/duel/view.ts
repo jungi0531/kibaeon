@@ -16,6 +16,7 @@ import {
   type Outcome,
   type RosterEntry,
 } from "./machine";
+import { disambiguateNicknames } from "./nicknames";
 import { formatSeconds } from "@/lib/practice";
 import { randomSentence } from "@/lib/sentences";
 
@@ -88,13 +89,25 @@ export interface LobbySeat {
   ready: boolean;
 }
 
+/**
+ * 방 안에서 보일 이름(playerId → 이름). 같은 이름은 들어온 순서로 "(2)" 를 붙인다.
+ * 대기실·경기 중엔 참가자(participants), 결과 화면도 같은 명단(경기 때 고정한 roster)을 기준으로 해서
+ * 양쪽 화면이 같은 이름을 본다.
+ */
+export const roomNicknames = (s: DuelState): Map<string, string> => {
+  const list = participants(s);
+  const ids = new Set(list.map((p) => p.playerId));
+  return disambiguateNicknames(s.phase === "lobby" ? list : [...list, ...s.roster.filter((p) => !ids.has(p.playerId))]);
+};
+
 /** 대기실 두 자리(빈자리는 null) */
 export const lobbySeats = (s: DuelState): [LobbySeat | null, LobbySeat | null] => {
   const host = hostId(s);
+  const names = roomNicknames(s);
   const seat = (p: RosterEntry | undefined): LobbySeat | null => {
     if (!p) return null;
     const isMe = p.playerId === s.meId;
-    return { playerId: p.playerId, nickname: p.nickname, isMe, isHost: p.playerId === host, ready: isMe ? s.myReady : isOpponentReady(s) };
+    return { playerId: p.playerId, nickname: names.get(p.playerId) ?? p.nickname, isMe, isHost: p.playerId === host, ready: isMe ? s.myReady : isOpponentReady(s) };
   };
   const [first, second] = participants(s);
   return [seat(first), seat(second)];

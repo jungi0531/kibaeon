@@ -4,6 +4,7 @@ import {
   PROFILE_NICKNAME_MAX,
   PROFILE_NICKNAME_MIN,
   isValidProfileNickname,
+  nicknameSaveError,
   randomNickname,
   validateProfileNickname,
 } from "./profile-nickname";
@@ -96,5 +97,24 @@ describe("randomNickname (키보드 낱말 + 숫자 예시)", () => {
 
   it("Math.random 으로 여러 번 만들어도 언제나 규칙에 맞는다", () => {
     for (let i = 0; i < 500; i++) expect(isValidProfileNickname(randomNickname())).toBe(true);
+  });
+});
+
+describe("nicknameSaveError", () => {
+  const TAKEN = "이미 쓰는 닉네임이에요. 다른 이름을 골라 주세요.";
+  const GENERIC = "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+  it("Postgres 고유 제약 위반(23505)은 '이미 쓰는 닉네임'", () => {
+    expect(nicknameSaveError({ code: "23505", message: "duplicate key value violates unique constraint" })).toBe(TAKEN);
+  });
+  it("코드가 없어도 메시지에 닉네임 고유 인덱스 이름이 있으면 '이미 쓰는 닉네임'", () => {
+    expect(nicknameSaveError({ message: 'duplicate key value violates unique constraint "profiles_nickname_normalized_key"' })).toBe(TAKEN);
+  });
+  it("그 밖의 오류·이상한 값은 일반 문구", () => {
+    expect(nicknameSaveError({ code: "42501", message: "permission denied" })).toBe(GENERIC);
+    expect(nicknameSaveError(new Error("network"))).toBe(GENERIC);
+    expect(nicknameSaveError(null)).toBe(GENERIC);
+    expect(nicknameSaveError(undefined)).toBe(GENERIC);
+    expect(nicknameSaveError("23505")).toBe(GENERIC);
+    expect(nicknameSaveError({ code: 23505 })).toBe(GENERIC);
   });
 });

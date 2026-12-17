@@ -5,7 +5,7 @@ import { Keycap, KeycapLink } from "@/components/paper/keycap";
 import { SketchPanel } from "@/components/paper/sketch-panel";
 import { titleClass } from "@/components/ui";
 import { outcome } from "@/lib/duel/machine";
-import { meFirst, rematchControl, resultHeadline } from "@/lib/duel/view";
+import { meFirst, rematchControl, resultHeadline, roomNicknames } from "@/lib/duel/view";
 import { formatSeconds } from "@/lib/practice";
 import type { useDuelRoom } from "./use-duel-room";
 
@@ -18,6 +18,7 @@ export function DuelResult({ room }: { room: Room }) {
   const rematch = rematchControl(state);
   const title = resultHeadline(result, me);
   const rows = meFirst(state.roster, me);
+  const names = roomNicknames(state);
 
   return (
     <section aria-live="polite" className="flex flex-col gap-6 lg:gap-10">
@@ -36,7 +37,7 @@ export function DuelResult({ room }: { room: Room }) {
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="truncate text-lg font-semibold lg:text-2xl">
-                  {p.nickname}
+                  {names.get(p.playerId) ?? p.nickname}
                   {p.playerId === me && <span className="ml-1 text-sm font-normal text-muted">(나)</span>}
                 </span>
                 <span className="inline-flex shrink-0 items-center gap-1 text-sm font-medium">

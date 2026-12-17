@@ -64,3 +64,21 @@ export const randomNickname = (rand: () => number = Math.random): string => {
   const digits = pick(rand, 999) + 1;
   return `${word}${digits}`;
 };
+
+/** 닉네임 고유 인덱스 이름 (supabase/migrations/20261222000000_unique_profile_nickname.sql) */
+export const NICKNAME_UNIQUE_INDEX = "profiles_nickname_normalized_key";
+
+const NICKNAME_TAKEN = "이미 쓰는 닉네임이에요. 다른 이름을 골라 주세요.";
+const SAVE_FAILED = "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+
+/**
+ * 닉네임 저장 오류(Supabase/Postgres) → 한국어 문구.
+ * 고유 제약 위반(23505, 또는 메시지에 닉네임 고유 인덱스 이름)이면 "이미 쓰는 닉네임", 그 밖은 일반 문구.
+ */
+export const nicknameSaveError = (error: unknown): string => {
+  if (!error || typeof error !== "object") return SAVE_FAILED;
+  const code = "code" in error ? error.code : undefined;
+  const message = "message" in error && typeof error.message === "string" ? error.message : "";
+  if (code === "23505" || message.includes(NICKNAME_UNIQUE_INDEX)) return NICKNAME_TAKEN;
+  return SAVE_FAILED;
+};

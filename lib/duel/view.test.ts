@@ -12,6 +12,7 @@ import {
   playClock,
   playClockKey,
   resultHeadline,
+  roomNicknames,
   secondsLeft,
 } from "./view";
 
@@ -217,5 +218,32 @@ describe("playClock / playClockKey (경기 화면 표시용 시계)", () => {
     const c = counting();
     expect(playClockKey(c, 0, null)).toBe(playClockKey(c, 999, null));
     expect(playClockKey(c, 999, null)).not.toBe(playClockKey(c, 1_001, null));
+  });
+});
+
+describe("방 안 같은 닉네임 구분(표시용)", () => {
+  const A2: PresenceMeta = { ...A, nickname: "철수" };
+  const B2: PresenceMeta = { ...B, nickname: " 철수 " };
+
+  it("대기실 자리: 먼저 들어온 사람은 그대로, 나중 사람은 (2) — 누가 보든 같다", () => {
+    const fromA = lobbySeats(run(createDuelState(A.playerId), presence([B2, A2])));
+    const fromB = lobbySeats(run(createDuelState(B.playerId), presence([A2, B2])));
+    expect(fromA.map((s) => s?.nickname)).toEqual(["철수", " 철수 (2)"]);
+    expect(fromB.map((s) => s?.nickname)).toEqual(["철수", " 철수 (2)"]);
+  });
+  it("경기 중·결과: roomNicknames 가 명단 기준으로 같은 이름을 준다", () => {
+    const s = run(
+      createDuelState(B.playerId),
+      presence([A2, B2]),
+      { type: "event", event: { type: "start", playerId: A.playerId, round: 0, sentenceId: 1, startAt: 3000 }, now: 0 },
+    );
+    const names = roomNicknames(s);
+    expect(names.get(A.playerId)).toBe("철수");
+    expect(names.get(B.playerId)).toBe(" 철수 (2)");
+  });
+  it("겹치지 않으면 그대로", () => {
+    const names = roomNicknames(run(createDuelState(A.playerId), presence([A, B])));
+    expect(names.get(A.playerId)).toBe("가나");
+    expect(names.get(B.playerId)).toBe("다라");
   });
 });

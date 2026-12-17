@@ -8,7 +8,7 @@ import { TypingInput, useTypingSession } from "@/components/typing";
 import { useDisplayClock } from "@/components/use-display-clock";
 import { opponentOf } from "@/lib/duel/machine";
 import { PROGRESS_INTERVAL_MS } from "@/lib/duel/protocol";
-import { playClock, playClockKey } from "@/lib/duel/view";
+import { playClock, playClockKey, roomNicknames } from "@/lib/duel/view";
 import { formatSeconds, liveStats, progressSnapshot, sessionProgress } from "@/lib/practice";
 import { getSentence } from "@/lib/sentences";
 import { createThrottle } from "@/lib/throttle";
@@ -66,6 +66,7 @@ function PlayArea({
   }, [counting]);
 
   const opponent = opponentOf(state);
+  const opponentName = opponent ? (roomNicknames(state).get(opponent.playerId) ?? opponent.nickname) : "상대";
   const opponentProgress = opponent ? (state.progress[opponent.playerId]?.progress ?? 0) : 0;
   const opponentDone = opponent ? !!state.results[opponent.playerId] : false;
   const myProgress = sessionProgress(session);
@@ -123,7 +124,7 @@ function PlayArea({
         <h2 className={`${titleClass} hidden text-2xl lg:block`}>진행 상황</h2>
         <ProgressRow label="나" progress={myProgress} done={done} />
         <ProgressRow
-          label={opponent?.nickname ?? "상대"}
+          label={opponentName}
           progress={opponentProgress}
           done={opponentDone}
           muted={goneLeft !== null}
