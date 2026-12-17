@@ -45,7 +45,10 @@
   - `@supabase/ssr`로 브라우저(`lib/supabase/client.ts`)·서버(`lib/supabase/server.ts`) 클라이언트를 만들고, 세션 갱신은 `proxy.ts`가 맡는다.
   - OAuth 콜백 `app/auth/callback/route.ts`에서 `exchangeCodeForSession`을 하고, `next`는 `safeNextPath`가 같은 사이트 경로만 허용한다.
 - **헤더**(`components/site-header.tsx`): 모든 화면 위쪽. 로그아웃 상태면 "구글로 로그인", 로그인 상태면 닉네임 + 내 기록 + 로그아웃. 데모 모드에서는 로그인 영역을 숨긴다.
-- **프로필**: 첫 로그인 때 앱이 `profiles` 행을 만든다. 기본 닉네임 = 구글 `full_name` → `name` → 이메일 앞부분 → "플레이어"를 닉네임 규칙(1~12자)에 맞게 다듬은 값(`defaultNickname`). `/me`에서 바꿀 수 있다.
+- **프로필·닉네임 설정**: 구글 실명(`user_metadata`)·이메일은 읽지도 보여 주지도 않는다. 로그인하면 `profiles`의 `nickname`·`character`만 읽고, 행이 없거나 `nickname`이 null이면 "닉네임 없음" 상태(`AuthState.nickname = null`)다. 행을 자동으로 만들지 않는다.
+  - 닉네임이 없으면 `NicknameGuard`(루트 레이아웃)가 **`/welcome`**으로 보낸다(`nicknameSetupTarget`, 지금 경로를 `next`로 기억하고 `safeNextPath`로 검증). 키보드 낱말 예시(`randomNickname`, 예: 키캡123)를 미리 채우고 "다른 이름"으로 다시 뽑는다. 저장하면 내 행에 upsert하고 원래 경로로 돌아간다.
+  - 로그인 닉네임 규칙(`validateProfileNickname`, DB 제약과 같음): 2~12자, 앞뒤 공백·띄어쓰기 없음, 한글(완성형)·영문·숫자·밑줄만. 게스트 닉네임 규칙은 그대로(1~12자).
+  - 고른 키캡 캐릭터는 `profiles.character`에도 저장하고, 로그인할 때 프로필에 캐릭터가 있으면 이 브라우저(localStorage)에 가져온다.
   - 대결·연습에서는 로그인 상태면 프로필 닉네임을 쓴다(`effectiveGuest`). 실시간 신원 `playerId`는 게스트 uuid를 유지하고, 없으면 자동으로 만들어 닉네임 입력 없이 입장한다.
 - **기록**(`match_results` 확장):
   - 로그인 상태면 연습 결과와 대결 결과를 저장한다(`practiceRecordRow`, `duelRecordRow`, `duelRowToSave`). 저장 전에 DB 제약과 같은 규칙으로 검증한다(`validateRecordInsert`).
@@ -141,10 +144,11 @@
 | 컬럼 | 타입 | 설명 |
 | --- | --- | --- |
 | `id` | `uuid` PK → `auth.users` (on delete cascade) | |
-| `nickname` | `text` | 1~12자, 앞뒤 공백 없음 |
+| `nickname` | `text` null | null = 아직 안 정함. 2~12자, 앞뒤 공백 없음, `^[가-힣a-zA-Z0-9_]+$` |
+| `character` | `text` null | 키캡 캐릭터 `mieum`·`ieung`·`siot` |
 | `created_at` · `updated_at` | `timestamptz` | `updated_at`은 트리거로 갱신 |
 
-- RLS: 본인 행만 select/insert/update(`auth.uid() = id`), delete 없음. 행은 앱이 첫 로그인 때 upsert한다.
+- RLS: 본인 행만 select/insert/update(`auth.uid() = id`), delete 없음. 행은 사용자가 `/welcome`에서 닉네임을 정할 때 upsert한다. 구글 이름을 복사하는 DB 트리거는 없다(`20261220000000_nickname_setup.sql`이 예전에 구글 이름·이메일로 만들어진 닉네임을 null로 지운다).
 
 ## 4. 실시간 프로토콜
 

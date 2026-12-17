@@ -4,10 +4,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Keycap } from "@/components/paper/keycap";
+import { Keycap, KeycapLink } from "@/components/paper/keycap";
 import { textFieldClass } from "@/components/ui";
 import { useAuth } from "@/components/use-auth";
 import { withPreview } from "@/lib/auth/preview";
+import { welcomeHref } from "@/lib/auth/welcome";
 import { saveNickname } from "@/lib/duel/guest-store";
 import { recordRoom } from "@/lib/duel/records";
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode, ROOM_CODE_LENGTH } from "@/lib/duel/room-code";
@@ -53,17 +54,30 @@ export function CreateRoomForm() {
 
   if (guest === undefined || auth.status === "loading") return <p className="text-sm text-muted">불러오는 중…</p>;
 
-  if (auth.status === "signedIn") {
+  if (auth.status === "signedIn" && auth.nickname === null) {
+    // 로그인했는데 닉네임이 없으면 먼저 정한다(구글 이름을 대신 쓰지 않는다)
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="text-sm">방을 만들기 전에 다른 사람에게 보일 닉네임을 정해요.</p>
+        <KeycapLink href={welcomeHref("/duel")} variant="primary" size="lg" legend="Enter" className="w-full">
+          닉네임 정하기
+        </KeycapLink>
+      </div>
+    );
+  }
+
+  if (auth.status === "signedIn" && auth.nickname !== null) {
+    const nickname = auth.nickname;
     return (
       <div className="flex flex-col gap-3">
         <p className="text-sm">
-          <span className="font-semibold">{auth.nickname}</span> 닉네임으로 대결해요.{" "}
+          <span className="font-semibold">{nickname}</span> 닉네임으로 대결해요.{" "}
           <Link href={withPreview("/me", auth.preview)} className="text-muted underline underline-offset-4 hover:text-fg">
             바꾸기
           </Link>
         </p>
         {checkbox}
-        <Keycap variant="primary" size="lg" legend="Enter" onClick={() => createRoom(auth.nickname, open)} className="w-full">
+        <Keycap variant="primary" size="lg" legend="Enter" onClick={() => createRoom(nickname, open)} className="w-full">
           방 만들기
         </Keycap>
       </div>

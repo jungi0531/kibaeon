@@ -9,7 +9,7 @@ import { DuelResult } from "@/components/duel/result";
 import { useDuelRoom } from "@/components/duel/use-duel-room";
 import { useGuest } from "@/components/duel/use-guest";
 import { useAuth } from "@/components/use-auth";
-import { signedInProfile, type AuthState } from "@/lib/auth/state";
+import { needsNicknameSetup, signedInProfile, type AuthState } from "@/lib/auth/state";
 import { KeycapLink } from "@/components/paper/keycap";
 import { SketchPanel } from "@/components/paper/sketch-panel";
 import { useLobbyAdvert } from "@/components/duel/use-lobby-advert";
@@ -33,7 +33,9 @@ export function RoomClient({ code }: { code: string }) {
   }, [profile, storedGuest]);
 
   const guest = storedGuest === undefined ? undefined : effectiveGuest(storedGuest, profile);
-  const waiting = guest === undefined || auth.status === "loading" || (profile !== null && guest === null);
+  // 로그인했는데 닉네임이 없으면 NicknameGuard 가 /welcome 으로 보낸다(그동안 기다림)
+  const waiting =
+    guest === undefined || auth.status === "loading" || needsNicknameSetup(auth) || (profile !== null && guest === null);
 
   if (waiting) {
     return (

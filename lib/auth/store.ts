@@ -1,15 +1,17 @@
 /**
  * 브라우저 로그인 상태 저장소 (useSyncExternalStore 용).
- * Supabase Auth(구글)만 쓴다. 판단 로직은 state.ts·nickname.ts 의 순수 함수에 있다.
+ * Supabase Auth(구글)만 쓴다. 판단 로직은 state.ts·profile-nickname.ts 의 순수 함수에 있다.
+ * 구글 실명(user_metadata)·이메일은 읽지 않는다. 닉네임은 사용자가 /welcome 에서 직접 정한다.
  */
 import type { User } from "@supabase/supabase-js";
-import { normalizeNickname } from "@/lib/duel/identity";
+import { setCharacter } from "@/lib/character-store";
+import type { CharacterId } from "@/lib/characters";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { isDemoMode } from "@/lib/supabase/config";
-import { defaultNickname } from "./nickname";
 import { PREVIEW_PROFILE, isPreviewEnabled } from "./preview";
+import { validateProfileNickname } from "./profile-nickname";
 import { authCallbackUrl } from "./redirect";
-import { initialAuthState, parseProfileNickname, type AuthState } from "./state";
+import { initialAuthState, parseProfileRow, type AuthState, type ProfileRow } from "./state";
 
 const listeners = new Set<() => void>();
 let state: AuthState = initialAuthState(isDemoMode());
@@ -25,20 +27,23 @@ const serverState = initialAuthState(isDemoMode());
 /** 서버 렌더링용(항상 같은 객체를 돌려줘야 한다) */
 export const getServerAuthState = (): AuthState => serverState;
 
-/** profiles 행을 읽고, 없으면 구글 이름으로 만든다. 테이블이 없거나 실패하면 기본 닉네임만 쓴다 */
-const loadProfileNickname = async (user: User): Promise<string> => {
-  const fallback = defaultNickname(user.user_metadata, user.email ?? null);
+const NO_PROFILE: ProfileRow = { nickname: null, character: null };
+
+/**
+ * 내 profiles 행(닉네임·캐릭터)을 읽는다. 행이 없으면 만들지 않고 '닉네임 없음'으로 둔다.
+ * character 열이 아직 없는 DB(마이그레이션 전)면 닉네임만 다시 읽는다. 실패하면 '닉네임 없음'.
+ */
+const loadProfile = async (userId: string): Promise<ProfileRow> => {
   const supabase = getSupabaseClient();
-  if (!supabase) return fallback;
+  if (!supabase) return NO_PROFILE;
   try {
-    const { data } = await supabase.from("profiles").select("nickname").eq("id", user.id).maybeSingle();
-    const existing = parseProfileNickname(data);
-    if (existing) return existing;
-    await supabase.from("profiles").upsert({ id: user.id, nickname: fallback }, { onConflict: "id", ignoreDuplicates: true });
+    const full = await supabase.from("profiles").select("nickname, character").eq("id", userId).maybeSingle();
+    if (!full.error) return parseProfileRow(full.data);
+    const basic = await supabase.from("profiles").select("nickname").eq("id", userId).maybeSingle();
+    return basic.error ? NO_PROFILE : parseProfileRow(basic.data);
   } catch {
-    // 무시: 기본 닉네임으로 진행
+    return NO_PROFILE;
   }
-  return fallback;
 };
 
 const applyUser = async (user: User | null) => {
@@ -47,15 +52,17 @@ const applyUser = async (user: User | null) => {
     return;
   }
   if (state.status === "signedIn" && state.userId === user.id) return;
-  const nickname = await loadProfileNickname(user);
-  setState({ status: "signedIn", userId: user.id, email: user.email ?? null, nickname, preview: false });
+  const profile = await loadProfile(user.id);
+  // 프로필에 저장한 캐릭터가 있으면 이 브라우저에도 쓴다
+  if (profile.character) setCharacter(profile.character);
+  setState({ status: "signedIn", userId: user.id, nickname: profile.nickname, preview: false });
 };
 
 const start = () => {
   if (started || typeof window === "undefined") return;
   started = true;
   if (isPreviewEnabled(process.env.NODE_ENV, window.location.search)) {
-    setState({ status: "signedIn", userId: PREVIEW_PROFILE.id, email: PREVIEW_PROFILE.email, nickname: PREVIEW_PROFILE.nickname, preview: true });
+    setState({ status: "signedIn", userId: PREVIEW_PROFILE.id, nickname: PREVIEW_PROFILE.nickname, preview: true });
     return;
   }
   const supabase = getSupabaseClient();
@@ -93,16 +100,32 @@ export const signOut = async (): Promise<void> => {
   setState({ status: "signedOut" });
 };
 
-/** 프로필 닉네임 바꾸기. 성공하면 true */
-export const updateNickname = async (input: string): Promise<boolean> => {
-  const nickname = normalizeNickname(input);
-  if (!nickname || state.status !== "signedIn") return false;
+export type SaveNicknameResult = { ok: true; nickname: string } | { ok: false; error: string };
+
+/** 프로필 닉네임 정하기·바꾸기(새 규칙: 2~12자, 한글·영문·숫자·밑줄). 내 행에만 upsert(RLS) */
+export const updateNickname = async (input: string): Promise<SaveNicknameResult> => {
+  const check = validateProfileNickname(input);
+  if (!check.ok) return check;
+  if (state.status !== "signedIn") return { ok: false, error: "로그인이 풀렸어요. 다시 로그인해 주세요." };
+  const { nickname } = check;
   if (!state.preview) {
     const supabase = getSupabaseClient();
-    if (!supabase) return false;
+    if (!supabase) return { ok: false, error: "지금은 저장할 수 없어요." };
     const { error } = await supabase.from("profiles").upsert({ id: state.userId, nickname }, { onConflict: "id" });
-    if (error) return false;
+    if (error) return { ok: false, error: "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요." };
   }
   setState({ ...state, nickname });
-  return true;
+  return { ok: true, nickname };
+};
+
+/** 고른 캐릭터를 내 프로필에도 저장(로그인했을 때만, 실패는 조용히 무시). 프로필 행이 없으면 아무것도 안 한다 */
+export const saveProfileCharacter = async (id: CharacterId): Promise<void> => {
+  if (state.status !== "signedIn" || state.preview) return;
+  const supabase = getSupabaseClient();
+  if (!supabase) return;
+  try {
+    await supabase.from("profiles").update({ character: id }).eq("id", state.userId);
+  } catch {
+    // 무시
+  }
 };

@@ -28,7 +28,7 @@ export function CharacterPanel() {
   const character = characterById(characterId);
   const signedIn = auth.status === "signedIn";
   const preview = signedIn && auth.preview;
-  const name = lobbyDisplayName(signedIn ? auth.nickname : null, guest);
+  const name = lobbyDisplayName(signedIn ? auth : null, guest);
   const stats = lobbyStatItems(signedIn ? records : null);
 
   return (

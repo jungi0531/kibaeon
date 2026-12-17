@@ -1,4 +1,5 @@
 /** 로비 캐릭터 카드에 보이는 이름·작은 기록. /me 와 같은 집계(summarize)를 쓴다 */
+import { displayNickname } from "@/lib/auth/state";
 import { summarize, type RecordEntry } from "@/lib/records/stats";
 
 export interface StatItem {
@@ -25,6 +26,11 @@ export const lobbyStatItems = (records: readonly RecordEntry[] | null): StatItem
   ];
 };
 
-/** 로그인 닉네임 > 게스트 닉네임 > 손님 */
-export const lobbyDisplayName = (authNickname: string | null, guest: { nickname: string } | null | undefined): string =>
-  authNickname ?? guest?.nickname ?? "손님";
+/**
+ * 로그인 닉네임 > 게스트 닉네임 > 손님.
+ * 로그인했는데 닉네임을 안 정했으면(signedIn.nickname === null) 게스트 닉네임도 실명도 아닌 '닉네임 없음'.
+ */
+export const lobbyDisplayName = (
+  signedIn: { nickname: string | null } | null,
+  guest: { nickname: string } | null | undefined,
+): string => (signedIn ? displayNickname(signedIn.nickname) : (guest?.nickname ?? "손님"));

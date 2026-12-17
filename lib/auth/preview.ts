@@ -7,7 +7,7 @@ import type { RecordEntry } from "@/lib/records/stats";
 export const isPreviewEnabled = (nodeEnv: string | undefined, search: string): boolean =>
   !!nodeEnv && nodeEnv !== "production" && new URLSearchParams(search).get("preview") === "1";
 
-export const PREVIEW_PROFILE = { id: "00000000-0000-4000-8000-000000000000", nickname: "미리보기", email: "preview@example.com" };
+export const PREVIEW_PROFILE = { id: "00000000-0000-4000-8000-000000000000", nickname: "미리보기" };
 
 type Seed = Pick<RecordEntry, "mode" | "outcome" | "byForfeit" | "finished"> & { wpm: number | null; accuracy: number | null };
 

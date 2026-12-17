@@ -52,9 +52,14 @@ describe("lobbyStatItems (로비 캐릭터 카드의 작은 기록)", () => {
 
 describe("lobbyDisplayName", () => {
   it("로그인 닉네임 > 게스트 닉네임 > 손님", () => {
-    expect(lobbyDisplayName("구글이", { nickname: "게스트" })).toBe("구글이");
+    expect(lobbyDisplayName({ nickname: "구글이" }, { nickname: "게스트" })).toBe("구글이");
     expect(lobbyDisplayName(null, { nickname: "게스트" })).toBe("게스트");
     expect(lobbyDisplayName(null, null)).toBe("손님");
     expect(lobbyDisplayName(null, undefined)).toBe("손님");
+  });
+
+  it("로그인했는데 닉네임을 안 정했으면 게스트 닉네임·실명 대신 '닉네임 없음'", () => {
+    expect(lobbyDisplayName({ nickname: null }, { nickname: "게스트" })).toBe("닉네임 없음");
+    expect(lobbyDisplayName({ nickname: null }, null)).toBe("닉네임 없음");
   });
 });

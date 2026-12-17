@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { NicknameForm } from "@/components/duel/nickname-form";
 import { Keycap, KeycapLink } from "@/components/paper/keycap";
 import { SketchPanel, SketchRule } from "@/components/paper/sketch-panel";
 import { GoogleIcon } from "@/components/paper/icons";
 import { cellClass, titleClass } from "@/components/ui";
 import { useAuth } from "@/components/use-auth";
 import type { AuthState } from "@/lib/auth/state";
-import { signInWithGoogle, updateNickname } from "@/lib/auth/store";
+import { signInWithGoogle } from "@/lib/auth/store";
+import { ProfileNicknameForm } from "@/components/profile-nickname-form";
 import { formatSeconds } from "@/lib/practice";
 import { loadMyRecords } from "@/lib/records/load";
 import { formatRecordDate, modeLabel, resultLabel, summarize, type RecordEntry } from "@/lib/records/stats";
@@ -84,7 +84,7 @@ function SignedIn({ auth }: { auth: Extract<AuthState, { status: "signedIn" }> }
           </>
         )}
       </div>
-      <ProfileCard nickname={auth.nickname} email={auth.email} />
+      <ProfileCard nickname={auth.nickname} />
     </div>
   );
 }
@@ -181,26 +181,14 @@ function RecentList({ records }: { records: RecordEntry[] }) {
   );
 }
 
-function ProfileCard({ nickname, email }: { nickname: string; email: string | null }) {
-  const [message, setMessage] = useState("");
+function ProfileCard({ nickname }: { nickname: string | null }) {
   return (
     <SketchPanel className="flex flex-col gap-4 p-5 lg:self-start lg:p-6">
       <div className="flex flex-col gap-1">
         <h2 className={`${titleClass} text-2xl`}>프로필</h2>
-        {email && <p className="truncate text-sm text-muted">{email}</p>}
+        <p className="text-sm text-muted">구글 계정으로 로그인됨</p>
       </div>
-      <NicknameForm
-        key={nickname}
-        initial={nickname}
-        submitLabel="닉네임 저장"
-        onSubmit={(next) => {
-          setMessage("");
-          void updateNickname(next).then((ok) => setMessage(ok ? "저장했어요." : "저장하지 못했어요. 다시 시도해 주세요."));
-        }}
-      />
-      <p role="status" className="min-h-5 text-sm text-muted">
-        {message || "대결과 연습에서 이 닉네임을 써요."}
-      </p>
+      <ProfileNicknameForm key={nickname ?? ""} initial={nickname ?? ""} submitLabel="닉네임 저장" />
     </SketchPanel>
   );
 }
