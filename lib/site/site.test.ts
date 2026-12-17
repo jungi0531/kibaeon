@@ -32,7 +32,7 @@ describe("사이트맵", () => {
   it("공개 페이지만 담는다", () => {
     expect(SITEMAP_PATHS).toEqual(["/", "/practice", "/duel", "/privacy", "/feedback"]);
   });
-  it("방 페이지·닉네임 설정·마이룸은 없다", () => {
+  it("방 페이지·닉네임 설정·내 정보는 없다", () => {
     for (const p of SITEMAP_PATHS) {
       expect(p.startsWith("/duel/")).toBe(false);
       expect(p).not.toBe("/welcome");

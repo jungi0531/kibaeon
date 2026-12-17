@@ -54,7 +54,7 @@ describe("toggledPack", () => {
   });
 });
 
-describe("음량 (마이룸 슬라이더: 0~100%)", () => {
+describe("음량 (설정 창 슬라이더: 0~100%)", () => {
   const base = { pack: DEFAULT_SOUND_SETTINGS.pack, volume: 0.3 };
 
   it("설정 → 퍼센트(반올림)", () => {

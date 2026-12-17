@@ -45,7 +45,7 @@ export function CharacterPanel() {
           </p>
           <LoginStatus />
           <KeycapLink href={withPreview("/me", preview)} size="sm" className="mt-1 w-fit font-medium">
-            마이룸
+            내 정보
           </KeycapLink>
           {/* 모바일: 이름 옆에 작은 기록 */}
           <StatGrid stats={stats} className="mt-1 lg:hidden" />

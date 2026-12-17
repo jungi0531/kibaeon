@@ -44,7 +44,9 @@
 - **인증**: Supabase Auth의 Google 프로바이더만 쓴다(이메일·매직 링크·익명 없음).
   - `@supabase/ssr`로 브라우저(`lib/supabase/client.ts`)·서버(`lib/supabase/server.ts`) 클라이언트를 만들고, 세션 갱신은 `proxy.ts`가 맡는다.
   - OAuth 콜백 `app/auth/callback/route.ts`에서 `exchangeCodeForSession`을 하고, `next`는 `safeNextPath`가 같은 사이트 경로만 허용한다.
-- **헤더**(`components/site-header.tsx`): 모든 화면 위쪽. 로그아웃 상태면 "구글로 로그인", 로그인 상태면 닉네임(없으면 "닉네임 없음") + 마이룸 + 로그아웃. 게스트에게도 마이룸 링크를 보인다. 데모 모드에서는 로그인 영역을 숨긴다.
+- **헤더**(`components/site-header.tsx`): 모든 화면 위쪽. 로고 + **설정** 버튼 + 로그인 영역(로그아웃 상태면 "구글로 로그인", 로그인 상태면 "로그아웃"). 데모 모드에서는 로그인 영역을 숨긴다. 내 정보(`/me`) 링크는 헤더에 두지 않고 로비의 내 캐릭터 패널과 설정 창에 둔다.
+  - **설정 창**(`components/settings/`): 네이티브 `<dialog>`(`showModal`). 모바일은 아래에 붙는 시트, 데스크톱은 헤더 오른쪽 아래의 작은 창. 열면 창 안으로 포커스, Tab/Shift+Tab 순환(`nextFocusIndex`), Esc·바깥 누르기·"닫기"로 닫고 포커스는 설정 버튼으로 돌아온다. 열린 동안 뒤 화면 스크롤을 막는다.
+  - 칸 목록은 `lib/settings/sections.ts`의 `SETTINGS_SECTIONS`. 지금은 **소리**(켜짐/꺼짐 + 음량 슬라이더 `volumePercent`/`withVolumePercent`) 하나, 아래에 "내 정보" 링크. 새 설정은 목록에 한 줄 + 칸 컴포넌트 하나로 더한다.
 - **프로필·닉네임 설정**: 구글 실명(`user_metadata`)·이메일은 읽지도 보여 주지도 않는다. 로그인하면 `profiles`의 `nickname`·`character`만 읽고, 행이 없거나 `nickname`이 null이면 "닉네임 없음" 상태(`AuthState.nickname = null`)다. 행을 자동으로 만들지 않는다.
   - 닉네임이 없으면 `NicknameGuard`(루트 레이아웃)가 **`/welcome`**으로 보낸다(`nicknameSetupTarget`, 지금 경로를 `next`로 기억하고 `safeNextPath`로 검증). 키보드 낱말 예시(`randomNickname`, 예: 키캡123)를 미리 채우고 "다른 이름"으로 다시 뽑는다. 저장하면 내 행에 upsert하고 원래 경로로 돌아간다.
   - 로그인 닉네임 규칙(`validateProfileNickname`, DB 제약과 같음): 2~12자, 앞뒤 공백·띄어쓰기 없음, 한글(완성형)·영문·숫자·밑줄만. 게스트 닉네임 규칙은 그대로(1~12자).
@@ -54,10 +56,10 @@
   - 로그인 상태면 연습 결과와 대결 결과를 저장한다(`practiceRecordRow`, `duelRecordRow`, `duelRowToSave`). 저장 전에 DB 제약과 같은 규칙으로 검증한다(`validateRecordInsert`).
   - 대결은 못 끝내고 진 경기도 패배로 남긴다(수치 없음). 부전승은 `by_forfeit`로 표시한다.
   - 비로그인·데모는 예전처럼 게스트 기록(완주했을 때만), 미리보기는 저장하지 않는다.
-- **마이룸**(`/me`, `components/myroom/`): 게스트도 들어온다. 칸마다 `MyRoomSection`(손그림 패널 + 손글씨 제목)이라 꾸미기·사운드팩 칸을 나중에 더하기 쉽다. 데스크톱은 왼쪽(캐릭터·닉네임·키 소리)·오른쪽(내 기록) 두 줄, 모바일은 위아래로.
+- **내 정보**(`/me`, `components/myroom/`): 게스트도 들어온다. 칸마다 `MyRoomSection`(손그림 패널 + 손글씨 제목)이라 꾸미기 칸을 나중에 더하기 쉽다. 데스크톱은 왼쪽(캐릭터·닉네임)·오른쪽(내 기록) 두 줄, 모바일은 위아래로.
   - **내 캐릭터**: 큰 캐릭터 + 키캡 3개 선택기(로비에서 옮김). localStorage에 저장하고, 로그인했으면 `profiles.character`에도 저장한다.
   - **닉네임 바꾸기**: 로그인 → 프로필 닉네임(새 규칙), 게스트 → 이 브라우저의 게스트 닉네임(규칙 그대로). 이메일은 보여 주지 않고 "구글 계정으로 로그인됨"만.
-  - **키 소리**: 켜기·끄기 + 음량 슬라이더(`volumePercent`/`withVolumePercent`). 사운드팩 고르기는 아직 숨김.
+  - 키 소리(켜기·끄기 + 음량)는 헤더의 **설정** 창으로 옮겼다. 사운드팩 고르기는 아직 숨김.
   - **내 기록**: 최근 20개(날짜·모드·타수·정확도·시간·결과), 최고 타수, 평균 정확도(완주 기록만), 대결 승·패·무. 최근 500개를 불러와 집계한다(`summarize`). 비로그인이면 로그인 안내, 데모 모드면 로그인 기능이 없다는 안내를 보여 준다.
 - **미리보기**: 개발 환경 + `?preview=1`일 때만 가짜 로그인과 가짜 기록(`lib/auth/preview.ts`).
 

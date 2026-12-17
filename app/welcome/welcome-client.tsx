@@ -35,13 +35,13 @@ export function WelcomeClient({ next }: { next: string }) {
       <main className={shell}>
         <SketchPanel className="flex flex-col gap-3 p-5 lg:p-8">
           <h1 className={`${titleClass} text-3xl lg:text-4xl`}>로그인하면 여기서 닉네임을 정해요</h1>
-          <p className="text-sm text-muted lg:text-base">게스트 닉네임은 마이룸에서 바꿀 수 있어요.</p>
+          <p className="text-sm text-muted lg:text-base">게스트 닉네임은 내 정보에서 바꿀 수 있어요.</p>
           <div className="flex gap-4 text-sm">
             <Link href="/" className="underline underline-offset-4">
               로비로
             </Link>
             <Link href="/me" className="underline underline-offset-4">
-              마이룸
+              내 정보
             </Link>
           </div>
         </SketchPanel>

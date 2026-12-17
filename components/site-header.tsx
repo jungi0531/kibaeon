@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Logo } from "@/components/paper/logo";
 import { keycapClass } from "@/components/paper/keycap-class";
@@ -8,12 +7,12 @@ import { SketchRule } from "@/components/paper/sketch-panel";
 import { GoogleIcon } from "@/components/paper/icons";
 import { withPreview } from "@/lib/auth/preview";
 import { signInWithGoogle, signOut } from "@/lib/auth/store";
-import { SoundToggle } from "./sound-toggle";
+import { SettingsButton } from "./settings/settings-button";
 import { useAuth } from "./use-auth";
 
 const small = keycapClass("default", "sm", "font-medium");
 
-/** 모든 화면 위쪽: 손글씨 로고 + 소리 + 로그인 영역. 데모 모드에서는 로그인 영역을 숨긴다 */
+/** 모든 화면 위쪽: 손글씨 로고 + 설정 + 로그인 영역. 데모 모드에서는 로그인 영역을 숨긴다 */
 export function SiteHeader() {
   const auth = useAuth();
   const pathname = usePathname();
@@ -25,13 +24,7 @@ export function SiteHeader() {
         <Logo href={withPreview("/", preview)} />
 
         <div className="flex min-w-0 items-center gap-2 lg:gap-3">
-          <SoundToggle />
-
-          {(auth.status === "signedOut" || auth.status === "disabled") && (
-            <Link href="/me" className={small}>
-              마이룸
-            </Link>
-          )}
+          <SettingsButton preview={preview} />
 
           {auth.status === "signedOut" && (
             <button type="button" onClick={() => void signInWithGoogle(pathname)} className={`${small} gap-1.5`}>
@@ -43,9 +36,6 @@ export function SiteHeader() {
 
           {auth.status === "signedIn" && (
             <nav aria-label="내 계정" className="flex min-w-0 items-center gap-2 lg:gap-3">
-              <Link href={withPreview("/me", preview)} className={small}>
-                마이룸
-              </Link>
               <button type="button" onClick={() => void signOut()} className={`${small} text-muted`}>
                 로그아웃
               </button>
