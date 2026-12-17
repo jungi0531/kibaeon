@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { soundToggleText } from "@/lib/sound/toggle-label";
-import { keycapClass } from "@/components/paper/keycap-class";
+import { headerKeycapClass } from "@/components/ui";
 import { SpeakerIcon } from "@/components/paper/icons";
 import {
   OFF,
@@ -29,11 +29,11 @@ export function SoundToggle() {
         setSoundSettings({ ...settings, pack: toggledPack(settings) });
         prepareSound();
       }}
-      className={keycapClass("default", "sm", on ? "" : "text-muted")}
+      className={headerKeycapClass(on ? "" : "text-muted")}
     >
       <SpeakerIcon muted={!on} className="h-4 w-4" />
       <span className="hidden text-sm sm:inline">
-        소리 <span className={on ? "text-fg" : "font-normal"}>{label}</span>
+        소리 <span className={on ? "text-fg" : ""}>{label}</span>
       </span>
     </button>
   );

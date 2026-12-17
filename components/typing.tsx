@@ -119,7 +119,7 @@ export function TypingInput({ ref, className = "", ...props }: ComponentProps<"i
       ref={ref}
       type="text"
       aria-label="문장 입력"
-      className={`paper-field w-full px-4 py-3 font-sans text-lg outline-none read-only:bg-bg lg:px-6 lg:py-4 lg:text-2xl ${className}`}
+      className={`paper-field w-full px-4 py-3 font-sans text-plain-lg font-normal outline-none read-only:bg-bg lg:px-6 lg:py-4 lg:text-plain-2xl ${className}`}
       {...props}
     />
   );

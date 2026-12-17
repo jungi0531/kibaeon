@@ -31,7 +31,7 @@ export function NicknameForm({
       }}
     >
       <label className="flex flex-col gap-2">
-        <span className="text-sm font-medium">닉네임</span>
+        <span className="text-sm">닉네임</span>
         <input
           value={value}
           onChange={(e) => setValue(e.target.value)}

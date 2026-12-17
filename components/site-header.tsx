@@ -3,15 +3,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Logo } from "@/components/paper/logo";
-import { keycapClass } from "@/components/paper/keycap-class";
 import { SketchRule } from "@/components/paper/sketch-panel";
+import { headerKeycapClass } from "@/components/ui";
 import { GoogleIcon } from "@/components/paper/icons";
 import { withPreview } from "@/lib/auth/preview";
 import { signInWithGoogle, signOut } from "@/lib/auth/store";
 import { SoundToggle } from "./sound-toggle";
 import { useAuth } from "./use-auth";
 
-const small = keycapClass("default", "sm", "font-medium");
+const small = headerKeycapClass();
 
 /** 모든 화면 위쪽: 손글씨 로고 + 소리 + 로그인 영역. 데모 모드에서는 로그인 영역을 숨긴다 */
 export function SiteHeader() {
@@ -22,7 +22,7 @@ export function SiteHeader() {
   return (
     <div>
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-2 px-4 lg:h-18 lg:px-8">
-        <Logo href={withPreview("/", preview)} />
+        <Logo href={withPreview("/", preview)} className="shrink-0" />
 
         <div className="flex min-w-0 items-center gap-2 lg:gap-3">
           <SoundToggle />

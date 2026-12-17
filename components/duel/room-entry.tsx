@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Keycap, KeycapLink } from "@/components/paper/keycap";
-import { textFieldClass } from "@/components/ui";
+import { textFieldBase } from "@/components/ui";
 import { useAuth } from "@/components/use-auth";
 import { withPreview } from "@/lib/auth/preview";
 import { welcomeHref } from "@/lib/auth/welcome";
@@ -38,7 +38,7 @@ function PublicCheckbox({ checked, onChange }: { checked: boolean; onChange: (v:
         className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer rounded-sm border-2 border-fg accent-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
       />
       <span className="flex flex-col">
-        <span className="font-medium">로비에 공개</span>
+        <span>로비에 공개</span>
         <span className="text-xs text-muted">켜 두면 처음 화면의 방 목록에 보여요. 끄면 초대 링크로만 들어와요.</span>
       </span>
     </label>
@@ -110,7 +110,7 @@ export function CodeJoinForm({ autoFocus = false }: { autoFocus?: boolean }) {
       }}
     >
       <label className="flex flex-col gap-2">
-        <span className="text-sm font-medium">방 코드 {ROOM_CODE_LENGTH}자리</span>
+        <span className="text-sm">방 코드 {ROOM_CODE_LENGTH}자리</span>
         <input
           value={code}
           onChange={(e) => setCode(e.target.value)}
@@ -122,7 +122,7 @@ export function CodeJoinForm({ autoFocus = false }: { autoFocus?: boolean }) {
           autoFocus={autoFocus}
           enterKeyHint="go"
           maxLength={ROOM_CODE_LENGTH + 2}
-          className={`${textFieldClass} font-mono tracking-widest uppercase`}
+          className={`${textFieldBase} font-mono tracking-widest uppercase`}
         />
       </label>
       <Keycap type="submit" disabled={!valid} className="w-full">

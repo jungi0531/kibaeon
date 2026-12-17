@@ -46,10 +46,10 @@ export function SoundSection() {
 
         <div className={`flex flex-1 flex-col gap-1.5 ${on ? "" : "opacity-60"}`}>
           <div className="flex items-baseline justify-between text-sm">
-            <label htmlFor={sliderId} className="font-medium">
+            <label htmlFor={sliderId}>
               음량
             </label>
-            <span className="font-mono tabular-nums text-muted">{percent}%</span>
+            <span className="font-mono text-plain-sm font-normal tabular-nums text-muted">{percent}%</span>
           </div>
           <input
             id={sliderId}

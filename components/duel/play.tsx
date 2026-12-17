@@ -144,7 +144,7 @@ function ProgressRow({ label, progress, done, muted }: { label: string; progress
   return (
     <div className={`flex flex-col gap-1 ${muted ? "opacity-50" : ""}`}>
       <div className="flex items-baseline justify-between gap-2 text-sm lg:text-base">
-        <span className="truncate font-medium">{label}</span>
+        <span className="truncate">{label}</span>
         <span className="shrink-0 text-muted tabular-nums">{done ? "완주" : `${percent}%`}</span>
       </div>
       <div
@@ -165,9 +165,9 @@ function MiniStat({ label, value, unit }: { label: string; value: string; unit?:
   return (
     <div className={`flex flex-col px-3 py-2 lg:px-5 lg:py-4 ${cellClass}`}>
       <dt className="text-xs text-muted lg:text-sm">{label}</dt>
-      <dd className="text-lg font-semibold whitespace-nowrap tabular-nums lg:text-2xl">
+      <dd className="font-sans text-plain-lg font-semibold whitespace-nowrap tabular-nums lg:text-plain-2xl">
         {value}
-        {unit && <span className="ml-0.5 text-xs font-normal text-muted lg:text-sm">{unit}</span>}
+        {unit && <span className="ml-0.5 text-plain-xs font-normal text-muted lg:text-plain-sm">{unit}</span>}
       </dd>
     </div>
   );

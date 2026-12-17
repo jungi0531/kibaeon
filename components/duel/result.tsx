@@ -37,9 +37,9 @@ export function DuelResult({ room }: { room: Room }) {
               <div className="flex items-center justify-between gap-2">
                 <span className="truncate text-lg font-semibold lg:text-2xl">
                   {p.nickname}
-                  {p.playerId === me && <span className="ml-1 text-sm font-normal text-muted">(나)</span>}
+                  {p.playerId === me && <span className="ml-1 text-sm text-muted">(나)</span>}
                 </span>
-                <span className="inline-flex shrink-0 items-center gap-1 text-sm font-medium">
+                <span className="inline-flex shrink-0 items-center gap-1 text-sm">
                   {winner && <CrownIcon className="h-4 w-4" />}
                   {winner ? "승리" : result.kind === "draw" ? "무승부" : p.playerId === state.forfeitBy ? "나감" : ""}
                 </span>
@@ -84,9 +84,9 @@ function Item({ label, value, unit }: { label: string; value: string; unit?: str
   return (
     <div className="flex flex-col">
       <dt className="text-xs text-muted lg:text-sm">{label}</dt>
-      <dd className="text-xl font-bold whitespace-nowrap tabular-nums lg:text-3xl">
+      <dd className="font-sans text-plain-xl font-bold whitespace-nowrap tabular-nums lg:text-3xl">
         {value}
-        {unit && <span className="ml-0.5 text-xs font-normal text-muted lg:text-base">{unit}</span>}
+        {unit && <span className="ml-0.5 text-plain-xs font-normal text-muted lg:text-plain-base">{unit}</span>}
       </dd>
     </div>
   );
