@@ -6,7 +6,7 @@ import { DuelHeader } from "@/components/duel/page-header";
 import { Keycap } from "@/components/paper/keycap";
 import { SketchPanel } from "@/components/paper/sketch-panel";
 import { textFieldClass, titleClass } from "@/components/ui";
-import { HIT_MS, INITIAL_LAB_STATE, labReducer, TYPING_IDLE_MS, type SteadyState } from "@/lib/character/lab-state";
+import { HIT_MS, INITIAL_LAB_STATE, labButtonHighlight, labReducer, TYPING_IDLE_MS, type SteadyState } from "@/lib/character/lab-state";
 import type { CharacterState } from "@/lib/character/pose";
 
 const STATE_BUTTONS: ReadonlyArray<{ state: SteadyState; label: string }> = [
@@ -43,6 +43,7 @@ function useRestartableTimer() {
 
 export function CharacterLab() {
   const [lab, dispatch] = useReducer(labReducer, INITIAL_LAB_STATE);
+  const highlight = labButtonHighlight(lab);
   const typingTimer = useRestartableTimer();
   const hitTimer = useRestartableTimer();
 
@@ -65,7 +66,7 @@ export function CharacterLab() {
         <SketchPanel className="flex flex-col items-center gap-2 p-4 lg:sticky lg:top-6 lg:p-8">
           {/* 모바일은 가상 키보드가 올라와도 캐릭터와 입력창이 같이 보이게 높이를 줄인다 */}
           <div className="w-full max-w-[min(300px,38dvh)] lg:max-w-[540px]">
-            <KeycapCharacter state={lab.state} keystrokes={lab.keystrokes} />
+            <KeycapCharacter state={lab.state} keystrokes={lab.keystrokes} hits={lab.hits} />
           </div>
           <p aria-live="polite" className="font-hand text-xl font-bold text-muted lg:text-2xl">
             {NOW_LABEL[lab.state]}
@@ -96,7 +97,7 @@ export function CharacterLab() {
             <h2 className={`${titleClass} text-2xl lg:text-3xl`}>상태 바꾸기</h2>
             <div role="group" aria-label="캐릭터 상태" className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2 lg:gap-3">
               {STATE_BUTTONS.map(({ state, label }) => {
-                const on = lab.state === state || (lab.state === "hit" && lab.resumeTo === state);
+                const on = highlight === state;
                 return (
                   <Keycap
                     key={state}
@@ -111,7 +112,13 @@ export function CharacterLab() {
                 );
               })}
             </div>
-            <Keycap size="md" onClick={onHit} className="mt-1 w-full font-medium">
+            <Keycap
+              size="md"
+              variant={highlight === "hit" ? "primary" : "default"}
+              aria-pressed={highlight === "hit"}
+              onClick={onHit}
+              className="mt-1 w-full font-medium"
+            >
               맞기
             </Keycap>
           </div>

@@ -4,9 +4,9 @@
  */
 export const KEYCAP_PALETTE = {
   ink: "#1f1a16",
-  face: "#ddd4b0",
-  side: "#cbbe98",
-  bottom: "#b9a983",
+  face: "#dcd0a4",
+  side: "#c9b78a",
+  bottom: "#b6a27a",
   limb: "#f08a2c",
   limbShade: "#d96d1a",
   eyeWhite: "#fffdf6",

@@ -56,7 +56,7 @@ const BREATH = { scaleY: [1, 1.022, 1], scaleX: [1, 0.99, 1] };
 
 const HIT_SHAKE = {
   x: [0, -20, 16, -11, 7, -3, 0],
-  rotate: [0, -6, 5, -3, 2, 0],
+  rotate: [0, -4, 3, -2, 1, 0],
   scaleY: [1, 0.82, 1.08, 0.96, 1],
   scaleX: [1, 1.14, 0.95, 1.02, 1],
 };
@@ -142,12 +142,14 @@ export interface KeycapCharacterProps {
   character?: CharacterId;
   /** 지금까지 친 키 수. 늘어날 때마다 팔을 번갈아 한 번 두드린다(타이핑 상태일 때) */
   keystrokes?: number;
+  /** 지금까지 맞은 횟수. 맞는 중에 늘어나면 흔들림을 처음부터 다시 한다 */
+  hits?: number;
   className?: string;
   /** 화면 읽기용 이름 */
   name?: string;
 }
 
-export function KeycapCharacter({ state, character = "mieum", keystrokes = 0, className = "", name = "미음이" }: KeycapCharacterProps) {
+export function KeycapCharacter({ state, character = "mieum", keystrokes = 0, hits = 0, className = "", name = "미음이" }: KeycapCharacterProps) {
   const reduced = useReducedMotion() ?? false;
   const pose = poseForState(state);
   const plan = motionPlan(state, reduced);
@@ -239,7 +241,7 @@ export function KeycapCharacter({ state, character = "mieum", keystrokes = 0, cl
       alive = false;
       current?.stop();
     };
-  }, [animate, plan.shake, plan.jump, reduced]);
+  }, [animate, plan.shake, plan.jump, reduced, hits]);
 
   // 키 하나마다: 번갈아 팔 두드리기 + 몸 살짝 눌림
   const lastKeystrokes = useRef(keystrokes);

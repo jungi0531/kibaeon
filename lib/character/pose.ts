@@ -42,7 +42,7 @@ const POSES: Record<CharacterState, CharacterPose> = {
     body: { y: 4, rotate: 0, scaleX: 1.01, scaleY: 0.985 },
     face: { y: 4 },
   },
-  hit: { eyes: "dizzy", arms: "flail", tear: false, blinks: false, body: { y: 0, rotate: -7, scaleX: 1, scaleY: 1 }, face: { y: 0 } },
+  hit: { eyes: "dizzy", arms: "flail", tear: false, blinks: false, body: { y: 0, rotate: -4, scaleX: 1, scaleY: 1 }, face: { y: 0 } },
   win: { eyes: "happy", arms: "up", tear: false, blinks: false, body: NEUTRAL_BODY, face: { y: -4 } },
   lose: {
     eyes: "sad",

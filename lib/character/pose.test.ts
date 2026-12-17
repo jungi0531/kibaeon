@@ -29,6 +29,8 @@ describe("poseForState: 상태 → 부위", () => {
     const p = poseForState("hit");
     expect(p).toMatchObject({ eyes: "dizzy", arms: "flail", tear: false, blinks: false });
     expect(p.body.rotate).not.toBe(0);
+    // 너무 크게 기울지 않게(부드럽게)
+    expect(Math.abs(p.body.rotate)).toBeLessThanOrEqual(4);
   });
 
   it("승리: ^^ 눈, 만세", () => {
