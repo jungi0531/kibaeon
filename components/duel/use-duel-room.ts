@@ -13,11 +13,15 @@ import { buildStartEvent, lastRound, mySlipEvent, sentencesToAvoid } from "@/lib
 import { saveRecord } from "@/lib/records/api";
 import { duelRowToSave } from "@/lib/records/rows";
 import { getRealtimeAdapter, type ConnectionStatus, type LocalPresence, type RealtimeRoom } from "@/lib/realtime";
+import { withNotFound } from "@/lib/realtime/admission";
+import { isCreatedRoom } from "@/lib/realtime/created-room-store";
 
 /** 실시간 방 연결 + 대결 상태 머신 */
 export function useDuelRoom(code: string, guest: Guest, auth: AuthState, character: CharacterId) {
   const [state, dispatch] = useReducer(duelReducer, guest.playerId, createDuelState);
   const [connection, setConnection] = useState<ConnectionStatus>("connecting");
+  /** 없는 방으로 판정된 방 코드(만든 방이 아닌데 아무도 없었다) */
+  const [notFoundCode, setNotFoundCode] = useState<string | null>(null);
   const roomRef = useRef<RealtimeRoom | null>(null);
   const metaRef = useRef<LocalPresence | null>(null);
   const lastSentenceRef = useRef<number | undefined>(undefined);
@@ -29,11 +33,12 @@ export function useDuelRoom(code: string, guest: Guest, auth: AuthState, charact
   useEffect(() => {
     const me: LocalPresence = { playerId: guest.playerId, nickname: guest.nickname, ready: false, round: 0, character: characterRef.current };
     metaRef.current = me;
-    const room = getRealtimeAdapter().join(code, me);
+    // 내가 "방 만들기"로 만든 방만 빈 방에 처음 들어가 열 수 있다. 그 밖엔 아무도 없으면 없는 방
+    const room = getRealtimeAdapter().join(code, me, { allowCreate: isCreatedRoom("duel", code) });
     roomRef.current = room;
     const offPresence = room.onPresence((members) => dispatch({ type: "presence", members, now: Date.now() }));
     const offEvent = room.onEvent((event) => dispatch({ type: "event", event, now: Date.now() }));
-    const offStatus = room.onStatus(setConnection);
+    const offStatus = room.onStatus((s) => (s === "not-found" ? setNotFoundCode(code) : setConnection(s)));
     return () => {
       offPresence();
       offEvent();
@@ -128,7 +133,7 @@ export function useDuelRoom(code: string, guest: Guest, auth: AuthState, charact
   }, [ticking]);
 
   // 세 번째 입장자는 바로 나간다
-  const status = roomStatus(state);
+  const status = withNotFound(roomStatus(state), notFoundCode === code);
   useEffect(() => {
     if (status === "full") void roomRef.current?.leave();
   }, [status]);

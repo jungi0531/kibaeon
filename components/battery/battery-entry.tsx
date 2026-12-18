@@ -17,6 +17,7 @@ import { welcomeHref } from "@/lib/auth/welcome";
 import { saveNickname } from "@/lib/duel/guest-store";
 import { DEFAULT_BATTERY_WORD_PACKS, serializeWordPacksParam, type BatteryWordPackId } from "@/lib/battery/words";
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode, ROOM_CODE_LENGTH } from "@/lib/duel/room-code";
+import { rememberCreatedRoom } from "@/lib/realtime/created-room-store";
 import { WordPackPicker } from "./word-pack-picker";
 
 function useCreateBatteryRoom(wordPacks: readonly BatteryWordPackId[]) {
@@ -25,6 +26,7 @@ function useCreateBatteryRoom(wordPacks: readonly BatteryWordPackId[]) {
     saveNickname(nickname);
     const code = generateRoomCode();
     const param = serializeWordPacksParam(wordPacks);
+    rememberCreatedRoom("battery", code);
     router.push(param ? `/battery/${code}?packs=${encodeURIComponent(param)}` : `/battery/${code}`);
   };
 }

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { BATTERY_MAPS, DEFAULT_BATTERY_MAP, batteryMapOf, isBatteryMapId, pickRandomBatteryMap } from "./maps";
+
+const css = readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8");
 
 describe("아레나 맵", () => {
   it("6종(충전 책상·모눈 노트·레트로 작업대·레트로 전자 공방·햇살 피크닉·다락방 보드)이고 이미지가 public 에 있다", () => {
@@ -9,7 +11,9 @@ describe("아레나 맵", () => {
     expect(BATTERY_MAPS.map((m) => m.label)).toEqual(["충전 책상", "모눈 노트", "레트로 작업대", "레트로 전자 공방", "햇살 피크닉", "다락방 보드"]);
     for (const m of BATTERY_MAPS) {
       expect(m.imageSrc).toBe(`/images/battery/map-${m.id}.webp`);
-      expect(m.fallbackBg).toMatch(/^#[0-9A-Fa-f]{6}$/);
+      // 하드코딩 hex 대신 테마 토큰(app/globals.css 의 --color-map-*)
+      expect(m.fallbackBg).toBe(`var(--color-map-${m.id})`);
+      expect(css).toMatch(new RegExp(`--color-map-${m.id}:\\s*#[0-9a-fA-F]{6};`));
       expect(existsSync(path.join(process.cwd(), "public", m.imageSrc))).toBe(true);
     }
     expect(DEFAULT_BATTERY_MAP).toBe("desk");

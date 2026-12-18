@@ -10,6 +10,7 @@ import { DuelHeader } from "@/components/duel/page-header";
 import { useGuest } from "@/components/duel/use-guest";
 import { useTypingMode } from "@/components/duel/use-typing-mode";
 import { KeycapLink } from "@/components/paper/keycap";
+import { RoomNotFound } from "@/components/room-not-found";
 import { SketchPanel } from "@/components/paper/sketch-panel";
 import { titleClass } from "@/components/ui";
 import { useAuth } from "@/components/use-auth";
@@ -97,6 +98,10 @@ function BatterySession({ code, guest, title, initialWordPacks }: { code: string
         {children}
       </main>
     );
+
+  if (status === "not-found") {
+    return frame(<RoomNotFound createHref="/battery" createLabel="새 배터리 방 만들기" />);
+  }
 
   if (status === "full") {
     return frame(

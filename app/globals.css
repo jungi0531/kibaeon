@@ -28,6 +28,13 @@
   --color-key-primary-side: #c9944a;
   --color-key-primary-edge: #9a6a2c;
   --color-key-primary-ink: #3f3428;
+  /* 배터리 아레나 맵 바탕(이미지가 오기 전). 맵 그림이 밝은 종이라 다크 모드에서도 바꾸지 않는다 */
+  --color-map-desk: #f6f1e6;
+  --color-map-grid: #f6f1e6;
+  --color-map-cafe: #f3ebdd;
+  --color-map-workshop: #f5f0e3;
+  --color-map-picnic: #f7f1df;
+  --color-map-board: #f5efe2;
 
   --font-sans: var(--font-body), "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   --font-hand: var(--font-hand-kr), var(--font-body), "Apple SD Gothic Neo", sans-serif;
@@ -115,6 +122,31 @@
   }
 }
 
+/*
+ * 페이지 잉크색. :root 에서 계산된 값(다크 모드면 분필색)이 그대로 상속되므로,
+ * 안쪽에서 --color-fg 를 덮어써도(.arena-paper-surface) 바깥 테두리는 페이지 잉크로 그릴 수 있다.
+ */
+:root {
+  --page-ink: var(--color-fg);
+}
+
+/*
+ * 밝은 종이 표면 스코프: 배터리 아레나처럼 밝은 종이 맵 그림을 깐 곳.
+ * 다크 모드에서도 안쪽 글자·배터리·라벨은 라이트 테마 잉크색으로 고정해 맵 위에서 읽히게 한다.
+ * 패널 바깥 손그림 테두리는 페이지 잉크(--page-ink)로 그려 주변 패널과 어울리게 한다.
+ */
+.arena-paper-surface {
+  --color-bg: #f7f1e6;
+  --color-surface: #fdf9f1;
+  --color-border: #d9cab0;
+  --color-fg: #3f3428;
+  --color-muted: #84725d;
+  --color-accent: #e8b86d;
+  --color-danger: #c2410c;
+  --sketch-stroke: var(--page-ink);
+  color: var(--color-fg);
+}
+
 :root {
   /* 종이 결: fractalNoise 의 R 채널로 성긴 연필 가루를 만든다 */
   --paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .25 0 0 0 0 .2 0 0 0 0 .14 .9 0 0 0 -.46'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
@@ -184,7 +216,7 @@ body {
     pointer-events: none;
     overflow: visible;
     background-color: var(--sketch-fill, var(--color-surface));
-    border: 2px solid var(--color-fg);
+    border: 2px solid var(--sketch-stroke, var(--color-fg));
     border-radius: inherit;
   }
   .sketch-svg[data-ready] {
@@ -195,7 +227,7 @@ body {
   }
   .sketch-stroke {
     fill: var(--sketch-fill, var(--color-surface));
-    stroke: var(--color-fg);
+    stroke: var(--sketch-stroke, var(--color-fg));
     stroke-linejoin: round;
     stroke-linecap: round;
   }

@@ -10,10 +10,10 @@ import { NICKNAME_MAX } from "@/lib/duel/identity";
 import { isValidRoomCode } from "@/lib/duel/room-code";
 
 export const LOBBY_CHANNEL = "lobby";
-/** 이보다 오래 갱신되지 않은 항목은 버린다 */
-export const LOBBY_STALE_MS = 120_000;
+/** 이보다 오래 갱신되지 않은 항목은 버린다(갱신을 두 번 놓쳐도 살아 있게 REFRESH 의 3배) */
+export const LOBBY_STALE_MS = 45_000;
 /** 방장이 항목을 다시 알리는 간격(updatedAt 갱신) */
-export const LOBBY_REFRESH_MS = 30_000;
+export const LOBBY_REFRESH_MS = 15_000;
 
 export type LobbyPhase = "waiting" | "playing";
 
@@ -53,12 +53,29 @@ export const parseLobbyEntry = (v: unknown): LobbyEntry | null => {
 const byListOrder = (a: LobbyEntry, b: LobbyEntry): number =>
   Number(a.phase !== "waiting") - Number(b.phase !== "waiting") || b.updatedAt - a.updatedAt || (a.code < b.code ? -1 : 1);
 
+const isStale = (entry: LobbyEntry, now: number): boolean => now - entry.updatedAt >= LOBBY_STALE_MS;
+
+/** 이미 정리된 목록을 지금 시각으로 다시 거른다(오래된 항목만 빼고 순서는 그대로) */
+export const dropStaleEntries = (entries: readonly LobbyEntry[], now: number): LobbyEntry[] => entries.filter((e) => !isStale(e, now));
+
+const sameEntry = (a: LobbyEntry, b: LobbyEntry): boolean =>
+  a.code === b.code &&
+  a.hostNickname === b.hostNickname &&
+  a.character === b.character &&
+  a.players === b.players &&
+  a.phase === b.phase &&
+  a.updatedAt === b.updatedAt;
+
+/** 두 목록이 같은지(순서 포함). 바뀌었을 때만 다시 알리려고 쓴다 */
+export const sameLobbyEntries = (a: readonly LobbyEntry[], b: readonly LobbyEntry[]): boolean =>
+  a.length === b.length && a.every((entry, i) => sameEntry(entry, b[i]));
+
 /** presenceState() → 검증, 방 코드별 최신 하나, 오래된 것 제외, 대기중 먼저·최신순 */
 export const lobbyEntriesFromPresence = (state: Record<string, unknown[]>, now: number): LobbyEntry[] => {
   const byCode = new Map<string, LobbyEntry>();
   for (const raw of Object.values(state).flat()) {
     const entry = parseLobbyEntry(raw);
-    if (!entry || now - entry.updatedAt >= LOBBY_STALE_MS) continue;
+    if (!entry || isStale(entry, now)) continue;
     const prev = byCode.get(entry.code);
     if (!prev || entry.updatedAt > prev.updatedAt) byCode.set(entry.code, entry);
   }
@@ -74,9 +91,13 @@ export interface LobbyPresence {
   phase: LobbyPhase;
 }
 
-/** 대결 상태 → 로비에 보일 인원·상태. 카운트다운·경기·결과는 모두 게임중 */
+/**
+ * 대결 상태 → 로비에 보일 인원·상태. 카운트다운·경기·판 사이는 게임중.
+ * 경기가 끝난 방(finished)은 목록에 남기지 않는다(joined=false → advertisedEntry 가 null).
+ * 대기실로 돌아오거나(lobby) 다시 하기로 새 판을 시작하면(countdown) 다시 올라간다.
+ */
 export const lobbyPresenceOf = (state: DuelState): LobbyPresence => ({
-  joined: roomStatus(state) === "joined",
+  joined: roomStatus(state) === "joined" && state.phase !== "finished",
   players: state.members.length >= ROOM_CAPACITY ? 2 : 1,
   phase: state.phase === "lobby" ? "waiting" : "playing",
 });

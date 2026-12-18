@@ -16,6 +16,7 @@ import { welcomeHref } from "@/lib/auth/welcome";
 import { saveNickname } from "@/lib/duel/guest-store";
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode, ROOM_CODE_LENGTH } from "@/lib/duel/room-code";
 import { DEFAULT_QUIZ_COUNT, serializeQuizCountParam, type QuizQuestionCount } from "@/lib/quiz/config";
+import { rememberCreatedRoom } from "@/lib/realtime/created-room-store";
 import { QuizCountPicker } from "./quiz-count-picker";
 
 function useCreateQuizRoom(count: QuizQuestionCount) {
@@ -23,6 +24,7 @@ function useCreateQuizRoom(count: QuizQuestionCount) {
   return (nickname: string) => {
     saveNickname(nickname);
     const code = generateRoomCode();
+    rememberCreatedRoom("quiz", code);
     router.push("/quiz/" + code + "?count=" + serializeQuizCountParam(count));
   };
 }

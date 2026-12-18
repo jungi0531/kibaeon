@@ -45,6 +45,7 @@ const fakeSupabase = () => {
   const client = { channel: vi.fn(() => channel), removeChannel: vi.fn(async () => "ok") };
   return {
     client: client as unknown as SupabaseClient,
+    removeChannel: client.removeChannel,
     channel,
     status: (s: string) => statusCb(s),
     broadcast: (payload: unknown) => handlers["broadcast:quiz"]({ payload }),
@@ -69,6 +70,33 @@ describe("Supabase 퀴즈 채널", () => {
     expect(f.channel.send).toHaveBeenCalledTimes(1);
     f.status("SUBSCRIBED");
     expect(statuses).toEqual(["connected", "reconnecting", "connected"]);
+  });
+
+  it("없는 방 코드(allowCreate=false)로 빈 방이면 track 없이 not-found 후 채널을 닫는다", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fakeSupabase();
+      const ch = createSupabaseQuizChannel(f.client, "ZZZZZZ", me, { now: () => 1, notFoundMs: 1000, allowCreate: false });
+      const statuses: string[] = [];
+      ch.onStatus((s) => statuses.push(s));
+      f.status("SUBSCRIBED");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(statuses).toEqual(["not-found"]);
+      expect(f.channel.track).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(f.removeChannel).toHaveBeenCalled());
+      ch.send({ type: "sync", playerId: "a" }); // 닫힌 뒤엔 보내지 않는다
+      expect(f.channel.send).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("데모: 빈 방이면 not-found", async () => {
+    const ch = createDemoQuizChannel("QZNONE", me, { settleMs: 5, notFoundMs: 40, allowCreate: false });
+    const statuses: string[] = [];
+    ch.onStatus((s) => statuses.push(s));
+    await vi.waitFor(() => expect(statuses).toEqual(["not-found"]));
+    await ch.leave();
   });
 
   it("settings 이벤트를 받아 넘기고, 잘못된 문제 수는 버린다", () => {

@@ -110,6 +110,66 @@ describe("보강: 입장 순서와 시계 차이", () => {
   });
 });
 
+describe("없는 방 코드(allowCreate=false)", () => {
+  const fast = () => createDemoAdapter({ heartbeatMs: 20, timeoutMs: 200, settleMs: 5, notFoundMs: 80 });
+  const joinAs = (code: string, playerId: string, allowCreate: boolean) => {
+    const room = fast().join(code, { playerId, nickname: playerId, ready: false, round: 0 }, { allowCreate });
+    rooms.push(room);
+    const seen: { statuses: string[]; members: string[][] } = { statuses: [], members: [] };
+    room.onStatus((s) => seen.statuses.push(s));
+    room.onPresence((m) => seen.members.push(m.map((x) => x.playerId).sort()));
+    return { room, seen };
+  };
+
+  it("아무도 없으면 나를 알리지 않고 기다린 뒤 not-found", async () => {
+    const spy = new BroadcastChannel("kibaeon:room:NOPE01");
+    const wire: { kind: string; meta?: unknown }[] = [];
+    spy.onmessage = (e: MessageEvent<{ kind: string; meta?: unknown }>) => wire.push(e.data);
+    try {
+      const guest = joinAs("NOPE01", "pg", false);
+      await vi.waitFor(() => expect(guest.seen.statuses).toEqual(["not-found"]));
+      expect(guest.seen.members).toEqual([]);
+      // 다른 탭에는 "누구 있어요?"(meta 없는 hello)만 갔다. presence 로 나를 알리지 않았다
+      expect(wire.filter((m) => m.kind === "presence" || (m.kind === "hello" && m.meta !== null))).toEqual([]);
+    } finally {
+      spy.close();
+    }
+  });
+
+  it("방장이 이미 있으면 바로 입장한다", async () => {
+    const host = joinAs("HAS001", "ph", true);
+    await vi.waitFor(() => expect(host.seen.statuses).toEqual(["connected"]));
+    const guest = joinAs("HAS001", "pg", false);
+    await vi.waitFor(() => expect(guest.seen.members.at(-1)).toEqual(["pg", "ph"]));
+    expect(guest.seen.statuses).toEqual(["connected"]);
+  });
+
+  it("기다리는 사이 방장이 들어오면(방장 새로고침) 입장한다", async () => {
+    const guest = createDemoAdapter({ heartbeatMs: 20, timeoutMs: 200, settleMs: 5, notFoundMs: 400 }).join(
+      "LATE01",
+      { playerId: "pg", nickname: "pg", ready: false, round: 0 },
+      { allowCreate: false },
+    );
+    rooms.push(guest);
+    const statuses: string[] = [];
+    let members: string[] = [];
+    guest.onStatus((s) => statuses.push(s));
+    guest.onPresence((m) => (members = m.map((x) => x.playerId).sort()));
+    await wait(40);
+    joinAs("LATE01", "ph", true);
+    await vi.waitFor(() => expect(members).toEqual(["pg", "ph"]));
+    await wait(450);
+    expect(statuses).toEqual(["connected"]);
+  });
+
+  it("allowCreate=true(방 만들기)면 빈 방이어도 입장한다", async () => {
+    const host = joinAs("MINE01", "ph", true);
+    await vi.waitFor(() => expect(host.seen.members.at(-1)).toEqual(["ph"]));
+    await wait(120);
+    expect(host.seen.statuses).toEqual(["connected"]);
+  });
+});
+
 describe("보강: heartbeat 끊김", () => {
   it("bye 없이 조용해진 연결은 timeout 뒤 목록에서 빠진다", async () => {
     const a = join("SILENT", meta("pa", 1));

@@ -16,11 +16,14 @@ export function useLobbyAdvert({
   hostNickname,
   character,
   state,
+  enabled = true,
 }: {
   code: string;
   hostNickname: string;
   character: CharacterId;
   state: DuelState;
+  /** false 면 알리지 않고 내린다(없는 방 등) */
+  enabled?: boolean;
 }) {
   const [open] = useState(() => isLobbyPublic(code));
   const lobbyRef = useRef<LobbyChannel | null>(null);
@@ -41,9 +44,13 @@ export function useLobbyAdvert({
   useEffect(() => {
     const lobby = lobbyRef.current;
     if (!open || !lobby) return;
+    if (!enabled) {
+      lobby.advertise(null);
+      return;
+    }
     const send = () => lobby.advertise(advertisedEntry({ code, hostNickname, character, joined, players, phase, now: Date.now() }));
     send();
     const timer = window.setInterval(send, LOBBY_REFRESH_MS);
     return () => window.clearInterval(timer);
-  }, [open, code, hostNickname, character, joined, players, phase]);
+  }, [open, enabled, code, hostNickname, character, joined, players, phase]);
 }

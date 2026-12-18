@@ -32,12 +32,14 @@ import {
   type QuizRoomState,
   type QuizRoomStatus,
 } from "@/lib/quiz/room";
+import { withNotFound, type RoomEntryStatus } from "@/lib/realtime/admission";
+import { isCreatedRoom } from "@/lib/realtime/created-room-store";
 import { joinQuizChannel, type QuizChannel } from "@/lib/realtime/quiz";
 import type { ConnectionStatus, LocalPresence } from "@/lib/realtime/types";
 
 export interface QuizRoom {
   state: QuizRoomState;
-  status: QuizRoomStatus;
+  status: RoomEntryStatus<QuizRoomStatus>;
   phase: QuizRoomPhase;
   connection: ConnectionStatus;
   isHost: boolean;
@@ -58,6 +60,8 @@ export function useQuizRoom(
   const character = useCharacter();
   const [state, dispatch] = useReducer(quizRoomReducer, me, createQuizRoomState);
   const [connection, setConnection] = useState<ConnectionStatus>("connecting");
+  /** 없는 방으로 판정된 방 코드(만든 방이 아닌데 아무도 없었다) */
+  const [notFoundCode, setNotFoundCode] = useState<string | null>(null);
   const [localCount, setQuestionCount] = useState<QuizQuestionCount>(initialCount);
   const host = isQuizRoomHost(state);
   // 비방장은 방장이 알려 준 문제 수를 보여준다(받기 전엔 초대 링크의 ?count=)
@@ -181,10 +185,11 @@ export function useQuizRoom(
       character: characterRef.current,
     };
     metaRef.current = meta;
-    const room = joinQuizChannel(code, meta);
+    // 내가 "방 만들기"로 만든 방만 빈 방에 처음 들어가 열 수 있다. 그 밖엔 아무도 없으면 없는 방
+    const room = joinQuizChannel(code, meta, { allowCreate: isCreatedRoom("quiz", code) });
     roomRef.current = room;
     const offPresence = room.onPresence((members) => dispatch({ type: "presence", members, now: Date.now() }));
-    const offStatus = room.onStatus(setConnection);
+    const offStatus = room.onStatus((s) => (s === "not-found" ? setNotFoundCode(code) : setConnection(s)));
     const offEvent = room.onEvent((event) => {
       if (event.type === "guess") {
         judgeGuess(event);
@@ -224,7 +229,7 @@ export function useQuizRoom(
   }, [character]);
 
   // 들어오자마자(구독·입장 완료) 그리고 재접속할 때마다 방장에게 지금 상태를 물어본다
-  const status = quizRoomStatus(state);
+  const status = withNotFound(quizRoomStatus(state), notFoundCode === code);
   useEffect(() => {
     if (status !== "joined" || connection !== "connected" || host) return;
     roomRef.current?.send({ type: "sync", playerId: me });
