@@ -126,7 +126,7 @@ function RecentList({ records }: { records: RecordEntry[] }) {
         {records.map((r) => (
           <li key={r.id} className={`flex items-center justify-between gap-3 px-4 py-3 ${cellClass}`}>
             <div className="flex min-w-0 flex-col">
-              <span className="text-sm font-medium">
+              <span className="text-sm">
                 {modeLabel(r.mode)} <span className="text-muted">· {resultLabel(r)}</span>
               </span>
               <span className="text-xs text-muted">{formatRecordDate(r.createdAt)}</span>
@@ -144,12 +144,12 @@ function RecentList({ records }: { records: RecordEntry[] }) {
       <table className="hidden w-full border-collapse text-left lg:table">
         <thead>
           <tr className="border-b-2 border-fg text-sm text-muted">
-            <th className="py-3 font-medium">날짜</th>
-            <th className="py-3 font-medium">모드</th>
-            <th className="py-3 text-right font-medium">타수</th>
-            <th className="py-3 text-right font-medium">정확도</th>
-            <th className="py-3 text-right font-medium">시간</th>
-            <th className="py-3 pl-6 font-medium">결과</th>
+            <th className="py-3">날짜</th>
+            <th className="py-3">모드</th>
+            <th className="py-3 text-right">타수</th>
+            <th className="py-3 text-right">정확도</th>
+            <th className="py-3 text-right">시간</th>
+            <th className="py-3 pl-6">결과</th>
           </tr>
         </thead>
         <tbody>

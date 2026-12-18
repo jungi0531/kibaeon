@@ -135,9 +135,9 @@ function Stat({ label, value, unit, danger }: { label: string; value: string; un
   return (
     <div className={`flex flex-col px-3 py-2 lg:px-5 lg:py-4 ${cellClass}`}>
       <dt className="text-xs text-muted lg:text-sm">{label}</dt>
-      <dd className={`text-lg font-semibold whitespace-nowrap tabular-nums lg:text-3xl ${danger ? "text-danger" : ""}`}>
+      <dd className={`font-sans text-plain-lg font-semibold whitespace-nowrap tabular-nums lg:text-3xl ${danger ? "text-danger" : ""}`}>
         {value}
-        {unit && <span className="ml-0.5 text-xs font-normal text-muted lg:text-base">{unit}</span>}
+        {unit && <span className="ml-0.5 text-plain-xs font-normal text-muted lg:text-plain-base">{unit}</span>}
       </dd>
     </div>
   );
@@ -184,9 +184,9 @@ function ResultItem({ label, value, unit }: { label: string; value: string; unit
   return (
     <SketchPanel as="div" tone="soft" className="flex flex-col px-3 py-4 lg:px-6 lg:py-8">
       <dt className="text-xs text-muted lg:text-base">{label}</dt>
-      <dd className="text-xl font-bold whitespace-nowrap tabular-nums lg:text-5xl">
+      <dd className="font-sans text-xl font-bold whitespace-nowrap tabular-nums lg:text-5xl">
         {value}
-        {unit && <span className="ml-1 text-xs font-normal text-muted lg:text-lg">{unit}</span>}
+        {unit && <span className="ml-1 text-plain-xs font-normal text-muted lg:text-plain-lg">{unit}</span>}
       </dd>
     </SketchPanel>
   );

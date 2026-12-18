@@ -52,7 +52,7 @@ export function ProfileNicknameForm({
         });
       }}
     >
-      <label htmlFor={id} className="text-sm font-medium">
+      <label htmlFor={id} className="text-sm">
         닉네임
       </label>
       <input

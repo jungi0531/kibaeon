@@ -11,7 +11,7 @@ export function SentenceView({ text, chars, extra }: { text: string; chars: Char
   return (
     <p
       aria-label={text}
-      className="font-sans text-xl leading-relaxed font-medium tracking-wide break-keep whitespace-pre-wrap lg:text-3xl lg:leading-relaxed"
+      className="font-sans text-plain-xl leading-relaxed font-medium tracking-wide break-keep whitespace-pre-wrap lg:text-3xl lg:leading-relaxed"
     >
       {chars.map((c, i) => (
         <span

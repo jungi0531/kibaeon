@@ -45,7 +45,7 @@ export function CharacterPanel() {
             {name}
           </p>
           <LoginStatus />
-          <KeycapLink href={withPreview("/me", preview)} size="sm" className="mt-1 w-fit font-medium">
+          <KeycapLink href={withPreview("/me", preview)} size="sm" className="mt-1 w-fit">
             내 정보
           </KeycapLink>
           {/* 모바일: 이름 옆에 작은 기록 */}
@@ -80,7 +80,7 @@ function CharacterStage({ characterId, label }: { characterId: CharacterId; labe
     <div ref={area} className="relative h-24 w-24 shrink-0 lg:h-64 lg:w-64">
       <div aria-hidden data-depth="-8" className="parallax-layer absolute inset-0 hidden lg:block">
         <DrawnKeycap label="ㄱ" className="absolute top-2 left-0 h-10 w-10 text-2xl motion-safe:animate-drift" />
-        <DrawnKeycap label="Esc" mono className="absolute top-10 right-0 h-9 w-12 text-xs motion-safe:animate-drift-slow" />
+        <DrawnKeycap label="Esc" mono className="absolute top-10 right-0 h-9 w-12 text-plain-xs motion-safe:animate-drift-slow" />
         <DrawnKeycap label="ㅋ" tone="accent" className="absolute right-3 bottom-10 h-9 w-9 text-xl motion-safe:animate-drift" />
       </div>
       {/* 발밑 연필 선 */}
@@ -110,7 +110,7 @@ function StatGrid({ stats, className = "" }: { stats: ReturnType<typeof lobbySta
           <dt className="shrink-0 text-xs text-muted">{s.label}</dt>
           <dd className="truncate text-sm font-semibold tabular-nums lg:text-xl">
             {s.value}
-            {s.unit && <span className="ml-0.5 text-xs font-normal text-muted">{s.unit}</span>}
+            {s.unit && <span className="ml-0.5 text-xs text-muted">{s.unit}</span>}
           </dd>
         </div>
       ))}

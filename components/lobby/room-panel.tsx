@@ -29,7 +29,7 @@ export function RoomPanel() {
           aria-controls="lobby-sheet"
           data-pressed={sheet === "create"}
           onClick={() => toggle("create")}
-          className="px-1 text-sm whitespace-nowrap lg:min-h-16 lg:text-lg"
+          className="px-1 text-sm whitespace-nowrap lg:min-h-16 lg:text-2xl"
         >
           방 만들기
         </Keycap>
@@ -38,11 +38,11 @@ export function RoomPanel() {
           aria-controls="lobby-sheet"
           data-pressed={sheet === "code"}
           onClick={() => toggle("code")}
-          className="px-1 text-sm whitespace-nowrap lg:min-h-16 lg:text-lg"
+          className="px-1 text-sm whitespace-nowrap lg:min-h-16 lg:text-2xl"
         >
           코드로 입장
         </Keycap>
-        <KeycapLink href="/practice" className="px-1 text-sm whitespace-nowrap lg:min-h-16 lg:text-lg">
+        <KeycapLink href="/practice" className="px-1 text-sm whitespace-nowrap lg:min-h-16 lg:text-2xl">
           혼자 연습
         </KeycapLink>
       </div>
@@ -52,7 +52,7 @@ export function RoomPanel() {
           <SketchPanel tone="soft" className="flex flex-col gap-3 p-4 [--sketch-fill:var(--color-bg)] lg:p-6">
             <div className="flex items-center justify-between gap-2">
               <h3 className={`${titleClass} text-2xl`}>{sheet === "create" ? "방 만들기" : "코드로 입장"}</h3>
-              <Keycap size="sm" onClick={() => setSheet(null)} className="min-w-16 pt-3 font-medium">
+              <Keycap size="sm" onClick={() => setSheet(null)} className="min-w-16 pt-3">
                 닫기
               </Keycap>
             </div>
@@ -124,7 +124,7 @@ function RoomRow({ entry }: { entry: LobbyEntry }) {
         <p className="flex min-w-0 items-center gap-1.5">
           <CrownIcon label="방장" className="h-4 w-4 shrink-0 text-muted" />
           <span className="truncate font-semibold lg:text-lg">{entry.hostNickname}</span>
-          <span className="shrink-0 font-mono text-xs text-muted">{entry.code}</span>
+          <span className="shrink-0 font-mono text-plain-xs font-normal text-muted">{entry.code}</span>
         </p>
         <p className="flex items-center gap-3 text-sm text-muted">
           <span className="inline-flex items-center gap-1 tabular-nums">

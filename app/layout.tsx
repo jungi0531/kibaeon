@@ -43,7 +43,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="ko" className={`${hand.variable} ${body.variable} ${code.variable}`}>
-      <body className="flex min-h-dvh flex-col font-sans antialiased">
+      <body className="flex min-h-dvh flex-col font-hand text-base font-bold break-keep antialiased">
         <NicknameGuard />
         <KeycapSound />
         <SiteHeader />

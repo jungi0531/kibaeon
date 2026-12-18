@@ -39,11 +39,11 @@ export function DuelLobby({
         <div className="flex items-center justify-between gap-2">
           <h2 className={`${titleClass} text-3xl lg:text-4xl`}>참가자 {count}/2</h2>
           {onEditNickname ? (
-            <Keycap size="sm" onClick={onEditNickname} className="shrink-0 font-medium">
+            <Keycap size="sm" onClick={onEditNickname} className="shrink-0">
               닉네임 바꾸기
             </Keycap>
           ) : (
-            <KeycapLink href="/me" size="sm" className="shrink-0 font-medium">
+            <KeycapLink href="/me" size="sm" className="shrink-0">
               닉네임 바꾸기
             </KeycapLink>
           )}
@@ -68,7 +68,7 @@ export function DuelLobby({
                   )}
                 </span>
                 <span
-                  className={`shrink-0 rounded-md border-2 px-2 py-0.5 text-sm font-medium ${seat.ready ? "border-fg bg-accent text-fg" : "border-border text-muted"}`}
+                  className={`shrink-0 rounded-md border-2 px-2 py-0.5 text-sm ${seat.ready ? "border-fg bg-accent text-fg" : "border-border text-muted"}`}
                 >
                   {seat.ready ? "준비 완료" : "준비 전"}
                 </span>
@@ -132,7 +132,7 @@ function InviteCard({ code }: { code: string }) {
           <DrawnKeycap key={i} label={ch} mono className="h-11 w-10 text-2xl lg:h-14 lg:w-12 lg:text-3xl" />
         ))}
       </p>
-      <p className="truncate rounded-lg border-2 border-dashed border-border bg-bg px-3 py-2 font-mono text-sm text-muted select-all">{url}</p>
+      <p className="truncate rounded-lg border-2 border-dashed border-border bg-bg px-3 py-2 font-mono text-plain-sm font-normal text-muted select-all">{url}</p>
       <Keycap variant="primary" size="lg" onClick={share} className="w-full">
         {canShare ? "초대 링크 공유" : "초대 링크 복사"}
       </Keycap>
