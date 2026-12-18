@@ -1,5 +1,5 @@
 /**
- * 시리즈(3판 2선승) 설정과 순수 계산. 판 수·선승 수는 모두 여기서 나온다(다른 곳에 2·3을 적지 않는다).
+ * 시리즈(5판 3선승) 설정과 순수 계산. 판 수·선승 수는 모두 여기서 나온다(다른 곳에 2·3을 적지 않는다).
  *
  * - 한 판 = 문장 하나(SENTENCES_PER_ROUND). 1보다 크게 하는 것은 아직 지원하지 않는다:
  *   start 이벤트가 sentenceId 하나만 싣기 때문(늘리려면 프로토콜에 문장 목록을 실어야 한다).
@@ -9,7 +9,7 @@
 import { SENTENCES, type Sentence } from "@/lib/sentences";
 import type { FinishInfo } from "./machine";
 
-export const ROUNDS_TO_WIN = 2;
+export const ROUNDS_TO_WIN = 3;
 export const SENTENCES_PER_ROUND = 1;
 export const BEST_OF = 2 * ROUNDS_TO_WIN - 1;
 

@@ -33,7 +33,7 @@ import {
 } from "./engine";
 import { DEFAULT_BATTERY_MAP, isBatteryMapId } from "./maps";
 import type { IntentTarget } from "./intent";
-import { isBatteryWord } from "./words";
+import { DEFAULT_BATTERY_WORD_PACKS, isBatteryWord, normalizeBatteryWordPacks } from "./words";
 
 type Base = { playerId: string; game: number };
 
@@ -178,6 +178,7 @@ export const parseBatteryGame = (v: unknown): BatteryGame | null => {
     game: v.game,
     hostId: v.hostId,
     mapId: isBatteryMapId(v.mapId) ? v.mapId : DEFAULT_BATTERY_MAP,
+    wordPacks: Array.isArray(v.wordPacks) ? normalizeBatteryWordPacks(v.wordPacks) : [...DEFAULT_BATTERY_WORD_PACKS],
     startAt: v.startAt,
     version: v.version,
     drains: v.drains,

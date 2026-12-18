@@ -3,9 +3,10 @@ import type { CharacterState } from "@/lib/character/pose";
 import type { CharacterId } from "@/lib/characters";
 import { disambiguateNicknames } from "@/lib/duel/nicknames";
 import { isHangulSyllable, SYLLABLE_BASE, JONG } from "@/lib/hangul";
-import { MIN_PLAYERS, isAlive, rankPlayers, type BatteryGame, type ActionRecord, type BatteryPlayer } from "./engine";
+import { FULL_BATTERY, MIN_PLAYERS, isAlive, rankPlayers, type BatteryGame, type ActionRecord, type BatteryPlayer } from "./engine";
 import type { LateNotice } from "./room";
 import { batteryTitles } from "./titles";
+import { serializeWordPacksParam, type BatteryWordPackId } from "./words";
 
 /** playerId → 화면 이름(같은 닉네임은 입장 순으로 "(2)") */
 export const batteryNames = (g: BatteryGame): Map<string, string> =>
@@ -116,7 +117,20 @@ export const resultRows = (g: BatteryGame, meId: string): ResultRow[] => {
   }));
 };
 
-export const batteryInviteUrl = (origin: string, code: string): string => `${origin.replace(/\/+$/, "")}/battery/${code}`;
+export const batteryInviteUrl = (origin: string, code: string, wordPacks?: readonly BatteryWordPackId[]): string => {
+  const base = `${origin.replace(/\/+$/, "")}/battery/${code}`;
+  const param = wordPacks ? serializeWordPacksParam(wordPacks) : null;
+  return param ? `${base}?packs=${encodeURIComponent(param)}` : base;
+};
+
+export const GAUGE_CELLS = 10;
+
+/** 배터리 칸 수를 10칸 비율 게이지 칸 수로 변환(0 → 0, 완충 → 10, 1~14 → 1~9) */
+export const batteryGaugeCells = (battery: number, full = FULL_BATTERY, cells = GAUGE_CELLS): number => {
+  if (battery <= 0) return 0;
+  if (battery >= full) return cells;
+  return Math.max(1, Math.min(cells - 1, Math.round((battery / full) * cells)));
+};
 
 /** 결과 화면 제목 한 줄 */
 export const resultHeadline = (g: BatteryGame, meId: string): string => {

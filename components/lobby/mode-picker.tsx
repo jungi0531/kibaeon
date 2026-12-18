@@ -1,11 +1,12 @@
 "use client";
 
 import { BoltIcon, PeopleIcon } from "@/components/paper/icons";
+import { seriesLabel } from "@/lib/duel/series";
 
 export type RoomMode = "duel" | "battery";
 
 export const ROOM_MODES: readonly { id: RoomMode; label: string; detail: string }[] = [
-  { id: "duel", label: "맞대결", detail: "3판 2선승 · 2명" },
+  { id: "duel", label: "맞대결", detail: `${seriesLabel()} · 2명` },
   { id: "battery", label: "배터리 쟁탈전", detail: "파티전 · 2~4명" },
 ];
 

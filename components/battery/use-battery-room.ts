@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { RESPAWN_MS, dropLeavers, type BatteryGame } from "@/lib/battery/engine";
+import { DEFAULT_BATTERY_WORD_PACKS, normalizeBatteryWordPacks, type BatteryWordPackId } from "@/lib/battery/words";
 import type { IntentPayload } from "@/lib/battery/intent";
 import type { BatteryClaimEvent, BatteryEvent } from "@/lib/battery/protocol";
 import {
@@ -35,7 +36,7 @@ const HOST_TICK_MS = 250;
  * 배터리 방 연결 + 상태. 판정은 방장 클라이언트만 한다(lib/battery/engine.ts):
  * 참가자는 단어를 끝냈을 때만 claim 을 보내고, 방장은 도착 순서대로 판정해 state(또는 그 사람에게 stolen/late)를 보낸다.
  */
-export function useBatteryRoom(code: string, guest: Guest, character: CharacterId) {
+export function useBatteryRoom(code: string, guest: Guest, character: CharacterId, initialWordPacks: readonly BatteryWordPackId[] = DEFAULT_BATTERY_WORD_PACKS) {
   const me = guest.playerId;
   const [state, dispatch] = useReducer(batteryRoomReducer, me, createBatteryRoomState);
   const [connection, setConnection] = useState<ConnectionStatus>("connecting");
@@ -43,6 +44,11 @@ export function useBatteryRoom(code: string, guest: Guest, character: CharacterI
   const roomRef = useRef<BatteryChannel | null>(null);
   const metaRef = useRef<LocalPresence | null>(null);
   const characterRef = useRef(character);
+  const initialPacks = normalizeBatteryWordPacks(initialWordPacks);
+  const initialPacksRef = useRef(initialPacks);
+  useEffect(() => {
+    initialPacksRef.current = initialPacks;
+  }, [initialPacks]);
   const stateRef = useRef(state);
   /** 지금까지 받은(또는 내가 만든) 가장 새 판 상태. 방장은 이걸 기준으로 도착 순서대로 판정한다 */
   const gameRef = useRef<BatteryGame | null>(null);
@@ -101,7 +107,7 @@ export function useBatteryRoom(code: string, guest: Guest, character: CharacterI
 
   const startGame = useCallback(() => {
     const now = Date.now();
-    const event = buildBatteryStart({ ...stateRef.current, game: gameRef.current }, now, Math.random);
+    const event = buildBatteryStart({ ...stateRef.current, game: gameRef.current }, now, Math.random, initialPacksRef.current);
     send(event);
     pendingStartRef.current = pendingBatteryStart(event, now);
   }, [send]);
@@ -279,7 +285,7 @@ export function useBatteryRoom(code: string, guest: Guest, character: CharacterI
     setRematchAsked(game.game);
   }, [me, startGame]);
 
-  return { state, status, connection, isHost: host, canStart: canStartBattery(state), start: startGame, claim, rematch, rematchAsked, sendIntent };
+  return { state, status, connection, isHost: host, canStart: canStartBattery(state), wordPacks: state.game?.wordPacks ?? initialPacks, start: startGame, claim, rematch, rematchAsked, sendIntent };
 }
 
 export type BatteryRoom = ReturnType<typeof useBatteryRoom>;

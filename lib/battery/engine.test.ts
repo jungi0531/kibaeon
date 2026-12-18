@@ -25,7 +25,7 @@ import {
   type BatteryPlayer,
   type RosterEntry,
 } from "./engine";
-import { BATTERY_WORDS } from "./words";
+import { BATTERY_WORDS, getBatteryWordPool } from "./words";
 
 const roster: RosterEntry[] = [
   { playerId: "aaaa-0001", nickname: "철수", character: "mieum" },
@@ -216,8 +216,10 @@ describe("바닥 배터리 줍기", () => {
     expect(next.recentActions.at(-1)).toMatchObject({ kind: "pickup", actorId: B, slotId: 0, delta: 1, batteryKind: "normal", word, at: START + 1_000 });
     expect(next.version).toBe(1);
   });
-  it("급속 +2, 10칸을 넘지 않고 10칸이면 즉시 완충 승리", () => {
-    let g = patch(make(), C, { battery: 9 });
+  it("급속 +2, 15칸을 넘지 않고 15칸이면 즉시 완충 승리", () => {
+    expect(START_BATTERY).toBe(5);
+    expect(FULL_BATTERY).toBe(15);
+    let g = patch(make(), C, { battery: FULL_BATTERY - 1 });
     g = { ...g, slots: [{ ...g.slots[0], kind: "fast" }, g.slots[1]] };
     const next = ok(applyClaim(g, floorClaim(g, C, 0), START + 2_000, zero));
     expect(P(next, C).battery).toBe(FULL_BATTERY);
@@ -471,5 +473,24 @@ describe("최근 행동(recentActions)", () => {
     const next = ok(applyClaim(g, floorClaim(g, B, 0), START + 24_500, zero));
     expect(next.recentActions.map((a) => a.kind)).toEqual(["drain", "drain", "pickup"]);
     expect(next.recentActions.map((a) => a.seq)).toEqual([1, 2, 3]);
+  });
+});
+
+describe("단어 모음(wordPacks)", () => {
+  it("선택한 단어 모음에서만 초기 단어·공격 교체 단어·리스폰 단어가 나오고 청구도 통과한다", () => {
+    const idiomPool = new Set(getBatteryWordPool(["idiom"]));
+    const g = createBatteryGame({ game: 1, hostId: A, startAt: START, roster, rng: zero, wordPacks: ["idiom"] });
+    expect(g.wordPacks).toEqual(["idiom"]);
+    for (const p of g.players) expect(idiomPool.has(p.attackWord!)).toBe(true);
+    for (const s of g.slots) expect(idiomPool.has(s.word!)).toBe(true);
+
+    // 공격 성공 시 새 단어도 사자성어 풀에서
+    const afterAtk = ok(applyClaim(g, attackClaim(g, A, B), START + 1_000, zero));
+    expect(idiomPool.has(P(afterAtk, B).attackWord!)).toBe(true);
+
+    // 바닥 줍기 후 리스폰 단어도 사자성어 풀에서
+    const afterPick = ok(applyClaim(afterAtk, floorClaim(afterAtk, A, 0), START + 1_500, zero));
+    const afterRespawn = tickRespawns(afterPick, START + 1_500 + RESPAWN_MS, zero);
+    expect(idiomPool.has(afterRespawn.slots[0].word!)).toBe(true);
   });
 });

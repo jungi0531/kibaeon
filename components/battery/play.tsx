@@ -14,6 +14,7 @@ import { isAlive, playerOf, type BatteryGame } from "@/lib/battery/engine";
 import { matchWord, type WordMatch } from "@/lib/battery/match";
 import { batteryPhase, drainCountdown, hostNowOf, myTargets, showLate } from "@/lib/battery/room";
 import { batteryNames, lateMessage, opponentsOf, startCountdownSeconds } from "@/lib/battery/view";
+import { batteryWordPackLabels } from "@/lib/battery/words";
 import { countJamo } from "@/lib/hangul";
 import { Arena } from "./arena";
 import type { BatteryRoom } from "./use-battery-room";
@@ -108,9 +109,18 @@ function TopBar({ game, hostNow, countdown }: { game: BatteryGame; hostNow: numb
   const next = drainCountdown(game, hostNow);
   const urgent = countdown === null && next.seconds <= 3;
   const label = next.kind === "drain" ? `다음 방전 ${next.seconds}초` : `끝까지 ${next.seconds}초`;
+  const packLabel = batteryWordPackLabels(game.wordPacks).join(" · ");
   return (
     <div className="relative flex h-7 items-center justify-between gap-2 rounded-lg border-2 border-border bg-surface px-2 lg:h-11 lg:px-5">
-      <span className="font-hand text-base leading-none lg:text-2xl">배터리 쟁탈전</span>
+      <span className="flex min-w-0 items-center gap-1.5 lg:gap-2.5">
+        <span className="shrink-0 font-hand text-base leading-none lg:text-2xl">배터리 쟁탈전</span>
+        <span
+          data-testid="battery-word-packs"
+          className="truncate rounded-full border border-border bg-bg px-1.5 py-0.5 text-[10px] leading-none font-semibold text-muted lg:px-2.5 lg:py-1 lg:text-xs"
+        >
+          {packLabel}
+        </span>
+      </span>
       {countdown !== null && (
         <p
           role="status"

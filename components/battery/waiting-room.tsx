@@ -10,7 +10,8 @@ import { SketchPanel } from "@/components/paper/sketch-panel";
 import { titleClass } from "@/components/ui";
 import { DEFAULT_CHARACTER, characterById } from "@/lib/characters";
 import { disambiguateNicknames } from "@/lib/duel/nicknames";
-import { MAX_PLAYERS } from "@/lib/battery/engine";
+import { FULL_BATTERY, MAX_PLAYERS } from "@/lib/battery/engine";
+import { batteryWordPackLabels, type BatteryWordPackId } from "@/lib/battery/words";
 import { hostOfRoom, seatedMembers } from "@/lib/battery/room";
 import { batteryInviteUrl, waitingHint } from "@/lib/battery/view";
 import type { BatteryRoom } from "./use-battery-room";
@@ -25,12 +26,20 @@ export function BatteryWaiting({ code, room }: { code: string; room: BatteryRoom
 
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_1.2fr] lg:gap-8">
-      <InviteCard code={code} />
+      <InviteCard code={code} wordPacks={room.wordPacks} />
 
       <SketchPanel className="flex flex-col gap-4 p-5 lg:p-8">
-        <h2 className={`${titleClass} text-3xl lg:text-4xl`}>
-          참가자 {seats.length}/{MAX_PLAYERS}
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className={`${titleClass} text-3xl lg:text-4xl`}>
+            참가자 {seats.length}/{MAX_PLAYERS}
+          </h2>
+          <span
+            data-testid="battery-word-packs"
+            className="inline-flex items-center rounded-full border-2 border-border bg-bg px-2.5 py-0.5 text-xs font-semibold text-fg lg:text-sm"
+          >
+            {batteryWordPackLabels(room.wordPacks).join(" · ")}
+          </span>
+        </div>
         <ul className="grid grid-cols-2 gap-2 lg:gap-3">
           {seats.map((m) => (
             <SketchPanel
@@ -77,16 +86,16 @@ export function BatteryWaiting({ code, room }: { code: string; room: BatteryRoom
           {waitingHint({ seated: seats.length, isHost })}
         </p>
         <p className="text-xs text-muted">
-          바닥에 떨어진 배터리 단어를 먼저 치면 내 배터리가 차요(급속은 +2). 상대 카드의 단어를 치면 그 사람 배터리가 한 칸 빠져요. 10칸이면 완충 승리, 0칸이면 방전!
+          바닥에 떨어진 배터리 단어를 먼저 치면 내 배터리가 차요(급속은 +2). 상대 카드의 단어를 치면 그 사람 배터리가 한 칸 빠져요. {FULL_BATTERY}칸이면 완충 승리, 0칸이면 방전!
         </p>
       </SketchPanel>
     </div>
   );
 }
 
-function InviteCard({ code }: { code: string }) {
+function InviteCard({ code, wordPacks }: { code: string; wordPacks: readonly BatteryWordPackId[] }) {
   const [message, setMessage] = useState("");
-  const url = batteryInviteUrl(typeof window === "undefined" ? "" : window.location.origin, code);
+  const url = batteryInviteUrl(typeof window === "undefined" ? "" : window.location.origin, code, wordPacks);
 
   const copy = async () => {
     try {

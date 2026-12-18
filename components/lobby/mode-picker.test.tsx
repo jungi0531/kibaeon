@@ -3,10 +3,11 @@ import { describe, expect, it } from "vitest";
 import { ModePicker, ROOM_MODES, joinPathFor } from "./mode-picker";
 
 describe("방 모드 선택", () => {
-  it("맞대결(3판 2선승·2명)과 배터리 쟁탈전(2~4명)", () => {
+  it("맞대결(5판 3선승·2명)과 배터리 쟁탈전(2~4명)", () => {
     expect(ROOM_MODES.map((m) => m.id)).toEqual(["duel", "battery"]);
     expect(ROOM_MODES[0].label).toBe("맞대결");
-    expect(ROOM_MODES[0].detail).toContain("3판 2선승");
+    expect(ROOM_MODES[0].detail).toContain("5판 3선승");
+    expect(ROOM_MODES[0].detail).not.toContain("3판 2선승");
     expect(ROOM_MODES[1].label).toBe("배터리 쟁탈전");
     expect(JSON.stringify(ROOM_MODES)).not.toMatch(/1\s*:\s*1|1대1/);
   });

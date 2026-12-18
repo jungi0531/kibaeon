@@ -7,7 +7,9 @@ import { batteryRoomReducer, createBatteryRoomState, type BatteryRoomState, type
 import type { PresenceMeta } from "@/lib/duel/protocol";
 import { BatteryCodeFields } from "./battery-entry";
 import { FloorSlots } from "./arena-labels";
-import { MatchedWord } from "./parts";
+import { GAUGE_CELLS, batteryGaugeCells } from "@/lib/battery/view";
+import { BatteryCount, BatteryGauge, MatchedWord } from "./parts";
+import { WordPackPicker } from "./word-pack-picker";
 import { BatteryPlay } from "./play";
 import { BatteryResult } from "./result";
 import type { BatteryRoom } from "./use-battery-room";
@@ -48,6 +50,7 @@ const roomOf = (meId: string, game: BatteryGame | null, extra: Partial<BatteryRo
     connection: "connected",
     isHost: meId === A.playerId,
     canStart: meId === A.playerId,
+    wordPacks: game?.wordPacks ?? ["daily"],
     start: () => {},
     claim: () => {},
     rematch: () => {},
@@ -345,5 +348,38 @@ describe("문구·잔재 규칙", () => {
   it("다른 게임 이름이 남아 있지 않다", () => {
     const banned = [["tu", "be"].join(""), ["튜", "브"].join(""), ["풍", "덩"].join("")];
     for (const f of files) for (const word of banned) expect(readFileSync(f, "utf8").toLowerCase(), f).not.toContain(word);
+  });
+});
+
+describe("배터리 15칸 비율 게이지 & 단어 모음 UI", () => {
+  it("batteryGaugeCells: 0→0, 1~14→1~9, 15→10 (모바일 10칸 고정)", () => {
+    expect(GAUGE_CELLS).toBe(10);
+    expect(batteryGaugeCells(0)).toBe(0);
+    expect(batteryGaugeCells(1)).toBe(1);
+    expect(batteryGaugeCells(5)).toBe(3);
+    expect(batteryGaugeCells(14)).toBe(9);
+    expect(batteryGaugeCells(15)).toBe(10);
+    const html = renderToStaticMarkup(<BatteryGauge battery={5} />);
+    expect(html).toContain('data-filled="3"');
+    const countHtml = renderToStaticMarkup(<BatteryCount playerId="a" battery={5} />);
+    expect(text(countHtml)).toContain("5/15");
+  });
+
+  it("WordPackPicker: 4종 체크박스, 선택한 팩만 checked", () => {
+    const html = renderToStaticMarkup(<WordPackPicker value={["idiom", "cs"]} onChange={() => {}} />);
+    expect(html).toContain("일상");
+    expect(html).toContain("사자성어");
+    expect(html).toContain("CS·IT");
+    expect(html).toContain("시사·경제");
+    expect(tagOf(html, "word-pack-idiom")).toContain("data-checked");
+    expect(tagOf(html, "word-pack-cs")).toContain("data-checked");
+    expect(tagOf(html, "word-pack-daily")).not.toContain("data-checked");
+  });
+
+  it("경기 화면 상단 바에 현재 단어 모음 라벨이 표시된다", () => {
+    const g = createBatteryGame({ game: 1, hostId: A.playerId, startAt: START, roster: [A, B, C].map((m) => ({ playerId: m.playerId, nickname: m.nickname, character: "mieum" as const })), rng: () => 0, wordPacks: ["idiom", "cs"] });
+    const html = renderToStaticMarkup(<BatteryPlay room={roomOf(A.playerId, g)} now={START + 1_000} />);
+    expect(html).toContain('data-testid="battery-word-packs"');
+    expect(html).toContain("사자성어 · CS·IT");
   });
 });

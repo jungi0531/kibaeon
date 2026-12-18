@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { parseWordPacksParam } from "@/lib/battery/words";
 import { isValidRoomCode, normalizeRoomCode } from "@/lib/duel/room-code";
 import { SITE_NAME } from "@/lib/site/site";
 import { BatteryRoomClient } from "./room-client";
@@ -17,9 +18,16 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function BatteryRoomPage({ params }: { params: Promise<{ code: string }> }) {
-  const { code } = await params;
+export default async function BatteryRoomPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ code: string }>;
+  searchParams: Promise<{ packs?: string | string[] }>;
+}) {
+  const [{ code }, { packs }] = await Promise.all([params, searchParams]);
   const normalized = normalizeRoomCode(decodeURIComponent(code));
   if (!isValidRoomCode(normalized)) notFound();
-  return <BatteryRoomClient code={normalized} />;
+  const initialWordPacks = parseWordPacksParam(packs);
+  return <BatteryRoomClient code={normalized} initialWordPacks={initialWordPacks} />;
 }

@@ -15,20 +15,25 @@ import { useAuth } from "@/components/use-auth";
 import { withPreview } from "@/lib/auth/preview";
 import { welcomeHref } from "@/lib/auth/welcome";
 import { saveNickname } from "@/lib/duel/guest-store";
+import { DEFAULT_BATTERY_WORD_PACKS, serializeWordPacksParam, type BatteryWordPackId } from "@/lib/battery/words";
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode, ROOM_CODE_LENGTH } from "@/lib/duel/room-code";
+import { WordPackPicker } from "./word-pack-picker";
 
-function useCreateBatteryRoom() {
+function useCreateBatteryRoom(wordPacks: readonly BatteryWordPackId[]) {
   const router = useRouter();
   return (nickname: string) => {
     saveNickname(nickname);
-    router.push(`/battery/${generateRoomCode()}`);
+    const code = generateRoomCode();
+    const param = serializeWordPacksParam(wordPacks);
+    router.push(param ? `/battery/${code}?packs=${encodeURIComponent(param)}` : `/battery/${code}`);
   };
 }
 
 export function BatteryCreateForm() {
   const guest = useGuest();
   const auth = useAuth();
-  const create = useCreateBatteryRoom();
+  const [wordPacks, setWordPacks] = useState<BatteryWordPackId[]>(() => [...DEFAULT_BATTERY_WORD_PACKS]);
+  const create = useCreateBatteryRoom(wordPacks);
 
   if (guest === undefined || auth.status === "loading") return <p className="text-sm text-muted">불러오는 중…</p>;
 
@@ -47,6 +52,7 @@ export function BatteryCreateForm() {
     const nickname = auth.nickname;
     return (
       <div className="flex flex-col gap-3">
+        <WordPackPicker value={wordPacks} onChange={setWordPacks} />
         <p className="text-sm">
           <span className="font-semibold">{nickname}</span> 닉네임으로 함께해요.{" "}
           <Link href={withPreview("/me", auth.preview)} className="text-muted underline underline-offset-4 hover:text-fg">
@@ -61,7 +67,10 @@ export function BatteryCreateForm() {
   }
 
   return (
-    <NicknameForm key={guest?.nickname ?? ""} initial={guest?.nickname ?? ""} submitLabel="배터리 방 만들기" testId="battery-create" onSubmit={create} />
+    <div className="flex flex-col gap-3">
+      <WordPackPicker value={wordPacks} onChange={setWordPacks} />
+      <NicknameForm key={guest?.nickname ?? ""} initial={guest?.nickname ?? ""} submitLabel="배터리 방 만들기" testId="battery-create" onSubmit={create} />
+    </div>
   );
 }
 

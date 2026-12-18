@@ -10,7 +10,7 @@ import { MIRROR, PIVOT, VIEWBOX } from "@/components/character/keycap-character/
 import { Arm, BlinkEyes, KeycapBody, Leg, MOUTHS } from "@/components/character/keycap-character/parts";
 import { FULL_BATTERY } from "@/lib/battery/engine";
 import type { WordMatch } from "@/lib/battery/match";
-import { powerLevel } from "@/lib/battery/view";
+import { GAUGE_CELLS, batteryGaugeCells, powerLevel } from "@/lib/battery/view";
 import type { CharacterId } from "@/lib/characters";
 
 /** 단어: 맞은 글자는 진하게 칠하고, 조합 중인 다음 글자는 점선 밑줄("입력 중") */
@@ -44,14 +44,15 @@ export const wordCardClass = (matched: boolean, fast = false) =>
         : "border-border bg-surface"
   }`;
 
-/** 배터리 10칸 게이지. 칸이 차면 통통 커지고, 빠지면 툭 작아진다. 저전력이면 위험 색 */
+/** 배터리 10칸 비율 게이지(0~15칸을 10칸에 매핑). 칸이 차면 통통 커지고, 빠지면 툭 작아진다. 저전력이면 위험 색 */
 export function BatteryGauge({ battery, className = "", cellClass = "h-2 w-1.5 lg:h-3 lg:w-2.5" }: { battery: number; className?: string; cellClass?: string }) {
   const reduced = useReducedMotion() ?? false;
   const low = powerLevel(battery) === "low";
+  const filledCount = batteryGaugeCells(battery);
   return (
-    <span aria-hidden className={`inline-flex items-end gap-[2px] ${className}`}>
-      {Array.from({ length: FULL_BATTERY }, (_, i) => {
-        const filled = i < battery;
+    <span aria-hidden data-testid="battery-gauge" data-filled={filledCount} className={`inline-flex items-end gap-[2px] ${className}`}>
+      {Array.from({ length: GAUGE_CELLS }, (_, i) => {
+        const filled = i < filledCount;
         return (
           <motion.span
             key={i}
@@ -66,7 +67,7 @@ export function BatteryGauge({ battery, className = "", cellClass = "h-2 w-1.5 l
   );
 }
 
-/** 칸 숫자 "5/10" (헤드리스 확인용 data-player) */
+/** 칸 숫자 "5/15" (헤드리스 확인용 data-player) */
 export function BatteryCount({ playerId, battery, className = "" }: { playerId: string; battery: number; className?: string }) {
   return (
     <span className={`font-sans font-semibold tabular-nums ${className}`}>

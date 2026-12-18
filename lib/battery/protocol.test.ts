@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyClaim, createBatteryGame, type BatteryGame } from "./engine";
+import { FULL_BATTERY, applyClaim, createBatteryGame, type BatteryGame } from "./engine";
 import { BATTERY_BROADCAST_EVENT, batteryChannelName, parseBatteryEvent, parseBatteryGame, type BatteryEvent } from "./protocol";
 
 const A = "aaaa-0001";
@@ -48,7 +48,8 @@ describe("판 상태 검증(parseBatteryGame)", () => {
 
   it("칸 수 범위·인원·단어 목록 밖·중복 단어는 거절", () => {
     const g = make();
-    expect(parseBatteryGame({ ...g, players: g.players.map((p) => ({ ...p, battery: 11 })) })).toBeNull();
+    expect(parseBatteryGame({ ...g, players: g.players.map((p) => ({ ...p, battery: FULL_BATTERY })) })).not.toBeNull();
+    expect(parseBatteryGame({ ...g, players: g.players.map((p) => ({ ...p, battery: FULL_BATTERY + 1 })) })).toBeNull();
     expect(parseBatteryGame({ ...g, players: g.players.map((p) => ({ ...p, battery: -1 })) })).toBeNull();
     expect(parseBatteryGame({ ...g, players: g.players.slice(0, 1) })).toBeNull();
     expect(parseBatteryGame({ ...g, players: g.players.map((p, i) => (i === 0 ? { ...p, attackWord: "없는말말" } : p)) })).toBeNull();
@@ -167,5 +168,16 @@ describe("이벤트 검증(parseBatteryEvent)", () => {
     expect(parseBatteryEvent({ type: "sync", playerId: B, game: -1 })).toBeNull();
     expect(parseBatteryEvent({ type: "stolen", playerId: A, game: 1, to: B, word: g.slots[0].word })).toBeNull();
     expect(parseBatteryEvent(null)).toBeNull();
+  });
+});
+
+describe("wordPacks 직렬화·폴백", () => {
+  it("wordPacks 를 그대로 살리고, 없거나 이상하면 ['daily'] 폴백", () => {
+    const g = createBatteryGame({ game: 1, hostId: A, startAt: 1000, roster: [{ playerId: A, nickname: "철수", character: "mieum" }, { playerId: B, nickname: "영희", character: "ieung" }], rng: () => 0, wordPacks: ["idiom", "cs"] });
+    expect(parseBatteryGame(g)?.wordPacks).toEqual(["idiom", "cs"]);
+    const legacy = { ...g } as Record<string, unknown>;
+    delete legacy.wordPacks;
+    expect(parseBatteryGame(legacy)?.wordPacks).toEqual(["daily"]);
+    expect(parseBatteryGame({ ...g, wordPacks: ["nope"] })?.wordPacks).toEqual(["daily"]);
   });
 });

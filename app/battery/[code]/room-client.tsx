@@ -18,6 +18,7 @@ import { useDisplayClock } from "@/components/use-display-clock";
 import { needsNicknameSetup, signedInProfile } from "@/lib/auth/state";
 import { batteryPhase, drainCountdown, hostNowOf, showLate, type BatteryPhase } from "@/lib/battery/room";
 import { startCountdownSeconds } from "@/lib/battery/view";
+import { DEFAULT_BATTERY_WORD_PACKS, type BatteryWordPackId } from "@/lib/battery/words";
 import { saveNickname } from "@/lib/duel/guest-store";
 import { effectiveGuest, type Guest } from "@/lib/duel/identity";
 
@@ -27,7 +28,7 @@ const playShell = "mx-auto flex flex-1 w-full max-w-md flex-col gap-2 px-3 pt-2 
 
 const IN_GAME: readonly BatteryPhase[] = ["countdown", "playing", "watching"];
 
-export function BatteryRoomClient({ code }: { code: string }) {
+export function BatteryRoomClient({ code, initialWordPacks = DEFAULT_BATTERY_WORD_PACKS }: { code: string; initialWordPacks?: readonly BatteryWordPackId[] }) {
   const storedGuest = useGuest();
   const auth = useAuth();
   const profile = signedInProfile(auth);
@@ -65,12 +66,12 @@ export function BatteryRoomClient({ code }: { code: string }) {
     );
   }
 
-  return <BatterySession code={code} guest={guest} title={title} />;
+  return <BatterySession code={code} guest={guest} title={title} initialWordPacks={initialWordPacks} />;
 }
 
-function BatterySession({ code, guest, title }: { code: string; guest: Guest; title: string }) {
+function BatterySession({ code, guest, title, initialWordPacks }: { code: string; guest: Guest; title: string; initialWordPacks: readonly BatteryWordPackId[] }) {
   const character = useCharacter();
-  const room = useBatteryRoom(code, guest, character);
+  const room = useBatteryRoom(code, guest, character, initialWordPacks);
   const { state, status, connection } = room;
   const game = state.game;
 

@@ -25,6 +25,9 @@ const rec = (round: number, winnerId: string | null, byForfeit = false): RoundRe
 describe("시리즈 설정", () => {
   it("판 수는 선승 수에서 나온다(best-of = 2×선승−1)", () => {
     expect(BEST_OF).toBe(2 * ROUNDS_TO_WIN - 1);
+    expect(ROUNDS_TO_WIN).toBe(3);
+    expect(BEST_OF).toBe(5);
+    expect(seriesLabel()).toBe("5판 3선승");
     expect(seriesLabel()).toBe(`${BEST_OF}판 ${ROUNDS_TO_WIN}선승`);
   });
 

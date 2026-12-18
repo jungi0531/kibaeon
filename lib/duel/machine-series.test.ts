@@ -84,10 +84,12 @@ describe("판이 끝나면", () => {
 
   it("한 판씩 나눠 가지면 마지막 판까지 간다", () => {
     let s = winRound(firstRound(), A.playerId, 20_000);
-    s = winRound(nextRound(s, 4, 30_000), B.playerId, 35_000);
-    expect(s.phase).toBe("between");
-    expect(seriesOutcome(s)).toEqual({ kind: "none" });
-    s = winRound(nextRound(s, 5, 40_000), B.playerId, 45_000);
+    for (let i = 1; i < ROUNDS_TO_WIN; i++) {
+      s = winRound(nextRound(s, 3 + i, 30_000 * i), B.playerId, 30_000 * i + 5000);
+      expect(s.phase).toBe("between");
+      expect(seriesOutcome(s)).toEqual({ kind: "none" });
+    }
+    s = winRound(nextRound(s, 20, 100_000), B.playerId, 105_000);
     expect(s.phase).toBe("finished");
     expect(seriesOutcome(s)).toMatchObject({ winnerId: B.playerId });
   });
@@ -148,7 +150,9 @@ describe("다음 판 시작(호스트만)", () => {
 
   it("그렇게 닫은 판으로 시리즈가 끝나면 start 는 무시", () => {
     let s = winRound(firstRound(B.playerId), A.playerId, 20_000);
-    s = run(nextRound(s, 4, 30_000), finish(A.playerId, 1, 5000, 35_000), start(2, 9, 48_000));
+    for (let i = 1; i < ROUNDS_TO_WIN - 1; i++) s = winRound(nextRound(s, 3 + i, 30_000 * i), A.playerId, 30_000 * i + 5000);
+    const last = ROUNDS_TO_WIN - 1;
+    s = run(nextRound(s, 10, 90_000), finish(A.playerId, last, 5000, 95_000), start(ROUNDS_TO_WIN, 19, 108_000));
     expect(s.phase).toBe("finished");
     expect(seriesOutcome(s)).toMatchObject({ winnerId: A.playerId });
   });
@@ -223,32 +227,34 @@ describe("시리즈 중 이탈", () => {
 });
 
 describe("바로 재대결", () => {
+  const LAST = ROUNDS_TO_WIN - 1;
+  const NEXT = ROUNDS_TO_WIN;
   it("둘 다 누르면 호스트가 바로 새 시리즈를 시작한다(대기실을 거치지 않음)", () => {
-    let s = run(seriesWonByA(), rematch(B.playerId, 1, 100_000));
+    let s = run(seriesWonByA(), rematch(B.playerId, LAST, 100_000));
     expect(hostStartRound(s)).toBeNull();
-    s = run(s, rematch(A.playerId, 1, 100_100));
+    s = run(s, rematch(A.playerId, LAST, 100_100));
     expect(s.phase).toBe("finished");
-    expect(hostStartRound(s)).toBe(2);
+    expect(hostStartRound(s)).toBe(NEXT);
     expect(hostStartDelay(s, 100_100)).toBe(0);
-    s = run(s, start(2, 20, 104_000));
-    expect(s).toMatchObject({ phase: "countdown", round: 2, sentenceId: 20, rounds: [], rematchBy: [], rematchSince: null, forfeitBy: null });
+    s = run(s, start(NEXT, 20, 104_000));
+    expect(s).toMatchObject({ phase: "countdown", round: NEXT, sentenceId: 20, rounds: [], rematchBy: [], rematchSince: null, forfeitBy: null });
     expect(s.roster.map((r) => r.playerId)).toEqual([A.playerId, B.playerId]);
   });
 
   it("상대(호스트 아님)도 start 를 받아 같이 들어간다", () => {
-    const s = run(seriesWonByA(B.playerId), rematch(B.playerId, 1), rematch(A.playerId, 1), start(2, 20, 104_000));
-    expect(s).toMatchObject({ phase: "countdown", round: 2, rounds: [] });
+    const s = run(seriesWonByA(B.playerId), rematch(B.playerId, LAST), rematch(A.playerId, LAST), start(NEXT, 20, 104_000));
+    expect(s).toMatchObject({ phase: "countdown", round: NEXT, rounds: [] });
   });
 
   it("둘 다 누르기 전의 start, 호스트가 아닌 사람의 start 는 무시", () => {
-    const one = run(seriesWonByA(), rematch(A.playerId, 1));
-    expect(run(one, start(2, 20, 104_000)).phase).toBe("finished");
-    const both = run(seriesWonByA(), rematch(A.playerId, 1), rematch(B.playerId, 1));
-    expect(run(both, start(2, 20, 104_000, B.playerId)).phase).toBe("finished");
+    const one = run(seriesWonByA(), rematch(A.playerId, LAST));
+    expect(run(one, start(NEXT, 20, 104_000)).phase).toBe("finished");
+    const both = run(seriesWonByA(), rematch(A.playerId, LAST), rematch(B.playerId, LAST));
+    expect(run(both, start(NEXT, 20, 104_000, B.playerId)).phase).toBe("finished");
   });
 
   it("15초 동안 상대가 안 누르면 시간 초과", () => {
-    let s = run(seriesWonByA(), rematch(A.playerId, 1, 100_000));
+    let s = run(seriesWonByA(), rematch(A.playerId, LAST, 100_000));
     expect(s.rematchSince).toBe(100_000);
     s = run(s, tick(100_000 + REMATCH_TIMEOUT_MS - 1));
     expect(s.rematchTimedOut).toBe(false);
@@ -262,15 +268,15 @@ describe("바로 재대결", () => {
   });
 
   it("기다리는 중 상대가 나가면 결과 화면에 남아 바로 알린다", () => {
-    const s = run(seriesWonByA(), rematch(A.playerId, 1, 100_000), presence([A], 100_500));
+    const s = run(seriesWonByA(), rematch(A.playerId, LAST, 100_000), presence([A], 100_500));
     expect(s.phase).toBe("finished");
     expect(opponentAvailable(s)).toBe(false);
     expect(hostStartRound(s)).toBeNull();
   });
 
   it("대기실로 가기: 라운드 +1, 시리즈 초기화", () => {
-    const s = run(seriesWonByA(), rematch(A.playerId, 1, 100_000), tick(200_000), { type: "toLobby" });
-    expect(s).toMatchObject({ phase: "lobby", round: 2, rounds: [], roster: [], rematchBy: [], rematchSince: null, rematchTimedOut: false });
+    const s = run(seriesWonByA(), rematch(A.playerId, LAST, 100_000), tick(200_000), { type: "toLobby" });
+    expect(s).toMatchObject({ phase: "lobby", round: NEXT, rounds: [], roster: [], rematchBy: [], rematchSince: null, rematchTimedOut: false });
   });
 
   it("대기실로 가기는 결과 화면에서만", () => {

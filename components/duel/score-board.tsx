@@ -38,7 +38,7 @@ function Marks({ marks, align }: { marks: RoundMark[]; align: "start" | "end" })
 
 /**
  * caption: 점수 위 문구(view.scoreCaption — 경기 중 "N라운드", 판 사이 "지금 점수", 끝나면 "최종 점수").
- * dense: 모바일(lg 미만)에서는 "N라운드 · 1 : 0 · 3판 2선승" 한 줄로(경기 중 입력창을 키보드 위에 두려고). 이름은 트랙에 있다
+ * dense: 모바일(lg 미만)에서는 "N라운드 · 1 : 0 · 5판 3선승" 한 줄로(경기 중 입력창을 키보드 위에 두려고). 이름은 트랙에 있다
  */
 export function ScoreBoard({
   sides,

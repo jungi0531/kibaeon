@@ -1,7 +1,7 @@
 /**
  * 배터리 쟁탈전 규칙 (순수). 방장 클라이언트가 이 함수들로 상태를 바꾸고 state 로 알린다.
  *
- * - 시작 5칸. 10칸(완충)에 먼저 닿으면 즉시 승리, 0칸이면 방전 탈락(관전), 혼자 남으면 최후 1인 승리.
+ * - 시작 5칸. 15칸(완충)에 먼저 닿으면 즉시 승리, 0칸이면 방전 탈락(관전), 혼자 남으면 최후 1인 승리.
  * - 공용 바닥 배터리 2개(slotId 0·1): 모두가 같은 단어를 보고 먼저 친 사람이 줍는다. 일반 +1칸, 급속 +2칸.
  *   주운 슬롯은 RESPAWN_MS 동안 비워 두었다가 새 단어·새 spawnId 로 다시 떨어진다(tickRespawns).
  * - 생존자마다 방전 공격 단어 1개: 다른 생존자가 치면 그 사람 -1칸, 단어 교체.
@@ -16,10 +16,10 @@
 import type { CharacterId } from "@/lib/characters";
 import { toJamo } from "@/lib/hangul";
 import type { BatteryMapId } from "./maps";
-import { BATTERY_WORDS } from "./words";
+import { BATTERY_WORDS, DEFAULT_BATTERY_WORD_PACKS, getBatteryWordPool, isBatteryWord, normalizeBatteryWordPacks, type BatteryWordPackId } from "./words";
 
 export const START_BATTERY = 5;
-export const FULL_BATTERY = 10;
+export const FULL_BATTERY = 15;
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 4;
 /** start 신호 뒤 카운트다운 */
@@ -104,6 +104,8 @@ export interface BatteryGame {
   game: number;
   /** 이 판의 아레나 배경 맵(방장이 시작 때 고른다) */
   mapId: BatteryMapId;
+  /** 이 판에서 쓰는 단어 모음(방장이 시작 때 정해 방 전체 동기화) */
+  wordPacks: BatteryWordPackId[];
   hostId: string;
   /** 경기 시작 시각(방장 시계). 방전은 이 시각부터 센다 */
   startAt: number;
@@ -241,6 +243,7 @@ export const createBatteryGame = ({
   roster,
   rng,
   mapId = "desk",
+  wordPacks = DEFAULT_BATTERY_WORD_PACKS,
 }: {
   game: number;
   hostId: string;
@@ -249,11 +252,15 @@ export const createBatteryGame = ({
   rng: Rng;
   /** 아레나 배경 맵. 없으면 기본 맵(desk) */
   mapId?: BatteryMapId;
+  /** 단어 모음(복수 선택). 없으면 기본 일상(daily) */
+  wordPacks?: readonly BatteryWordPackId[];
 }): BatteryGame => {
+  const packs = normalizeBatteryWordPacks(wordPacks);
+  const pool = getBatteryWordPool(packs);
   const used = new Set<string>();
   const initials = new Set<string>();
   const take = () => {
-    const word = pickFreshWord(used, initials, rng);
+    const word = pickFreshWord(used, initials, rng, pool);
     used.add(word);
     initials.add(initialOf(word));
     return word;
@@ -277,6 +284,7 @@ export const createBatteryGame = ({
     game,
     hostId,
     mapId,
+    wordPacks: packs,
     startAt,
     version: 0,
     drains: 0,
@@ -360,7 +368,7 @@ export const advanceGame = (g: BatteryGame, now: number): BatteryGame => {
 // 리스폰
 
 const spawnInto = (g: BatteryGame, slotId: SlotId, rng: Rng): BatteryGame => {
-  const word = pickFreshWord(blockedWords(g), screenInitials(g), rng);
+  const word = pickFreshWord(blockedWords(g), screenInitials(g), rng, getBatteryWordPool(g.wordPacks));
   const other = g.slots[slotId === 0 ? 1 : 0];
   const kind = spawnKind({ sinceFast: g.sinceFast, otherFast: other.word !== null && other.kind === "fast", rng });
   const spawnId = g.spawnCount + 1;
@@ -430,7 +438,7 @@ const attack = (g: BatteryGame, by: string, target: BatteryPlayer, at: number, r
     return checkSurvival(next, at);
   }
   // 새 단어는 바꾸기 전 단어(최근 단어에 들어감)와 화면 단어를 모두 피하고, 남는 화면 단어와 첫 초성이 겹치지 않게
-  const fresh = pickFreshWord(blockedWords(next), screenInitials(next, word), rng);
+  const fresh = pickFreshWord(blockedWords(next), screenInitials(next, word), rng, getBatteryWordPool(next.wordPacks));
   return replacePlayer(next, target.playerId, (p) => ({ ...p, battery: p.battery - 1, attackWord: fresh }));
 };
 
@@ -482,7 +490,7 @@ const judgeFloor = (g: BatteryGame, me: BatteryPlayer, claim: Extract<ClaimInput
  * 성공하면 버전이 오른 새 상태.
  */
 export const applyClaim = (g: BatteryGame, claim: ClaimInput, now: number, rng: Rng): ClaimResult => {
-  if (now < g.startAt || !BATTERY_WORDS.includes(claim.word)) return INVALID;
+  if (now < g.startAt || !isBatteryWord(claim.word)) return INVALID;
   if (!playerOf(g, claim.playerId)) return INVALID;
   const current = advanceGame(g, now);
   if (current.endedAt !== null) return LATE;
