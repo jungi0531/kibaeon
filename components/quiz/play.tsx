@@ -13,7 +13,8 @@ import { disambiguateNicknames } from "@/lib/duel/nicknames";
 import { HINT_STEPS_MS, revealedHintCount, scoreForAnswer } from "@/lib/quiz/chosung";
 import { QUESTION_MS } from "@/lib/quiz/config";
 import { formatElapsedSec } from "@/lib/quiz/view";
-import { playQuizRevealSound } from "@/lib/sound";
+import { playQuizRevealSound, quizCountdownSnapshot } from "@/lib/sound";
+import { useCountdownSound } from "@/components/use-countdown-sound";
 import { RevealTiles } from "./reveal-tiles";
 import { useQuizInput } from "./use-quiz-input";
 import type { QuizRoom } from "./use-quiz-room";
@@ -40,6 +41,8 @@ export function QuizPlay({ room, now }: { room: QuizRoom; now: number }) {
   const hintCount = revealedHintCount(elapsedMs);
 
   const countdownSec = Math.max(1, Math.ceil((game.startedAt - hostNow) / 1000));
+  // 경기 시작 카운트다운 효과음: 화면 숫자와 같은 countdownSec, 판 구분은 게임 번호(문제 사이 reveal 에서는 울리지 않음)
+  useCountdownSound(quizCountdownSnapshot({ game: game.game, phase: game.phase, seconds: countdownSec }));
 
   // 정답 공개 진입 시 4연음 '뜬-뜬-뜬-뜬!' 효과음 1회 재생
   const lastSoundKeyRef = useRef<string | null>(null);

@@ -5,6 +5,7 @@ import { SketchPanel } from "@/components/paper/sketch-panel";
 import { SentenceView } from "@/components/sentence-view";
 import { cellClass } from "@/components/ui";
 import { TypingInput, useTypingSession } from "@/components/typing";
+import { useCountdownSound } from "@/components/use-countdown-sound";
 import { useDisplayClock } from "@/components/use-display-clock";
 import { opponentOf } from "@/lib/duel/machine";
 import { createTypoTracker, raceLanes, trackTypo } from "@/lib/duel/race";
@@ -13,6 +14,7 @@ import { PROGRESS_INTERVAL_MS } from "@/lib/duel/protocol";
 import { playClock, playClockKey, scoreCaption, scoreSides } from "@/lib/duel/view";
 import { LIVE_WPM_PLACEHOLDER, evaluateChars, formatLiveWpm, formatSeconds, liveStats, progressSnapshot, sessionProgress } from "@/lib/practice";
 import { getSentence } from "@/lib/sentences";
+import { duelCountdownSnapshot } from "@/lib/sound";
 import { createThrottle } from "@/lib/throttle";
 import { RaceTrack, useSlipHits } from "./race-track";
 import { ScoreBoard } from "./score-board";
@@ -95,6 +97,8 @@ function PlayArea({
   const clockActive = state.phase === "countdown" || state.phase === "playing";
   const now = useDisplayClock(clockActive, (t) => playClockKey(state, t, finishedAt));
   const { countdown: seconds, elapsedMs, goneLeft, graceLeft } = playClock(state, now, finishedAt);
+  // 시작 카운트다운 효과음: 화면 숫자와 같은 seconds, 판 구분은 라운드 번호
+  useCountdownSound(duelCountdownSnapshot({ round, phase: state.phase, seconds }));
   const stats = liveStats(session, counting ? startAt : (finishedAt ?? now));
   const wpmText = formatLiveWpm(stats);
 
