@@ -276,8 +276,9 @@ body {
    * 빈티지 키캡 한 개: 바깥 상자 = 키캡 몸통(옆면 색), ::before = 윗면(더 밝고 살짝 오목).
    * 옆면 두께: 위 1.5px · 좌우 3px · 아래 7px. 아래에는 번짐 없는 딱딱한 그림자.
    * 누르면 3px 내려가고 옆면이 얇아진다(윗면이 바닥 쪽으로 가라앉는 느낌).
-   * 손그림 흔들림은 쓰지 않는다(모서리가 또렷해야 키캡처럼 보인다). 그라데이션 없음. */
-  .keycap {
+   * 손그림 흔들림은 쓰지 않는다(모서리가 또렷해야 키캡처럼 보인다). 그라데이션 없음.
+   * .silentkey 는 모양이 같고 KeycapSound 가 소리를 내지 않는 키캡(버튼이 직접 소리를 고를 때). */
+  :is(.keycap, .silentkey) {
     --kc-face: var(--color-key);
     --kc-face-hover: var(--color-key-hover);
     --kc-side: var(--color-key-side);
@@ -307,7 +308,7 @@ body {
     -webkit-tap-highlight-color: transparent;
   }
   /* 윗면: 옆면보다 밝고, 위쪽 밝은 줄 + 아래쪽 옅은 그늘로 살짝 오목하게 */
-  .keycap::before {
+  :is(.keycap, .silentkey)::before {
     content: "";
     position: absolute;
     z-index: -1;
@@ -323,29 +324,29 @@ body {
       inset 50ms ease-out,
       background-color 120ms;
   }
-  .keycap:hover:not(:disabled, [aria-disabled="true"])::before {
+  :is(.keycap, .silentkey):hover:not(:disabled, [aria-disabled="true"])::before {
     background-color: var(--kc-face-hover);
   }
-  .keycap:active:not(:disabled, [aria-disabled="true"]),
-  .keycap[data-pressed="true"] {
+  :is(.keycap, .silentkey):active:not(:disabled, [aria-disabled="true"]),
+  :is(.keycap, .silentkey)[data-pressed="true"] {
     --kc-wall-x: 2px;
     --kc-wall-bottom: 4px;
     transform: translateY(var(--kc-drop));
     box-shadow: 0 0 0 var(--kc-edge);
   }
-  .keycap:focus-visible {
+  :is(.keycap, .silentkey):focus-visible {
     outline: 2px solid var(--color-fg);
     outline-offset: 3px;
   }
-  .keycap-primary {
+  :is(.keycap-primary, .silentkey-primary) {
     --kc-face: var(--color-key-primary);
     --kc-face-hover: var(--color-key-primary-hover);
     --kc-side: var(--color-key-primary-side);
     --kc-edge: var(--color-key-primary-edge);
     color: var(--color-key-primary-ink);
   }
-  .keycap:disabled,
-  .keycap[aria-disabled="true"] {
+  :is(.keycap, .silentkey):disabled,
+  :is(.keycap, .silentkey)[aria-disabled="true"] {
     --kc-face: color-mix(in srgb, var(--color-key) 55%, var(--color-bg));
     --kc-side: color-mix(in srgb, var(--color-key-side) 55%, var(--color-bg));
     --kc-edge: color-mix(in srgb, var(--color-key-edge) 45%, transparent);
