@@ -5,8 +5,11 @@ export const FOCUSABLE_SELECTOR = [
   "input:not([disabled])",
   "select:not([disabled])",
   "textarea:not([disabled])",
-  '[tabindex]:not([tabindex="-1"])',
-].join(", ");
+  "[tabindex]",
+]
+  // tabindex=-1 은 Tab 으로 가지 않는다(예: 라디오 그룹의 고르지 않은 칸)
+  .map((selector) => `${selector}:not([tabindex="-1"])`)
+  .join(", ");
 
 /**
  * 지금 포커스 위치(current, 목록 밖이면 -1)에서 Tab(shift=false)·Shift+Tab(shift=true)을 눌렀을 때 갈 자리.

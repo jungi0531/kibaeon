@@ -37,4 +37,9 @@ describe("FOCUSABLE_SELECTOR", () => {
     expect(FOCUSABLE_SELECTOR).toContain("input:not([disabled])");
     expect(FOCUSABLE_SELECTOR).toContain('[tabindex]:not([tabindex="-1"])');
   });
+  it("모든 선택자가 tabindex=-1 을 뺀다(라디오 그룹의 고르지 않은 칸은 Tab 순환에서 빠진다)", () => {
+    for (const part of FOCUSABLE_SELECTOR.split(", ")) {
+      expect(part, part).toContain(':not([tabindex="-1"])');
+    }
+  });
 });
