@@ -28,9 +28,9 @@ import {
 import type { CharacterId } from "@/lib/characters";
 import type { Guest } from "@/lib/duel/identity";
 import type { ConnectionStatus, LocalPresence } from "@/lib/realtime";
-import { withNotFound } from "@/lib/realtime/admission";
+import { shouldRememberJoinedRoom, withNotFound } from "@/lib/realtime/admission";
 import { joinBatteryChannel, type BatteryChannel } from "@/lib/realtime/battery";
-import { isCreatedRoom } from "@/lib/realtime/created-room-store";
+import { isCreatedRoom, rememberCreatedRoom } from "@/lib/realtime/created-room-store";
 
 const HOST_TICK_MS = 250;
 
@@ -183,8 +183,12 @@ export function useBatteryRoom(code: string, guest: Guest, character: CharacterI
     roomRef.current?.updatePresence(next);
   }, [gameNo, character]);
 
-  // 들어오자마자 방장에게 지금 상태를 물어본다(늦게 들어옴·재접속)
   const status = withNotFound(batteryRoomStatus(state), notFoundCode === code);
+  // 정상 입장한 방은 이 탭에 기억: 혼자 남아 새로고침해도 없는 방으로 막히지 않는다
+  useEffect(() => {
+    if (shouldRememberJoinedRoom(status)) rememberCreatedRoom("battery", code);
+  }, [status, code]);
+  // 들어오자마자 방장에게 지금 상태를 물어본다(늦게 들어옴·재접속)
   const host = isRoomHost(state);
   useEffect(() => {
     if (status !== "joined" || host) return;

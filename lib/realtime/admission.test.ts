@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideAdmission, hasOtherMembers, withNotFound } from "./admission";
+import { decideAdmission, hasOtherMembers, shouldRememberJoinedRoom, withNotFound } from "./admission";
 
 describe("decideAdmission (없는 방이면 만들지 않기)", () => {
   it("내가 만든 방(allowCreate)이면 빈 방이어도 바로 입장", () => {
@@ -32,5 +32,27 @@ describe("withNotFound", () => {
     expect(withNotFound("connecting", true)).toBe("not-found");
     expect(withNotFound("joined", true)).toBe("not-found");
     expect(withNotFound("full", false)).toBe("full");
+  });
+});
+
+describe("shouldRememberJoinedRoom (정상 입장한 방만 이 탭에 기억)", () => {
+  it("정상 입장(joined)만 기억한다", () => {
+    expect(shouldRememberJoinedRoom("joined")).toBe(true);
+  });
+
+  it("연결 중·가득 참·없는 방은 기억하지 않는다", () => {
+    expect(shouldRememberJoinedRoom("connecting")).toBe(false);
+    expect(shouldRememberJoinedRoom("full")).toBe(false);
+    expect(shouldRememberJoinedRoom("not-found")).toBe(false);
+  });
+
+  it("withNotFound 로 합친 값: 없는 방 판정이 joined 를 덮으면 기억하지 않는다", () => {
+    expect(shouldRememberJoinedRoom(withNotFound("joined", true))).toBe(false);
+    expect(shouldRememberJoinedRoom(withNotFound("joined", false))).toBe(true);
+  });
+
+  it("모르는 값·빈 문자열은 기억하지 않는다", () => {
+    expect(shouldRememberJoinedRoom("")).toBe(false);
+    expect(shouldRememberJoinedRoom("Joined")).toBe(false);
   });
 });

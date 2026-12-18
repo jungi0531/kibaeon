@@ -96,10 +96,12 @@ describe("lobbyEntriesFromPresence (presenceState → 방 목록)", () => {
     expect(lobbyEntriesFromPresence(state, NOW).map((e) => e.code)).toEqual(["BBBBBB"]);
   });
 
-  it("갱신 15초·만료 45초: 갱신을 두 번 놓쳐도 살아 있고, 비정상 종료한 방은 1분 안에 사라진다", () => {
+  it("갱신 15초·만료 90초: 백그라운드 탭 타이머가 1분으로 느려져도 살아 있고, 비정상 종료한 방은 2분 안에 사라진다", () => {
     expect(LOBBY_REFRESH_MS).toBe(15_000);
-    expect(LOBBY_STALE_MS).toBe(45_000);
-    expect(LOBBY_STALE_MS).toBeGreaterThan(LOBBY_REFRESH_MS * 2);
+    expect(LOBBY_STALE_MS).toBe(90_000);
+    // 백그라운드 탭은 타이머가 최대 60초 간격으로 스로틀된다(그 사이 갱신 한 번을 더 놓쳐도 살아 있게)
+    expect(LOBBY_STALE_MS).toBeGreaterThan(60_000 + LOBBY_REFRESH_MS);
+    expect(LOBBY_STALE_MS).toBeLessThan(120_000);
   });
 
   it("상대 시계가 빨라 미래 시각이어도 보여 준다", () => {

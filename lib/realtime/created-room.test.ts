@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { shouldRememberJoinedRoom } from "./admission";
 import { createdRoomKey, isCreatedFlag, isRoomMode } from "./created-room";
 
 /** sessionStorage 흉내(Map) */
@@ -111,5 +114,60 @@ describe("created-room-store (기억·조회)", () => {
     const store = await loadStore();
     store.rememberCreatedRoom("duel", "nope");
     expect(store.isCreatedRoom("duel", "nope")).toBe(false);
+  });
+});
+
+describe("정상 입장한 방 기억하기(혼자 남아 새로고침해도 다시 들어가기)", () => {
+  type Store = Awaited<ReturnType<typeof loadStore>>;
+  /** 훅이 하는 일 그대로: 상태가 기억할 만하면 이 탭에 기억 */
+  const onStatus = (store: Store, mode: "duel" | "battery" | "quiz", code: string, status: string) => {
+    if (shouldRememberJoinedRoom(status)) store.rememberCreatedRoom(mode, code);
+  };
+
+  it("joined → 기억됨 → 새로고침(새 모듈)해도 isCreatedRoom true(빈 방이어도 재입장 허용)", async () => {
+    const session = fakeStorage();
+    vi.stubGlobal("window", { sessionStorage: session });
+    const store = await loadStore();
+    expect(store.isCreatedRoom("duel", "K7P2QX")).toBe(false); // 초대 링크로 처음 들어온 게스트
+    onStatus(store, "duel", "K7P2QX", "connecting");
+    expect(store.isCreatedRoom("duel", "K7P2QX")).toBe(false);
+    onStatus(store, "duel", "K7P2QX", "joined");
+    const reloaded = await loadStore(); // 방장이 나가 혼자 남은 뒤 새로고침
+    expect(reloaded.isCreatedRoom("duel", "K7P2QX")).toBe(true);
+  });
+
+  it("connecting·full·not-found 는 기억하지 않는다: 들어간 적 없는 코드는 새로고침해도 여전히 차단", async () => {
+    vi.stubGlobal("window", { sessionStorage: fakeStorage() });
+    const store = await loadStore();
+    onStatus(store, "duel", "ZZZZZZ", "connecting");
+    onStatus(store, "duel", "ZZZZZZ", "not-found");
+    onStatus(store, "battery", "K7P2QX", "connecting");
+    onStatus(store, "battery", "K7P2QX", "full");
+    const reloaded = await loadStore();
+    expect(reloaded.isCreatedRoom("duel", "ZZZZZZ")).toBe(false);
+    expect(reloaded.isCreatedRoom("battery", "K7P2QX")).toBe(false);
+  });
+
+  it("모드 간 격리: 배터리로 들어간 코드는 대결·퀴즈에서 들어간 방이 아니다", async () => {
+    vi.stubGlobal("window", { sessionStorage: fakeStorage() });
+    const store = await loadStore();
+    onStatus(store, "battery", "K7P2QX", "joined");
+    expect(store.isCreatedRoom("battery", "K7P2QX")).toBe(true);
+    expect(store.isCreatedRoom("duel", "K7P2QX")).toBe(false);
+    expect(store.isCreatedRoom("quiz", "K7P2QX")).toBe(false);
+  });
+
+  it("대결·배터리·퀴즈 훅 모두 joined 일 때 이 탭에 기억한다", () => {
+    const root = join(__dirname, "..", "..");
+    const cases = [
+      ["components/duel/use-duel-room.ts", '"duel"'],
+      ["components/battery/use-battery-room.ts", '"battery"'],
+      ["components/quiz/use-quiz-room.ts", '"quiz"'],
+    ] as const;
+    for (const [file, mode] of cases) {
+      const src = readFileSync(join(root, file), "utf8");
+      expect(src, file).toContain("shouldRememberJoinedRoom(status)");
+      expect(src, file).toContain(`rememberCreatedRoom(${mode}, code)`);
+    }
   });
 });

@@ -13,8 +13,8 @@ import { buildStartEvent, lastRound, mySlipEvent, sentencesToAvoid } from "@/lib
 import { saveRecord } from "@/lib/records/api";
 import { duelRowToSave } from "@/lib/records/rows";
 import { getRealtimeAdapter, type ConnectionStatus, type LocalPresence, type RealtimeRoom } from "@/lib/realtime";
-import { withNotFound } from "@/lib/realtime/admission";
-import { isCreatedRoom } from "@/lib/realtime/created-room-store";
+import { shouldRememberJoinedRoom, withNotFound } from "@/lib/realtime/admission";
+import { isCreatedRoom, rememberCreatedRoom } from "@/lib/realtime/created-room-store";
 
 /** 실시간 방 연결 + 대결 상태 머신 */
 export function useDuelRoom(code: string, guest: Guest, auth: AuthState, character: CharacterId) {
@@ -132,8 +132,12 @@ export function useDuelRoom(code: string, guest: Guest, auth: AuthState, charact
     return () => window.clearInterval(timer);
   }, [ticking]);
 
-  // 세 번째 입장자는 바로 나간다
   const status = withNotFound(roomStatus(state), notFoundCode === code);
+  // 정상 입장한 방은 이 탭에 기억: 혼자 남아 새로고침해도 없는 방으로 막히지 않는다
+  useEffect(() => {
+    if (shouldRememberJoinedRoom(status)) rememberCreatedRoom("duel", code);
+  }, [status, code]);
+  // 세 번째 입장자는 바로 나간다
   useEffect(() => {
     if (status === "full") void roomRef.current?.leave();
   }, [status]);

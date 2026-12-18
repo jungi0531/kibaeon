@@ -10,8 +10,11 @@ import { NICKNAME_MAX } from "@/lib/duel/identity";
 import { isValidRoomCode } from "@/lib/duel/room-code";
 
 export const LOBBY_CHANNEL = "lobby";
-/** 이보다 오래 갱신되지 않은 항목은 버린다(갱신을 두 번 놓쳐도 살아 있게 REFRESH 의 3배) */
-export const LOBBY_STALE_MS = 45_000;
+/**
+ * 이보다 오래 갱신되지 않은 항목은 버린다. 백그라운드 탭은 타이머가 최대 1분 간격으로 스로틀되므로
+ * 그보다 넉넉하게(REFRESH 의 6배) 잡아, 방장이 탭을 잠깐 내려 둬도 공개 방이 목록에서 사라지지 않게 한다.
+ */
+export const LOBBY_STALE_MS = 90_000;
 /** 방장이 항목을 다시 알리는 간격(updatedAt 갱신) */
 export const LOBBY_REFRESH_MS = 15_000;
 

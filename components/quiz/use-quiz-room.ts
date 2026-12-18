@@ -32,8 +32,8 @@ import {
   type QuizRoomState,
   type QuizRoomStatus,
 } from "@/lib/quiz/room";
-import { withNotFound, type RoomEntryStatus } from "@/lib/realtime/admission";
-import { isCreatedRoom } from "@/lib/realtime/created-room-store";
+import { shouldRememberJoinedRoom, withNotFound, type RoomEntryStatus } from "@/lib/realtime/admission";
+import { isCreatedRoom, rememberCreatedRoom } from "@/lib/realtime/created-room-store";
 import { joinQuizChannel, type QuizChannel } from "@/lib/realtime/quiz";
 import type { ConnectionStatus, LocalPresence } from "@/lib/realtime/types";
 
@@ -228,8 +228,12 @@ export function useQuizRoom(
     roomRef.current.updatePresence(next);
   }, [character]);
 
-  // 들어오자마자(구독·입장 완료) 그리고 재접속할 때마다 방장에게 지금 상태를 물어본다
   const status = withNotFound(quizRoomStatus(state), notFoundCode === code);
+  // 정상 입장한 방은 이 탭에 기억: 혼자 남아 새로고침해도 없는 방으로 막히지 않는다
+  useEffect(() => {
+    if (shouldRememberJoinedRoom(status)) rememberCreatedRoom("quiz", code);
+  }, [status, code]);
+  // 들어오자마자(구독·입장 완료) 그리고 재접속할 때마다 방장에게 지금 상태를 물어본다
   useEffect(() => {
     if (status !== "joined" || connection !== "connected" || host) return;
     roomRef.current?.send({ type: "sync", playerId: me });

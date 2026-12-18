@@ -27,4 +27,11 @@ export const hasOtherMembers = (members: readonly { playerId: string }[], myId: 
 /** 방 화면 상태: 상태 머신에서 나온 값 + "없는 방" */
 export type RoomEntryStatus<S extends string> = S | "not-found";
 
-export const withNotFound = <S extends string>(status: S, notFound: boolean): RoomEntryStatus<S> => (notFound ? "not-found" : status);
+/**
+ * 이 방에 정상 입장했으면(joined) 이 탭에 "내 방"으로 기억한다.
+ * 그래야 방장이 나가 혼자 남은 뒤 새로고침해도(내 presence 도 잠깐 내려가 방이 빈다) 없는 방으로 막히지 않는다.
+ * 연결 중·가득 참·없는 방은 기억하지 않는다(들어간 적 없는 코드는 계속 차단).
+ */
+export const shouldRememberJoinedRoom = (status: string): boolean => status === "joined";
+
+export const withNotFound =<S extends string>(status: S, notFound: boolean): RoomEntryStatus<S> => (notFound ? "not-found" : status);
