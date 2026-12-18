@@ -13,6 +13,7 @@
  * 돌진·운반·튕김 중 들어온 입력은 마지막 1개만 기억했다가 끝나면 바로 그 목표로 간다.
  */
 import { APPROACH_CAP, IMPACT_T, approachT } from "./arena";
+import type { AttackAim } from "./clash";
 import { sameTarget, type IntentPayload, type IntentTarget } from "./intent";
 
 export type ActorMode = "idle" | "approaching" | "dashing" | "carrying" | "bumping" | "returning" | "knocked" | "poweroff";
@@ -41,21 +42,25 @@ export interface Actor {
   until: number | null;
   /** 돌진·운반·튕김 중 들어온 마지막 입력 */
   queued: IntentPayload | null;
+  /** 공격 돌진의 도착 지점 종류(동시 맞공격·이동 중 상대). null 이면 기존처럼 상대 좌석 */
+  aim: AttackAim | null;
 }
 
 export type ActorEvent =
   | { type: "intent"; intent: IntentPayload | null }
   /** 내가 제출(결과 모름) 또는 결과를 아는 돌진 */
-  | { type: "dash"; target: IntentTarget; outcome: DashOutcome }
+  | { type: "dash"; target: IntentTarget; outcome: DashOutcome; aim?: AttackAim | null }
   /** 방장이 확정한 행동(recentActions) */
-  | { type: "confirm"; target: IntentTarget; outcome: "pickup" | "attack" }
+  | { type: "confirm"; target: IntentTarget; outcome: "pickup" | "attack"; aim?: AttackAim | null }
+  /** 이미 시작된 공격 돌진의 도착 지점을 바꾼다(뒤늦게 확인된 동시 맞공격) */
+  | { type: "aim"; aim: AttackAim }
   /** 방장이 거절(채갔어요·늦었어요) */
   | { type: "reject" }
   | { type: "knock" }
   | { type: "power"; alive: boolean }
   | { type: "reset" };
 
-export const IDLE_ACTOR: Actor = { mode: "idle", target: null, progress: 0, outcome: null, since: 0, until: null, queued: null };
+export const IDLE_ACTOR: Actor = { mode: "idle", target: null, progress: 0, outcome: null, since: 0, until: null, queued: null, aim: null };
 
 const BUSY: readonly ActorMode[] = ["dashing", "carrying", "bumping"];
 
@@ -73,13 +78,14 @@ const approach = (i: IntentPayload & { target: IntentTarget }, now: number, sinc
 
 const returning = (a: Actor, now: number): Actor => ({ ...a, mode: "returning", outcome: null, since: now, until: now + RETURN_MS });
 
-const dash = (target: IntentTarget, outcome: DashOutcome, now: number): Actor => ({
+const dash = (target: IntentTarget, outcome: DashOutcome, now: number, aim: AttackAim | null = null): Actor => ({
   ...IDLE_ACTOR,
   mode: "dashing",
   target,
   outcome,
   since: now,
   until: now + DASH_MS,
+  aim: target.kind === "attack" ? aim : null,
 });
 
 /** 돌진·운반 등이 끝났을 때: 기억한 입력이 있으면 그 목표로, 없으면 쉰다 */
@@ -103,9 +109,16 @@ const onIntent = (a: Actor, intent: IntentPayload | null, now: number): Actor =>
   return a.mode === "approaching" ? returning(a, now) : a;
 };
 
-const onConfirm = (a: Actor, target: IntentTarget, outcome: "pickup" | "attack", now: number): Actor => {
-  if (a.mode !== "dashing" || a.outcome !== "pending" || !sameTarget(a.target, target)) return { ...dash(target, outcome, now), queued: a.queued };
-  const next = { ...a, outcome };
+const onConfirm = (
+  a: Actor,
+  target: IntentTarget,
+  outcome: "pickup" | "attack",
+  now: number,
+  event: Extract<ActorEvent, { type: "confirm" }>,
+): Actor => {
+  if (a.mode !== "dashing" || a.outcome !== "pending" || !sameTarget(a.target, target))
+    return { ...dash(target, outcome, now, event.aim ?? null), queued: a.queued };
+  const next = { ...a, outcome, aim: event.aim !== undefined ? event.aim : a.aim };
   return now >= a.since + DASH_MS ? arrive(next, now) : next;
 };
 
@@ -120,9 +133,11 @@ export const stepActor = (a: Actor, event: ActorEvent, now: number): Actor => {
     case "intent":
       return onIntent(a, event.intent, now);
     case "dash":
-      return dash(event.target, event.outcome, now);
+      return dash(event.target, event.outcome, now, event.aim ?? null);
     case "confirm":
-      return onConfirm(a, event.target, event.outcome, now);
+      return onConfirm(a, event.target, event.outcome, now, event);
+    case "aim":
+      return (a.mode === "dashing" || a.mode === "bumping") && a.target?.kind === "attack" ? { ...a, aim: event.aim } : a;
     case "reject":
       return a.mode === "dashing" ? returning(a, now) : a;
     case "knock": {

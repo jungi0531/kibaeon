@@ -8,7 +8,7 @@
  * - 무대 전체를 흔들지 않는다(라벨·입력창 보호). 효과는 해당 캐릭터·자리에만.
  */
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useRef, type ReactNode } from "react";
+import { Fragment, useRef, type ReactNode } from "react";
 import { SketchPanel } from "@/components/paper/sketch-panel";
 import type { Actor } from "@/lib/battery/actor";
 import { IDLE_ACTOR, actorPlacement } from "@/lib/battery/actor";
@@ -27,12 +27,13 @@ import {
   type Size,
 } from "@/lib/battery/arena";
 import type { BatteryGame, BatteryPlayer } from "@/lib/battery/engine";
+import { resolveAim } from "@/lib/battery/clash";
 import { batteryMapOf } from "@/lib/battery/maps";
 import type { WordMatch } from "@/lib/battery/match";
 import { ArenaActor } from "./arena-actor";
 import { FloorSlots, MySeatLabel, NO_DELTA, OpponentSeatLabel } from "./arena-labels";
 import { SparkMark } from "./parts";
-import { useElementSize, type ArenaState } from "./use-arena";
+import { useElementSize, type ArenaFx, type ArenaState } from "./use-arena";
 
 /** 재기 전(서버 렌더) 가정 크기: 모바일 무대 */
 const FALLBACK_SIZE: Size = { width: 366, height: 244 };
@@ -76,6 +77,12 @@ export function Arena({
     const placement = actorPlacement(actor);
     const target = pointOfTarget(layout, seats, placement.target);
     if (!target) return { pos: home, facing: 1 };
+    // 공격 돌진·부딪힘: 동시 맞공격이면 가운데 충돌 지점, 이동 중 상대면 그 순간의 상대 위치 앞
+    if ((actor.mode === "dashing" || actor.mode === "bumping") && actor.aim && placement.target?.kind === "attack") {
+      const recoil = actor.mode === "bumping" && actor.aim.kind === "clash";
+      const { stop } = resolveAim(layout, seats, playerId, actor.aim, recoil, placement.target.targetId);
+      return { pos: stop, facing: facingOf(home, target) };
+    }
     return { pos: lerpPoint(home, target, placement.t), facing: facingOf(home, target) };
   };
 
@@ -101,7 +108,7 @@ export function Arena({
         const actor = arena.actors[p.playerId] ?? IDLE_ACTOR;
         const { pos, facing } = placeOf(p.playerId, actor);
         const attacker = lastHit.get(p.playerId);
-        const from = attacker ? seatPoint(layout, seats, attacker) : null;
+        const from = attacker ? placeOf(attacker, arena.actors[attacker] ?? IDLE_ACTOR).pos : null;
         const home = seatPoint(layout, seats, p.playerId) ?? layout.me;
         const carried = actor.mode === "carrying" && actor.target?.kind === "floor" ? (game.slots[actor.target.slotId].kind ?? "normal") : null;
         return (
@@ -221,14 +228,48 @@ function FxLayer({ arena, layout, seats, size }: { arena: ArenaState; layout: Ar
     <div aria-hidden className="pointer-events-none absolute inset-0 z-50">
       <AnimatePresence>
         {arena.fx.map((f) => {
-          const point = f.kind === "hit" ? seatPoint(layout, seats, f.victimId) : layout.slots[f.slotId];
-          if (!point) return null;
-          const p = toPixels(point, size);
-          const label = f.kind === "hit" ? "-1" : `+${f.delta}`;
+          const spots = fxSpots(f, layout, seats);
           return (
+            <Fragment key={f.key}>
+              {spots.map((s, i) => (
+                <FxItem key={i} kind={s.kind} p={toPixels(s.point, size)} label={s.label} reduced={reduced} offset={s.offset} />
+              ))}
+            </Fragment>
+          );
+        })}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+type FxSpot = { kind: "hit" | "pickup"; point: Point; label: string; offset: number };
+
+/** 효과 위치: 일반 공격은 상대 좌석, 이동 중 상대는 그 위치, 동시 맞공격은 가운데 충격파 + 양쪽 -1 */
+function fxSpots(f: ArenaFx, layout: ArenaLayout, seats: SeatMap): FxSpot[] {
+  if (f.kind === "pickup") return [{ kind: "pickup", point: layout.slots[f.slotId], label: `+${f.delta}`, offset: 0 }];
+  if (f.kind === "clash") {
+    const ra = resolveAim(layout, seats, f.a, f.aim, false, f.b);
+    const aHome = seatPoint(layout, seats, f.a) ?? layout.me;
+    const bHome = seatPoint(layout, seats, f.b) ?? layout.me;
+    return [
+      { kind: "hit", point: ra.impact, label: "", offset: 0 },
+      { kind: "hit", point: lerpPoint(ra.impact, aHome, 0.45), label: "-1", offset: 0 },
+      { kind: "hit", point: lerpPoint(ra.impact, bHome, 0.45), label: "-1", offset: 0 },
+    ];
+  }
+  const victimSeat = seatPoint(layout, seats, f.victimId);
+  if (!victimSeat) return [];
+  if (f.aim.kind === "moving" && f.attackerId) {
+    return [{ kind: "hit", point: resolveAim(layout, seats, f.attackerId, f.aim, false, f.victimId).impact, label: "-1", offset: 0 }];
+  }
+  return [{ kind: "hit", point: victimSeat, label: "-1", offset: 0 }];
+}
+
+function FxItem({ kind, p, label, reduced }: { kind: "hit" | "pickup"; p: Point; label: string; reduced: boolean; offset: number }) {
+  const f = { kind };
+  return (
             <motion.div
-              key={f.key}
-              data-fx={f.kind}
+              data-fx={kind}
               className="absolute top-0 left-0"
               style={{ transform: `translate3d(${p.x}px, ${p.y}px, 0)` }}
               initial={{ opacity: 1 }}
@@ -267,9 +308,5 @@ function FxLayer({ arena, layout, seats, size }: { arena: ArenaState; layout: Ar
                 {label}
               </motion.span>
             </motion.div>
-          );
-        })}
-      </AnimatePresence>
-    </div>
   );
 }

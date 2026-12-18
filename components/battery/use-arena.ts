@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type RefObject } from "react";
 import { DASH_MS, nextActorsDeadline, stepActors, tickActors, type ActorEvent, type Actors } from "@/lib/battery/actor";
+import { attackAimFor, findMutualAttack, type AttackAim } from "@/lib/battery/clash";
 import { isAlive, type BatteryGame, type SlotId } from "@/lib/battery/engine";
 import {
   NO_INTENT,
@@ -108,7 +109,8 @@ function useIntentSender(payload: IntentPayload, game: number, send: (p: IntentP
 
 /** 무대 위 한 번의 효과(스파크·충격파·숫자 팝업) */
 export type ArenaFx =
-  | { key: number; kind: "hit"; victimId: string; attackerId: string | null }
+  | { key: number; kind: "hit"; victimId: string; attackerId: string | null; aim: AttackAim }
+  | { key: number; kind: "clash"; a: string; b: string; aim: AttackAim }
   | { key: number; kind: "pickup"; slotId: SlotId; actorId: string; delta: number };
 
 const FX_SHOW_MS = 700;
@@ -162,11 +164,17 @@ export function useArena({
   sendIntent: (p: IntentPayload) => void;
 }): ArenaState {
   const [actors, dispatch] = useReducer(actorsReducer, {});
+  const actorsRef = useRef<Actors>(actors);
+  useEffect(() => {
+    actorsRef.current = actors;
+  }, [actors]);
   const [fx, setFx] = useState<ArenaFx[]>([]);
   const [hits, setHits] = useState<Record<string, number>>({});
   const [deltas, setDeltas] = useState<Record<string, { delta: number; deltaKey: number }>>({});
   const timersRef = useRef<Set<number>>(new Set());
   const fxKeyRef = useRef(0);
+  /** 동시 맞공격으로 판명된 공격 seq(먼저 예약된 피격 넉백을 건너뛴다) */
+  const clashSeqRef = useRef<Set<number>>(new Set());
 
   const later = useCallback((ms: number, f: () => void) => {
     const timers = timersRef.current;
@@ -238,15 +246,40 @@ export function useArena({
       setFx((list) => [...list, item].slice(-FX_MAX));
       later(FX_SHOW_MS, () => setFx((list) => list.filter((x) => x.key !== item.key)));
     };
+    const clashed = new Set<number>();
     for (const action of play) {
       const now = Date.now();
       if (action.kind === "attack" && action.actorId && action.targetId) {
         const { actorId, targetId } = action;
-        dispatch({ type: "step", id: actorId, event: { type: "confirm", target: { kind: "attack", targetId }, outcome: "attack" }, now });
+        const current = actorsRef.current;
+        const mutual = findMutualAttack(game.recentActions, action);
+        const aim = attackAimFor({ attackerId: actorId, victimId: targetId, actors: current, recent: game.recentActions, action });
+        dispatch({ type: "step", id: actorId, event: { type: "confirm", target: { kind: "attack", targetId }, outcome: "attack", aim }, now });
+        if (mutual && mutual.actorId && aim.kind === "clash") {
+          // 먼저 출발한 상대 공격도 가운데 충돌 지점으로 돌린다
+          const otherAim = attackAimFor({ attackerId: mutual.actorId, victimId: actorId, actors: current, recent: game.recentActions, action: mutual });
+          const otherMode = current[mutual.actorId]?.mode;
+          if (otherMode === "dashing" || otherMode === "bumping") {
+            dispatch({ type: "step", id: mutual.actorId, event: { type: "aim", aim: otherAim }, now });
+          }
+          clashSeqRef.current.add(action.seq);
+          clashSeqRef.current.add(mutual.seq);
+          if (!clashed.has(mutual.seq)) {
+            clashed.add(action.seq);
+            later(DASH_MS, () => {
+              for (const id of [actorId, targetId]) setHits((h) => ({ ...h, [id]: (h[id] ?? 0) + 1 }));
+              pushFx({ key: ++fxKeyRef.current, kind: "clash", a: actorId, b: targetId, aim });
+              playKeySound();
+            });
+          }
+          continue;
+        }
+        const seq = action.seq;
         later(DASH_MS, () => {
+          if (clashSeqRef.current.has(seq)) return;
           dispatch({ type: "step", id: targetId, event: { type: "knock" }, now: Date.now() });
           setHits((h) => ({ ...h, [targetId]: (h[targetId] ?? 0) + 1 }));
-          pushFx({ key: ++fxKeyRef.current, kind: "hit", victimId: targetId, attackerId: actorId });
+          pushFx({ key: ++fxKeyRef.current, kind: "hit", victimId: targetId, attackerId: actorId, aim });
           playKeySound();
         });
       } else if (action.kind === "pickup" && action.actorId && action.slotId !== null) {
@@ -292,7 +325,12 @@ export function useArena({
   const dash = useCallback(
     (word: string) => {
       const target = targetForWord(targetsRef.current, word);
-      if (target) dispatch({ type: "step", id: meId, event: { type: "dash", target, outcome: "pending" }, now: Date.now() });
+      if (!target) return;
+      const aim =
+        target.kind === "attack"
+          ? attackAimFor({ attackerId: meId, victimId: target.targetId, actors: actorsRef.current, recent: [], action: null })
+          : null;
+      dispatch({ type: "step", id: meId, event: { type: "dash", target, outcome: "pending", aim }, now: Date.now() });
     },
     [meId],
   );
