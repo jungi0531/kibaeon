@@ -5,6 +5,7 @@ import { NicknameForm } from "@/components/duel/nickname-form";
 import { DuelHeader } from "@/components/duel/page-header";
 import { useGuest } from "@/components/duel/use-guest";
 import { KeycapLink } from "@/components/paper/keycap";
+import { RoomNotFound } from "@/components/room-not-found";
 import { SketchPanel } from "@/components/paper/sketch-panel";
 import { QuizPlay } from "@/components/quiz/play";
 import { QuizResult } from "@/components/quiz/result";
@@ -91,6 +92,10 @@ function QuizSession({
       {children}
     </main>
   );
+
+  if (status === "not-found") {
+    return frame(<RoomNotFound createHref="/quiz" createLabel="새 퀴즈 방 만들기" />);
+  }
 
   if (status === "full") {
     return frame(

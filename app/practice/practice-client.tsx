@@ -92,7 +92,7 @@ function PracticeRound({
       <TypingInput ref={inputRef} placeholder="위 문장을 따라 쳐 보세요" {...inputProps} />
 
       <p className="hidden text-sm text-muted lg:block">
-        끝까지 쳤으면 틀린 글자가 있어도 Enter로 넘어갈 수 있어요. 틀린 글자는 빨간색으로 표시돼요.
+        끝까지 쳤으면 틀린 글자가 있어도 Enter로 넘어갈 수 있어요. 틀린 글자는 주황색 밑줄로 표시돼요.
       </p>
     </section>
   );

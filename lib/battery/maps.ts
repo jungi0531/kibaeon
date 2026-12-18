@@ -4,13 +4,14 @@
  */
 import type { Rng } from "./engine";
 
+/** fallbackBg: 이미지가 오기 전 바탕. 색 값은 app/globals.css 의 테마 토큰(--color-map-*)에 둔다 */
 export const BATTERY_MAPS = [
-  { id: "desk", label: "충전 책상", imageSrc: "/images/battery/map-desk.webp", fallbackBg: "#F6F1E6" },
-  { id: "grid", label: "모눈 노트", imageSrc: "/images/battery/map-grid.webp", fallbackBg: "#F6F1E6" },
-  { id: "cafe", label: "레트로 작업대", imageSrc: "/images/battery/map-cafe.webp", fallbackBg: "#F3EBDD" },
-  { id: "workshop", label: "레트로 전자 공방", imageSrc: "/images/battery/map-workshop.webp", fallbackBg: "#F5F0E3" },
-  { id: "picnic", label: "햇살 피크닉", imageSrc: "/images/battery/map-picnic.webp", fallbackBg: "#F7F1DF" },
-  { id: "board", label: "다락방 보드", imageSrc: "/images/battery/map-board.webp", fallbackBg: "#F5EFE2" },
+  { id: "desk", label: "충전 책상", imageSrc: "/images/battery/map-desk.webp", fallbackBg: "var(--color-map-desk)" },
+  { id: "grid", label: "모눈 노트", imageSrc: "/images/battery/map-grid.webp", fallbackBg: "var(--color-map-grid)" },
+  { id: "cafe", label: "레트로 작업대", imageSrc: "/images/battery/map-cafe.webp", fallbackBg: "var(--color-map-cafe)" },
+  { id: "workshop", label: "레트로 전자 공방", imageSrc: "/images/battery/map-workshop.webp", fallbackBg: "var(--color-map-workshop)" },
+  { id: "picnic", label: "햇살 피크닉", imageSrc: "/images/battery/map-picnic.webp", fallbackBg: "var(--color-map-picnic)" },
+  { id: "board", label: "다락방 보드", imageSrc: "/images/battery/map-board.webp", fallbackBg: "var(--color-map-board)" },
 ] as const;
 
 export type BatteryMapId = (typeof BATTERY_MAPS)[number]["id"];

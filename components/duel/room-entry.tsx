@@ -13,6 +13,7 @@ import { saveNickname } from "@/lib/duel/guest-store";
 import { recordRoom } from "@/lib/duel/records";
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode, ROOM_CODE_LENGTH } from "@/lib/duel/room-code";
 import { rememberLobbyPublic } from "@/lib/lobby/public-store";
+import { rememberCreatedRoom } from "@/lib/realtime/created-room-store";
 import { NicknameForm } from "./nickname-form";
 import { useGuest } from "./use-guest";
 
@@ -24,6 +25,7 @@ export function useCreateRoom() {
     const room = generateRoomCode();
     void recordRoom(room);
     rememberLobbyPublic(room, open);
+    rememberCreatedRoom("duel", room);
     router.push(`/duel/${room}`);
   };
 }

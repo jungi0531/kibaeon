@@ -28,7 +28,9 @@ import {
 import type { CharacterId } from "@/lib/characters";
 import type { Guest } from "@/lib/duel/identity";
 import type { ConnectionStatus, LocalPresence } from "@/lib/realtime";
+import { shouldRememberJoinedRoom, withNotFound } from "@/lib/realtime/admission";
 import { joinBatteryChannel, type BatteryChannel } from "@/lib/realtime/battery";
+import { isCreatedRoom, rememberCreatedRoom } from "@/lib/realtime/created-room-store";
 
 const HOST_TICK_MS = 250;
 
@@ -40,6 +42,8 @@ export function useBatteryRoom(code: string, guest: Guest, character: CharacterI
   const me = guest.playerId;
   const [state, dispatch] = useReducer(batteryRoomReducer, me, createBatteryRoomState);
   const [connection, setConnection] = useState<ConnectionStatus>("connecting");
+  /** 없는 방으로 판정된 방 코드(만든 방이 아닌데 아무도 없었다) */
+  const [notFoundCode, setNotFoundCode] = useState<string | null>(null);
   const [rematchAsked, setRematchAsked] = useState<number | null>(null);
   const roomRef = useRef<BatteryChannel | null>(null);
   const metaRef = useRef<LocalPresence | null>(null);
@@ -134,11 +138,12 @@ export function useBatteryRoom(code: string, guest: Guest, character: CharacterI
   useEffect(() => {
     const meta: LocalPresence = { playerId: me, nickname: guest.nickname, ready: false, round: 0, character: characterRef.current };
     metaRef.current = meta;
-    const room = joinBatteryChannel(code, meta);
+    // 내가 "방 만들기"로 만든 방만 빈 방에 처음 들어가 열 수 있다. 그 밖엔 아무도 없으면 없는 방
+    const room = joinBatteryChannel(code, meta, { allowCreate: isCreatedRoom("battery", code) });
     roomRef.current = room;
     const timers = respawnTimersRef.current;
     const offPresence = room.onPresence((members) => dispatch({ type: "presence", members, now: Date.now() }));
-    const offStatus = room.onStatus(setConnection);
+    const offStatus = room.onStatus((s) => (s === "not-found" ? setNotFoundCode(code) : setConnection(s)));
     return () => {
       offPresence();
       offStatus();
@@ -178,8 +183,12 @@ export function useBatteryRoom(code: string, guest: Guest, character: CharacterI
     roomRef.current?.updatePresence(next);
   }, [gameNo, character]);
 
+  const status = withNotFound(batteryRoomStatus(state), notFoundCode === code);
+  // 정상 입장한 방은 이 탭에 기억: 혼자 남아 새로고침해도 없는 방으로 막히지 않는다
+  useEffect(() => {
+    if (shouldRememberJoinedRoom(status)) rememberCreatedRoom("battery", code);
+  }, [status, code]);
   // 들어오자마자 방장에게 지금 상태를 물어본다(늦게 들어옴·재접속)
-  const status = batteryRoomStatus(state);
   const host = isRoomHost(state);
   useEffect(() => {
     if (status !== "joined" || host) return;

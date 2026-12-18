@@ -98,7 +98,7 @@ export function Arena({
       data-viewport={viewport}
       data-map={batteryMapOf(game.mapId).id}
       aria-label="경기장"
-      className="relative h-[244px] w-full shrink-0 lg:h-[clamp(380px,63dvh,600px)]"
+      className="arena-paper-surface relative h-[244px] w-full shrink-0 lg:h-[clamp(380px,63dvh,600px)]"
     >
       <ArenaMap mapId={game.mapId} />
       <ArenaFloor size={size} layout={layout} hasMe={me !== null} aimFrom={me ? layout.me : null} aimTo={aimTo} />

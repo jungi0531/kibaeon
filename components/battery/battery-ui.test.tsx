@@ -283,18 +283,22 @@ describe("아레나(게임 무대)", () => {
     expect(html).toMatch(/<span class="absolute top-4 [^"]*lg:top-9/);
   });
 
-  it("모바일 상대 이름은 맵 테두리 위에서도 읽히게 크림색 반투명 칩(데스크톱은 배경 없음)", () => {
+  it("모바일 상대 이름은 맵 테두리 위에서도 읽히게 종이색 반투명 칩(테마 토큰만, 데스크톱은 배경 없음)", () => {
     const html = renderToStaticMarkup(<BatteryPlay room={roomOf4(B.playerId, four())} now={START + 1_000} />);
     const names = html.match(/<span[^>]*data-seat-part="name"[^>]*>/g) ?? [];
     expect(names).toHaveLength(3);
     for (const t of names) {
-      for (const c of ["rounded-full", "bg-[#fbf6ea]/92", "px-1.5", "backdrop-blur-[1px]", "lg:bg-transparent", "lg:px-0", "lg:py-0", "lg:rounded-none"]) {
+      for (const c of ["rounded-full", "bg-surface/90", "shadow-[0_1px_0_var(--color-border)]", "px-1.5", "lg:bg-transparent", "lg:px-0", "lg:py-0", "lg:rounded-none"]) {
         expect(t).toContain(c);
       }
+      expect(t).not.toContain("backdrop-blur");
+      expect(t).not.toMatch(/#[0-9a-fA-F]{3,8}|rgba?\(/);
     }
-    // 내 이름에는 칩을 붙이지 않는다
-    const me = html.match(/<span[^>]*data-seat-part="me-name"[^>]*>/)?.[0] ?? "";
-    expect(me).not.toContain("bg-[#fbf6ea]");
+  });
+
+  it("아레나 안은 다크 모드에서도 밝은 종이 맵 위 진한 잉크색(라이트 종이 표면 스코프)", () => {
+    const html = renderToStaticMarkup(<BatteryPlay room={roomOf4(B.playerId, four())} now={START + 1_000} />);
+    expect(tagOf(html, "battery-arena")).toContain("arena-paper-surface");
   });
 
   it("모바일 4인 상대 좌석은 얇은 게이지 대신 칸 숫자 + 배터리 마크(게이지는 데스크톱만)", () => {
@@ -331,6 +335,42 @@ describe("결과 화면", () => {
     expect(t).toContain("철수님이 먼저 완충했어요");
     expect(t).toContain("나갔어요");
     expect(t).toContain("방전");
+  });
+});
+
+describe("아레나 디자인 규칙(테마 토큰만)", () => {
+  const root = join(__dirname, "../..");
+  const css = readFileSync(join(root, "app/globals.css"), "utf8");
+  /** 최상위 규칙 블록 하나(.arena-paper-surface { ... })의 본문 */
+  const ruleOf = (selector: string) => {
+    const start = css.indexOf(`\n${selector} {`);
+    return start < 0 ? "" : css.slice(start, css.indexOf("}", start));
+  };
+
+  it("arena-labels.tsx 에 글래스모피즘(backdrop-blur)·하드코딩 색(hex·rgba)이 없다", () => {
+    const src = readFileSync(join(__dirname, "arena-labels.tsx"), "utf8");
+    expect(src).not.toContain("backdrop-blur");
+    expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(src).not.toMatch(/rgba?\(/);
+  });
+
+  it(".arena-paper-surface 는 라이트 종이 토큰과 잉크색 글자를 고정한다(다크 모드에서도)", () => {
+    const rule = ruleOf(".arena-paper-surface");
+    expect(rule).not.toBe("");
+    for (const decl of [
+      "--color-bg: #f7f1e6",
+      "--color-surface: #fdf9f1",
+      "--color-border: #d9cab0",
+      "--color-fg: #3f3428",
+      "--color-muted: #84725d",
+      "--color-accent: #e8b86d",
+      "--color-danger: #c2410c",
+      "color: var(--color-fg)",
+    ]) {
+      expect(rule).toContain(decl);
+    }
+    // 바깥 손그림 테두리는 페이지 잉크(다크 모드면 분필색)를 그대로 써서 주변 패널과 어울리게 한다
+    expect(rule).toContain("--sketch-stroke: var(--page-ink)");
   });
 });
 

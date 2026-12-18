@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { createDuelState, type DuelState } from "@/lib/duel/machine";
 import {
+  LOBBY_REFRESH_MS,
   LOBBY_STALE_MS,
   advertisedEntry,
   canJoin,
+  dropStaleEntries,
   lobbyEntriesFromPresence,
   lobbyPresenceOf,
   parseLobbyEntry,
+  sameLobbyEntries,
   type LobbyEntry,
 } from "./listing";
 
@@ -93,6 +96,14 @@ describe("lobbyEntriesFromPresence (presenceState → 방 목록)", () => {
     expect(lobbyEntriesFromPresence(state, NOW).map((e) => e.code)).toEqual(["BBBBBB"]);
   });
 
+  it("갱신 15초·만료 90초: 백그라운드 탭 타이머가 1분으로 느려져도 살아 있고, 비정상 종료한 방은 2분 안에 사라진다", () => {
+    expect(LOBBY_REFRESH_MS).toBe(15_000);
+    expect(LOBBY_STALE_MS).toBe(90_000);
+    // 백그라운드 탭은 타이머가 최대 60초 간격으로 스로틀된다(그 사이 갱신 한 번을 더 놓쳐도 살아 있게)
+    expect(LOBBY_STALE_MS).toBeGreaterThan(60_000 + LOBBY_REFRESH_MS);
+    expect(LOBBY_STALE_MS).toBeLessThan(120_000);
+  });
+
   it("상대 시계가 빨라 미래 시각이어도 보여 준다", () => {
     expect(lobbyEntriesFromPresence({ a: [entry({ updatedAt: NOW + 60_000 })] }, NOW)).toHaveLength(1);
   });
@@ -105,6 +116,34 @@ describe("lobbyEntriesFromPresence (presenceState → 방 목록)", () => {
       d: [entry({ code: "DDDDDD", phase: "waiting", updatedAt: NOW - 20 })],
     };
     expect(lobbyEntriesFromPresence(state, NOW).map((e) => e.code)).toEqual(["CCCCCC", "DDDDDD", "BBBBBB", "AAAAAA"]);
+  });
+});
+
+describe("dropStaleEntries (캐시된 목록을 지금 시각으로 다시 거르기)", () => {
+  it("LOBBY_STALE_MS 이상 지난 항목만 뺀다(순서 유지, 경계값 포함)", () => {
+    const list = [entry({ code: "AAAAAA", updatedAt: NOW - 10 }), entry({ code: "BBBBBB", updatedAt: NOW - LOBBY_STALE_MS })];
+    expect(dropStaleEntries(list, NOW).map((e) => e.code)).toEqual(["AAAAAA"]);
+    expect(dropStaleEntries(list, NOW - 1).map((e) => e.code)).toEqual(["AAAAAA", "BBBBBB"]);
+  });
+
+  it("빈 목록은 빈 목록", () => {
+    expect(dropStaleEntries([], NOW)).toEqual([]);
+  });
+});
+
+describe("sameLobbyEntries (목록이 바뀌었는지)", () => {
+  it("같은 순서·같은 값이면 true", () => {
+    expect(sameLobbyEntries([entry()], [entry()])).toBe(true);
+    expect(sameLobbyEntries([], [])).toBe(true);
+  });
+
+  it("길이·순서·값이 다르면 false", () => {
+    const a = entry({ code: "AAAAAA" });
+    const b = entry({ code: "BBBBBB" });
+    expect(sameLobbyEntries([a], [a, b])).toBe(false);
+    expect(sameLobbyEntries([a, b], [b, a])).toBe(false);
+    expect(sameLobbyEntries([a], [{ ...a, players: 2 }])).toBe(false);
+    expect(sameLobbyEntries([a], [{ ...a, updatedAt: a.updatedAt + 1 }])).toBe(false);
   });
 });
 
@@ -135,10 +174,21 @@ describe("lobbyPresenceOf (대결 상태 → 로비에 보일 인원·상태)", 
     expect(lobbyPresenceOf(joined({ members: three })).players).toBe(2);
   });
 
-  it("카운트다운·경기·결과 화면은 게임중", () => {
-    for (const phase of ["countdown", "playing", "finished"] as const) {
-      expect(lobbyPresenceOf(joined({ phase })).phase).toBe("playing");
+  it("카운트다운·경기·판 사이 화면은 게임중", () => {
+    for (const phase of ["countdown", "playing", "between"] as const) {
+      expect(lobbyPresenceOf(joined({ phase }))).toMatchObject({ joined: true, phase: "playing" });
     }
+  });
+
+  it("경기가 끝난 방(finished)은 로비에 올리지 않는다(advertisedEntry === null)", () => {
+    const finished = lobbyPresenceOf(joined({ phase: "finished" }));
+    expect(finished.joined).toBe(false);
+    expect(advertisedEntry({ ...finished, code: "K7P2QX", hostNickname: "가나", character: "mieum", now: 1 })).toBeNull();
+  });
+
+  it("끝난 뒤 대기실로 돌아오면 다시 대기중, 다시 하기로 새 판이면 다시 게임중", () => {
+    expect(lobbyPresenceOf(joined({ phase: "lobby" }))).toMatchObject({ joined: true, phase: "waiting" });
+    expect(lobbyPresenceOf(joined({ phase: "countdown" }))).toMatchObject({ joined: true, phase: "playing" });
   });
 
   it("아직 입장 전이거나 정원 초과로 튕기면 joined=false", () => {

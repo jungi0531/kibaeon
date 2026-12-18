@@ -82,6 +82,38 @@ describe("배터리 채널 (Supabase)", () => {
   });
 });
 
+describe("배터리 채널: 없는 방 코드(allowCreate=false)", () => {
+  it("Supabase: 빈 방이면 track 없이 not-found, 다른 접속자가 있으면 바로 입장", () => {
+    vi.useFakeTimers();
+    try {
+      const empty = fakeSupabase();
+      const statuses: string[] = [];
+      createSupabaseBatteryChannel(empty.client, "ZZZZZZ", local, { now: () => 5, notFoundMs: 1000, allowCreate: false }).onStatus((s) => statuses.push(s));
+      empty.status("SUBSCRIBED");
+      empty.sync({});
+      vi.advanceTimersByTime(1000);
+      expect(statuses).toEqual(["not-found"]);
+      expect(empty.channel.track).not.toHaveBeenCalled();
+
+      const hosted = fakeSupabase();
+      createSupabaseBatteryChannel(hosted.client, "K7P2QX", local, { now: () => 5, notFoundMs: 1000, allowCreate: false });
+      hosted.status("SUBSCRIBED");
+      hosted.sync({ other: [{ playerId: "pb-000002", nickname: "다라", ready: false, round: 0, joinedAt: 9 }] });
+      expect(hosted.channel.track).toHaveBeenCalledWith({ ...local, joinedAt: 10 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("데모: 빈 방이면 not-found", async () => {
+    const room = createDemoBatteryChannel("BATT09", local, { heartbeatMs: 20, timeoutMs: 80, settleMs: 5, notFoundMs: 40, allowCreate: false });
+    const statuses: string[] = [];
+    room.onStatus((s) => statuses.push(s));
+    await vi.waitFor(() => expect(statuses).toEqual(["not-found"]));
+    await room.leave();
+  });
+});
+
 describe("배터리 채널 (데모, BroadcastChannel)", () => {
   const rooms: BatteryChannel[] = [];
   afterEach(async () => {

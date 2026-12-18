@@ -12,6 +12,7 @@ import { useGuest } from "@/components/duel/use-guest";
 import { useAuth } from "@/components/use-auth";
 import { needsNicknameSetup, signedInProfile, type AuthState } from "@/lib/auth/state";
 import { KeycapLink } from "@/components/paper/keycap";
+import { RoomNotFound } from "@/components/room-not-found";
 import { SketchPanel } from "@/components/paper/sketch-panel";
 import { useLobbyAdvert } from "@/components/duel/use-lobby-advert";
 import { useTypingMode } from "@/components/duel/use-typing-mode";
@@ -93,10 +94,14 @@ function DuelSession({
   const character = useCharacter();
   const room = useDuelRoom(code, guest, auth, character);
   const { state, status, connection } = room;
-  // 내가 만든 공개 방이면 로비 목록에 알린다(아니면 아무것도 안 함)
-  useLobbyAdvert({ code, hostNickname: guest.nickname, character, state });
+  // 내가 만든 공개 방이면 로비 목록에 알린다(아니면 아무것도 안 함). 없는 방이면 절대 알리지 않는다
+  useLobbyAdvert({ code, hostNickname: guest.nickname, character, state, enabled: status !== "not-found" });
   // 카운트다운·경기 중: 모바일에서 머리말을 접는다
   useTypingMode(status === "joined" && isTypingScreen(state.phase));
+
+  if (status === "not-found") {
+    return <RoomNotFound createHref="/duel" createLabel="새 방 만들기" />;
+  }
 
   if (status === "full") {
     return (

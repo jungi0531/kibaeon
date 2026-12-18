@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { LobbyEntry } from "@/lib/lobby/listing";
+import { LOBBY_STALE_MS, type LobbyEntry } from "@/lib/lobby/listing";
 import { createSupabaseAdapter } from "./supabase";
 
 /** supabase.channel() 이 돌려주는 채널의 필요한 부분만 흉내 (lobby 채널용) */
@@ -132,6 +132,85 @@ describe("Supabase 로비 채널", () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(f.raw.removeChannel).not.toHaveBeenCalled();
     expect(f.raw.channel).toHaveBeenCalledTimes(1);
+  });
+
+  it("sync 가 더 오지 않아도 주기적으로 다시 걸러 오래된(유령) 방을 목록에서 뺀다", () => {
+    vi.useFakeTimers();
+    let now = NOW;
+    const f = fakeSupabase();
+    const lobby = createSupabaseAdapter(f.client, { now: () => now, lobbyKey: () => "k", lobbyIdleMs: 1000, lobbyPruneMs: 1000 }).lobby();
+    const seen: LobbyEntry[][] = [];
+    lobby.onEntries((l) => seen.push(l));
+    f.status("SUBSCRIBED");
+    f.sync({ ghost: [entry({ code: "AAAAAA", updatedAt: NOW })], live: [entry({ code: "BBBBBB", updatedAt: NOW + 30_000 })] });
+    expect(seen.at(-1)?.map((e) => e.code)).toEqual(["BBBBBB", "AAAAAA"]);
+    const emitted = seen.length;
+    now = NOW + 1000;
+    vi.advanceTimersByTime(1000);
+    expect(seen).toHaveLength(emitted); // 바뀐 게 없으면 다시 알리지 않는다
+    now = NOW + LOBBY_STALE_MS;
+    vi.advanceTimersByTime(1000);
+    expect(seen.at(-1)?.map((e) => e.code)).toEqual(["BBBBBB"]);
+    void lobby.leave();
+  });
+
+  it("채널을 지우면 prune 타이머도 멈춘다", async () => {
+    vi.useFakeTimers();
+    const f = fakeSupabase();
+    const lobby = createSupabaseAdapter(f.client, { now: () => NOW, lobbyKey: () => "k", lobbyIdleMs: 10, lobbyPruneMs: 100 }).lobby();
+    f.status("SUBSCRIBED");
+    await lobby.leave();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(f.raw.removeChannel).toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("늦게 구독해도 캐시된 목록을 지금 시각으로 다시 걸러 준다(이미 오래된 방은 빠진다)", () => {
+    let now = NOW;
+    const f = fakeSupabase();
+    const a = createSupabaseAdapter(f.client, { now: () => now, lobbyKey: () => "k", lobbyIdleMs: 1000 });
+    const first = a.lobby();
+    f.status("SUBSCRIBED");
+    f.sync({ ghost: [entry({ code: "AAAAAA", updatedAt: NOW })], live: [entry({ code: "BBBBBB", updatedAt: NOW + LOBBY_STALE_MS })] });
+    now = NOW + LOBBY_STALE_MS;
+    const seen: LobbyEntry[][] = [];
+    a.lobby().onEntries((l) => seen.push(l));
+    expect(seen).toEqual([[entry({ code: "BBBBBB", updatedAt: NOW + LOBBY_STALE_MS })]]);
+    void first.leave();
+  });
+
+  it("탭을 닫으면(pagehide) 알리던 방을 바로 untrack 한다. dispose 뒤엔 리스너가 없다", async () => {
+    vi.useFakeTimers();
+    const target = new EventTarget();
+    vi.stubGlobal("window", target);
+    try {
+      const f = fakeSupabase();
+      const lobby = adapter(f, 10).lobby();
+      f.status("SUBSCRIBED");
+      target.dispatchEvent(new Event("pagehide"));
+      expect(f.channel.untrack).not.toHaveBeenCalled(); // 알리던 방이 없으면 아무것도 안 함
+      lobby.advertise(entry());
+      target.dispatchEvent(new Event("pagehide"));
+      expect(f.channel.untrack).toHaveBeenCalledTimes(1);
+      await lobby.leave();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(f.raw.removeChannel).toHaveBeenCalled();
+      const before = f.channel.untrack.mock.calls.length;
+      target.dispatchEvent(new Event("pagehide"));
+      expect(f.channel.untrack.mock.calls.length).toBe(before);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("연결 전에 advertise(null) 로 내리면 연결된 뒤에도 track 하지 않는다", () => {
+    const f = fakeSupabase();
+    const lobby = adapter(f).lobby();
+    lobby.advertise(entry());
+    lobby.advertise(null);
+    f.status("SUBSCRIBED");
+    expect(f.channel.track).not.toHaveBeenCalled();
+    expect(f.channel.untrack).not.toHaveBeenCalled();
   });
 
   it("채널을 지우는 중에 다시 붙으면 지운 뒤 새 채널을 만든다", async () => {
