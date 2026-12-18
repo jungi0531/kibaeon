@@ -31,9 +31,25 @@ describe("자모 진행률(jamoProgress)", () => {
     expect(jamoProgress("거미요", "거미")).toBe(0);
   });
 
-  it("NFD 정규화를 쓰지 않는다", () => {
+  it("NFD(자모 분리) 입력도 NFC 로 합쳐 같은 진행률", () => {
+    const nfd = (s: string) => s.normalize("NFD");
+    expect(nfd("거")).not.toBe("거");
+    expect(jamoProgress(nfd("거"), "거미")).toBe(2 / 4);
+    expect(jamoProgress(nfd("검"), "거미")).toBe(3 / 4);
+    expect(jamoProgress(nfd("거미"), "거미")).toBe(1);
+    expect(jamoProgress(nfd("와"), "와플")).toBe(3 / 6);
+    expect(jamoProgress(nfd("거무"), "거미")).toBe(0);
+  });
+
+  it("NFD 로 저장된 단어도 NFC 입력과 맞는다", () => {
+    expect(jamoProgress("거", "거미".normalize("NFD"))).toBe(2 / 4);
+    expect(candidateWords("거", ["거미".normalize("NFD"), "고래"])).toHaveLength(1);
+  });
+
+  it("분해 정규화(NFD/NFKD)는 쓰지 않고 NFC 로만 합친다", () => {
     const src = readFileSync(join(__dirname, "progress.ts"), "utf8");
-    expect(src).not.toMatch(/normalize\(/);
+    expect(src).toMatch(/normalize\("NFC"\)/);
+    expect(src).not.toMatch(/normalize\("NFK?D"\)/);
   });
 });
 

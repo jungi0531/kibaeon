@@ -3,7 +3,8 @@
 /**
  * 아레나의 고정 라벨·배터리(움직이지 않는 층). 단어 라벨은 좌석/바닥 슬롯에 붙어 있고 캐릭터를 따라다니지 않는다.
  * z-index: 바닥 배터리 10 < (캐릭터 20~30) < 고정 단어 라벨 40.
- * - 좌석 라벨: 이름(캐릭터 위), 칸 숫자 "5/10" + 배터리 마크(캐릭터 옆, 데스크톱은 게이지도), 공격 단어(캐릭터 아래).
+ * - 상대 좌석 라벨: 모바일은 위에서부터 [이름 → 공격 단어 → 캐릭터 → 5/10] 한 줄씩(좁은 무대에서 이웃 좌석·배터리와 겹치지 않게).
+ *   데스크톱은 이름(캐릭터 위), 칸 숫자 "5/10" + 배터리 마크 + 게이지(캐릭터 오른쪽), 공격 단어(캐릭터 아래).
  *   1~2칸 저전력은 빨간 점멸(data-low-power), 0칸은 흐리게(data-drained, "방전"/"나갔어요").
  * - 바닥 슬롯: 손그림 배터리(급속은 번개 + 노란 강조, 빈 칸은 점선) + 아래에 "+1 단어" 라벨.
  * 위치는 정규화 좌표(%)로 고정한다(애니메이션하지 않음). 감싸는 요소는 z-index·transform 이 없어 쌓임 맥락을 만들지 않는다.
@@ -53,15 +54,22 @@ export function OpponentSeatLabel({
 }) {
   const alive = isAlive(player);
   const half = actorSize / 2;
+  const halfVar = { "--half": `${half}px` } as CSSProperties;
   return (
     <div {...seatAttrs(player)} data-seat="opponent" className={`absolute h-0 w-0 ${alive ? "" : "opacity-60 grayscale"}`} style={at(point)}>
-      <span className="absolute z-40 w-max max-w-28 -translate-x-1/2 lg:max-w-44" style={{ bottom: half + 1 }}>
+      {/* 이름: 모바일은 공격 단어 위(half+30), 데스크톱은 캐릭터 바로 위(half+1) */}
+      <span
+        data-seat-part="name"
+        className="absolute bottom-[calc(var(--half)+30px)] z-40 w-max max-w-28 -translate-x-1/2 lg:bottom-[calc(var(--half)+1px)] lg:max-w-44"
+        style={halfVar}
+      >
         <PlayerName name={name} isMe={false} className="text-[11px] leading-tight lg:text-base" />
       </span>
-      {/* 모바일: 단어 아래 한 줄(좌석끼리·화면 끝과 겹치지 않게), 데스크톱: 캐릭터 오른쪽 + 게이지 */}
+      {/* 칸 숫자: 모바일은 캐릭터 아래 한 줄(좌석끼리·화면 끝과 겹치지 않게), 데스크톱은 캐릭터 오른쪽 + 게이지 */}
       <span
-        className="absolute top-[calc(var(--half)+29px)] z-40 flex w-max -translate-x-1/2 items-center gap-0.5 whitespace-nowrap lg:top-0 lg:left-[calc(var(--half)+4px)] lg:translate-x-0 lg:-translate-y-1/2 lg:gap-1.5"
-        style={{ "--half": `${half}px` } as CSSProperties}
+        data-seat-part="count"
+        className="absolute top-[calc(var(--half)+2px)] z-40 flex w-max -translate-x-1/2 items-center gap-0.5 whitespace-nowrap lg:top-0 lg:left-[calc(var(--half)+4px)] lg:translate-x-0 lg:-translate-y-1/2 lg:gap-1.5"
+        style={halfVar}
       >
         <BatteryMark battery={player.battery} className="h-2.5 w-4 shrink-0 lg:h-4 lg:w-6" />
         <BatteryCount playerId={player.playerId} battery={player.battery} className="text-plain-xs lg:text-plain-base" />
@@ -69,7 +77,12 @@ export function OpponentSeatLabel({
           <BatteryGauge battery={player.battery} cellClass="h-3 w-1.5" />
         </span>
       </span>
-      <span className="absolute z-40 w-max -translate-x-1/2 whitespace-nowrap" style={{ top: half + 3 }}>
+      {/* 공격 단어: 모바일은 캐릭터 위(half+2), 데스크톱은 캐릭터 아래(half+3) */}
+      <span
+        data-seat-part="word"
+        className="absolute bottom-[calc(var(--half)+2px)] z-40 w-max -translate-x-1/2 whitespace-nowrap lg:top-[calc(var(--half)+3px)] lg:bottom-auto"
+        style={halfVar}
+      >
         {alive && player.attackWord ? (
           <span
             data-testid="battery-attack-word"
@@ -162,7 +175,7 @@ function FloorSlotView({ slot, point, match }: { slot: FloorSlot; point: Point; 
         )}
       </div>
       {slot.word !== null && (
-        <span className="absolute top-5 z-40 w-max -translate-x-1/2 whitespace-nowrap lg:top-9">
+        <span className="absolute top-4 z-40 w-max -translate-x-1/2 whitespace-nowrap lg:top-9">
           <span className={`flex items-center gap-1 px-1.5 lg:gap-2 lg:px-3 lg:py-1 ${wordCardClass(match !== null, kind === "fast")}`}>
             <span className="font-sans text-plain-xs font-bold tabular-nums lg:text-plain-lg">{kind === "fast" ? "+2" : "+1"}</span>
             <span data-testid="battery-floor-word" data-slot={slot.slotId} className="text-plain-sm lg:text-plain-2xl">

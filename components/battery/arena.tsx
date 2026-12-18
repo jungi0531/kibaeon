@@ -34,7 +34,7 @@ import { SparkMark } from "./parts";
 import { useElementSize, type ArenaState } from "./use-arena";
 
 /** 재기 전(서버 렌더) 가정 크기: 모바일 무대 */
-const FALLBACK_SIZE: Size = { width: 366, height: 224 };
+const FALLBACK_SIZE: Size = { width: 366, height: 244 };
 const KNOCK_PX = { mobile: 7, desktop: 12 } as const;
 
 export function Arena({
@@ -89,7 +89,7 @@ export function Arena({
       data-testid="battery-arena"
       data-viewport={viewport}
       aria-label="경기장"
-      className="relative h-[224px] w-full shrink-0 lg:h-[clamp(380px,63dvh,600px)]"
+      className="relative h-[244px] w-full shrink-0 lg:h-[clamp(380px,63dvh,600px)]"
     >
       <ArenaFloor size={size} layout={layout} hasMe={me !== null} aimFrom={me ? layout.me : null} aimTo={aimTo} />
       <FloorSlots slots={game.slots} points={layout.slots} matchOf={matchOf} />

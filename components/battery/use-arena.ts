@@ -23,10 +23,10 @@ import {
 import { lockTarget } from "@/lib/battery/progress";
 import type { LateNotice, MyTargets } from "@/lib/battery/room";
 import { actionsToPlay, batteryChanges, type ActionCursor } from "@/lib/battery/view";
-import type { Size } from "@/lib/battery/arena";
+import { isMeasuredSize, type Size } from "@/lib/battery/arena";
 import { playKeySound } from "@/lib/sound";
 
-/** 요소 크기(ResizeObserver). 재기 전에는 null */
+/** 요소 크기(ResizeObserver). 재기 전에는 null, 0×0 같은 못 쓰는 측정은 무시하고 이전 값을 유지한다 */
 export function useElementSize<T extends HTMLElement>(ref: RefObject<T | null>): Size | null {
   const [size, setSize] = useState<Size | null>(null);
   useLayoutEffect(() => {
@@ -35,6 +35,7 @@ export function useElementSize<T extends HTMLElement>(ref: RefObject<T | null>):
     const measure = () => {
       const width = el.clientWidth;
       const height = el.clientHeight;
+      if (!isMeasuredSize({ width, height })) return;
       setSize((prev) => (prev && prev.width === width && prev.height === height ? prev : { width, height }));
     };
     measure();

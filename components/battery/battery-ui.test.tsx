@@ -212,13 +212,13 @@ describe("아레나(게임 무대)", () => {
     expect(new Set(tags.map((t) => attr(t, "data-player")))).toEqual(new Set([A, B, C, D].map((m) => m.playerId)));
   });
 
-  it("4인 모바일 좌표: 나는 (50,84), 상대 3명은 입장 순으로 (18,18)(50,18)(82,18)", () => {
+  it("4인 모바일 좌표: 나는 (50,84), 상대 3명은 입장 순으로 (18,27)(50,27)(82,27)", () => {
     const html = renderToStaticMarkup(<BatteryPlay room={roomOf4(B.playerId, four())} now={START + 1_000} />);
     const pos = new Map(actorTags(html).map((t) => [attr(t, "data-player"), `${attr(t, "data-x")},${attr(t, "data-y")}`]));
     expect(pos.get(B.playerId)).toBe("50,84");
-    expect(pos.get(A.playerId)).toBe("18,18");
-    expect(pos.get(C.playerId)).toBe("50,18");
-    expect(pos.get(D.playerId)).toBe("82,18");
+    expect(pos.get(A.playerId)).toBe("18,27");
+    expect(pos.get(C.playerId)).toBe("50,27");
+    expect(pos.get(D.playerId)).toBe("82,27");
   });
 
   it("캐릭터는 translate3d 로만 옮기고(top/left 애니메이션 없음), z-index: 상대 20 < 나 30", () => {
@@ -241,10 +241,24 @@ describe("아레나(게임 무대)", () => {
     const actorBlock = html.slice(actorStart, html.indexOf('data-seat="opponent"'));
     expect(actorBlock).not.toContain("battery-attack-word");
     expect(actorBlock).not.toContain("battery-floor-word");
-    const wordWrap = html.match(/<span class="([^"]*)"[^>]*><span data-testid="battery-attack-word"/)?.[1] ?? "";
+    const wordWrap = html.match(/<span[^>]*class="([^"]*)"[^>]*><span\s+data-testid="battery-attack-word"/)?.[1] ?? "";
     expect(wordWrap).toContain("z-40");
     expect(tagOf(html, "battery-floor-slot")).toContain("z-10");
     expect(html).toMatch(/<svg[^>]*class="[^"]*z-0[^"]*"/);
+  });
+
+  it("모바일 상대 좌석 라벨은 [이름 → 공격 단어 → 캐릭터 → 5/10] 순서(데스크톱은 기존 배치 유지)", () => {
+    const html = renderToStaticMarkup(<BatteryPlay room={roomOf4(B.playerId, four())} now={START + 1_000} />);
+    const part = (name: string) => html.match(new RegExp(`<span[^>]*data-seat-part="${name}"[^>]*>`))?.[0] ?? "";
+    const nameTag = part("name");
+    const wordTag = part("word");
+    const countTag = part("count");
+    expect(nameTag).toContain("bottom-[calc(var(--half)+30px)]");
+    expect(nameTag).toContain("lg:bottom-[calc(var(--half)+1px)]");
+    expect(wordTag).toContain("bottom-[calc(var(--half)+2px)]");
+    expect(wordTag).toContain("lg:top-[calc(var(--half)+3px)]");
+    expect(countTag).toContain("top-[calc(var(--half)+2px)]");
+    expect(html).toMatch(/<span class="absolute top-4 [^"]*lg:top-9/);
   });
 
   it("모바일 4인 상대 좌석은 얇은 게이지 대신 칸 숫자 + 배터리 마크(게이지는 데스크톱만)", () => {
@@ -258,7 +272,7 @@ describe("아레나(게임 무대)", () => {
     const html = renderToStaticMarkup(<BatteryPlay room={roomOf4("zzzz-9999", four())} now={START + 1_000} />);
     const tags = actorTags(html);
     expect(tags).toHaveLength(4);
-    for (const t of tags) expect(attr(t, "data-y")).toBe("18");
+    for (const t of tags) expect(attr(t, "data-y")).toBe("27");
     expect(text(html)).toContain("구경 중이에요");
   });
 });

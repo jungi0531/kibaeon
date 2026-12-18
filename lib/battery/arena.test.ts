@@ -5,6 +5,7 @@ import {
   approachT,
   arenaLayout,
   facingOf,
+  isMeasuredSize,
   knockbackPx,
   lerpPoint,
   pointOfTarget,
@@ -14,16 +15,16 @@ import {
 } from "./arena";
 
 describe("아레나 좌표(arenaLayout)", () => {
-  it("모바일 4인(상대 3명): 상대 (18,18)(50,18)(82,18), 배터리 (33,52)(67,52), 나 (50,84), 캐릭터 36~44px", () => {
+  it("모바일 4인(상대 3명): 상대 (18,27)(50,27)(82,27), 배터리 (33,57)(67,57), 나 (50,84), 캐릭터 36~44px", () => {
     const l = arenaLayout(3, "mobile");
     expect(l.opponents).toEqual([
-      { x: 18, y: 18 },
-      { x: 50, y: 18 },
-      { x: 82, y: 18 },
+      { x: 18, y: 27 },
+      { x: 50, y: 27 },
+      { x: 82, y: 27 },
     ]);
     expect(l.slots).toEqual([
-      { x: 33, y: 52 },
-      { x: 67, y: 52 },
+      { x: 33, y: 57 },
+      { x: 67, y: 57 },
     ]);
     expect(l.me).toEqual({ x: 50, y: 84 });
     expect(l.actorSize).toBeGreaterThanOrEqual(36);
@@ -31,10 +32,10 @@ describe("아레나 좌표(arenaLayout)", () => {
   });
 
   it("2~3인: 상대를 위쪽 가로줄에 균등 배치", () => {
-    expect(arenaLayout(1, "mobile").opponents).toEqual([{ x: 50, y: 18 }]);
+    expect(arenaLayout(1, "mobile").opponents).toEqual([{ x: 50, y: 27 }]);
     expect(arenaLayout(2, "mobile").opponents).toEqual([
-      { x: 30, y: 18 },
-      { x: 70, y: 18 },
+      { x: 30, y: 27 },
+      { x: 70, y: 27 },
     ]);
   });
 
@@ -44,16 +45,37 @@ describe("아레나 좌표(arenaLayout)", () => {
     expect(arenaLayout(-1, "mobile").opponents).toEqual([]);
   });
 
-  it("데스크톱은 같은 배치에 캐릭터만 크게", () => {
+  it("데스크톱은 기존 좌표 그대로(상대 y 18, 배터리 y 52)에 캐릭터만 크게", () => {
     const d = arenaLayout(3, "desktop");
-    expect(d.opponents).toEqual(arenaLayout(3, "mobile").opponents);
+    expect(d.opponents).toEqual([
+      { x: 18, y: 18 },
+      { x: 50, y: 18 },
+      { x: 82, y: 18 },
+    ]);
+    expect(d.slots).toEqual([
+      { x: 33, y: 52 },
+      { x: 67, y: 52 },
+    ]);
     expect(d.me).toEqual({ x: 50, y: 84 });
     expect(d.actorSize).toBeGreaterThanOrEqual(72);
   });
 
+  it("모바일은 상대 줄이 데스크톱보다 아래(라벨이 위로 올라갈 자리), 배터리는 상대 줄과 나 사이", () => {
+    for (const n of [1, 2, 3, 4]) {
+      const m = arenaLayout(n, "mobile");
+      const d = arenaLayout(n, "desktop");
+      expect(m.opponents.map((p) => p.x)).toEqual(d.opponents.map((p) => p.x));
+      for (const p of m.opponents) {
+        expect(p.y).toBeGreaterThan(d.opponents[0].y);
+        expect(p.y).toBeLessThan(m.slots[0].y);
+      }
+      expect(m.slots[0].y).toBeLessThan(m.me.y);
+    }
+  });
+
   it("모든 좌표는 0..100 안", () => {
-    for (const n of [0, 1, 2, 3, 4]) {
-      const l = arenaLayout(n, "mobile");
+    for (const [n, v] of [0, 1, 2, 3, 4].flatMap((k) => [[k, "mobile"], [k, "desktop"]] as const)) {
+      const l = arenaLayout(n, v);
       for (const p of [l.me, ...l.opponents, ...l.slots]) {
         expect(p.x).toBeGreaterThanOrEqual(0);
         expect(p.x).toBeLessThanOrEqual(100);
@@ -111,11 +133,11 @@ describe("목표 좌표(pointOfTarget)", () => {
   const l: ArenaLayout = arenaLayout(3, "mobile");
   const seats = { me: "me-1", opponents: ["o1", "o2", "o3"] };
   it("공격 목표: 상대 좌석, 나를 노리면 내 좌석", () => {
-    expect(pointOfTarget(l, seats, { kind: "attack", targetId: "o2" })).toEqual({ x: 50, y: 18 });
+    expect(pointOfTarget(l, seats, { kind: "attack", targetId: "o2" })).toEqual({ x: 50, y: 27 });
     expect(pointOfTarget(l, seats, { kind: "attack", targetId: "me-1" })).toEqual({ x: 50, y: 84 });
   });
   it("바닥 목표: 슬롯 좌표, 모르는 사람·목표 없음은 null", () => {
-    expect(pointOfTarget(l, seats, { kind: "floor", slotId: 1, spawnId: 3 })).toEqual({ x: 67, y: 52 });
+    expect(pointOfTarget(l, seats, { kind: "floor", slotId: 1, spawnId: 3 })).toEqual({ x: 67, y: 57 });
     expect(pointOfTarget(l, seats, { kind: "attack", targetId: "zz" })).toBeNull();
     expect(pointOfTarget(l, seats, null)).toBeNull();
   });
@@ -130,5 +152,20 @@ describe("무대 크기 → 배치 종류(viewportFor)", () => {
     expect(viewportFor(639)).toBe("mobile");
     expect(viewportFor(640)).toBe("desktop");
     expect(viewportFor(0)).toBe("mobile");
+  });
+});
+
+describe("측정 크기 검사(isMeasuredSize)", () => {
+  it("가로·세로가 모두 양수일 때만 쓸 수 있는 크기", () => {
+    expect(isMeasuredSize({ width: 366, height: 244 })).toBe(true);
+    expect(isMeasuredSize({ width: 1, height: 1 })).toBe(true);
+  });
+  it("0×0·한쪽만 0·음수·NaN·무한대는 무시(숨김 탭·display:none 측정 방어)", () => {
+    expect(isMeasuredSize({ width: 0, height: 0 })).toBe(false);
+    expect(isMeasuredSize({ width: 366, height: 0 })).toBe(false);
+    expect(isMeasuredSize({ width: 0, height: 244 })).toBe(false);
+    expect(isMeasuredSize({ width: -5, height: 244 })).toBe(false);
+    expect(isMeasuredSize({ width: Number.NaN, height: 244 })).toBe(false);
+    expect(isMeasuredSize({ width: Number.POSITIVE_INFINITY, height: 244 })).toBe(false);
   });
 });

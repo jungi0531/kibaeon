@@ -3,14 +3,15 @@
  *
  * - 입력·단어를 lib/hangul.ts 의 toJamo 로 두벌식 키 입력 순서의 호환 자모 배열로 펴서 비교한다.
  *   그래서 조합 중 받침이 다음 글자 초성으로 넘어가는 도깨비불(ㄱ → 거 → 검 → 거미)에도 한 타마다 오른다.
- * - 유니코드 분해 정규화는 쓰지 않는다(조합 중 상태와 호환 자모를 친 순서로 다루지 못한다).
+ * - 유니코드 분해 정규화(NFD)는 쓰지 않는다(조합 중 상태와 호환 자모를 친 순서로 다루지 못한다).
+ *   대신 입력·단어를 NFC 로 합쳐, NFD(자모 분리)로 들어온 문자열도 완성형으로 바꾼 뒤 편다.
  */
 import { commonPrefixLength, toJamo } from "@/lib/hangul";
 
 /** 입력이 이 단어를 치는 중이면 자모 진행률(0 초과 1 이하), 아니면 0 */
 export const jamoProgress = (input: string, word: string): number => {
-  const typed = toJamo(input.trim());
-  const target = toJamo(word);
+  const typed = toJamo(input.normalize("NFC").trim());
+  const target = toJamo(word.normalize("NFC"));
   if (typed.length === 0 || target.length === 0 || typed.length > target.length) return 0;
   return commonPrefixLength(typed, target) === typed.length ? typed.length / target.length : 0;
 };
