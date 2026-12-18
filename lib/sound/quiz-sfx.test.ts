@@ -37,10 +37,30 @@ const makeFakeAudioContext = () => {
 };
 
 describe("퀴즈 정답 공개 4연음 효과음", () => {
+  it("공유 컨텍스트가 잠들어(suspended) 있으면 예약하지 않고 깨우기만 한다(나중에 몰아서 울리지 않게)", () => {
+    const fake = makeFakeAudioContext();
+    (fake.ctx as unknown as { state: string }).state = "suspended";
+    const play = createQuizSfxPlayer({
+      getContext: () => fake.ctx,
+      getSettings: () => ({ pack: "retro", volume: 0.4 }),
+    });
+    play("solved");
+    expect(fake.started).toHaveLength(0);
+    expect(fake.ctx.resume).toHaveBeenCalled();
+  });
+
+  it("컨텍스트가 없으면 조용히 넘어간다", () => {
+    const play = createQuizSfxPlayer({
+      getContext: () => null,
+      getSettings: () => ({ pack: "retro", volume: 0.4 }),
+    });
+    expect(() => play("timeout")).not.toThrow();
+  });
+
   it("소리 끄기(OFF) 또는 볼륨 0이면 소리를 내지 않는다", () => {
     const fake = makeFakeAudioContext();
     const play = createQuizSfxPlayer({
-      createContext: () => fake.ctx,
+      getContext: () => fake.ctx,
       getSettings: () => ({ pack: OFF, volume: 0.5 }),
     });
     play("solved");
@@ -50,7 +70,7 @@ describe("퀴즈 정답 공개 4연음 효과음", () => {
   it("정답 시 4개의 상승 음정을 순차 재생한다", () => {
     const fake = makeFakeAudioContext();
     const play = createQuizSfxPlayer({
-      createContext: () => fake.ctx,
+      getContext: () => fake.ctx,
       getSettings: () => ({ pack: "retro", volume: 0.4 }),
     });
     play("solved");
@@ -64,7 +84,7 @@ describe("퀴즈 정답 공개 4연음 효과음", () => {
   it("시간 초과 시에도 차분한 톤으로 4음을 순차 재생한다", () => {
     const fake = makeFakeAudioContext();
     const play = createQuizSfxPlayer({
-      createContext: () => fake.ctx,
+      getContext: () => fake.ctx,
       getSettings: () => ({ pack: "retro", volume: 0.4 }),
     });
     play("timeout");

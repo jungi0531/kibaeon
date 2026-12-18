@@ -20,6 +20,8 @@ import {
   canStartQuiz,
   createQuizRoomState,
   isQuizRoomHost,
+  latestQuizGame,
+  newQuizMemberIds,
   quizRoomPhase,
   quizRoomReducer,
   quizRoomStatus,
@@ -56,7 +58,10 @@ export function useQuizRoom(
   const character = useCharacter();
   const [state, dispatch] = useReducer(quizRoomReducer, me, createQuizRoomState);
   const [connection, setConnection] = useState<ConnectionStatus>("connecting");
-  const [questionCount, setQuestionCount] = useState<QuizQuestionCount>(initialCount);
+  const [localCount, setQuestionCount] = useState<QuizQuestionCount>(initialCount);
+  const host = isQuizRoomHost(state);
+  // 비방장은 방장이 알려 준 문제 수를 보여준다(받기 전엔 초대 링크의 ?count=)
+  const questionCount = host ? localCount : (state.hostCount ?? localCount);
 
   const stateRef = useRef(state);
   const gameRef = useRef<QuizGame | null>(state.game);
@@ -67,14 +72,13 @@ export function useQuizRoom(
 
   useEffect(() => {
     stateRef.current = state;
-    if (state.game && (!gameRef.current || state.game.game > gameRef.current.game || (state.game.game === gameRef.current.game && state.game.version >= gameRef.current.version))) {
-      gameRef.current = state.game;
-    }
+    // 같은 버전이면 ref 를 지킨다(방장 ref 에만 쌓인 오답 wrongCount 가 덮이지 않게)
+    gameRef.current = latestQuizGame(gameRef.current, state.game);
   }, [state]);
 
   useEffect(() => {
-    countRef.current = questionCount;
-  }, [questionCount]);
+    countRef.current = localCount;
+  }, [localCount]);
 
   useEffect(() => {
     characterRef.current = character;
@@ -91,7 +95,7 @@ export function useQuizRoom(
   const publish = useCallback(
     (next: QuizGame) => {
       gameRef.current = next;
-      send({ type: "state", playerId: me, game: next });
+      send({ type: "state", playerId: me, game: next, sentAt: Date.now() });
     },
     [me, send],
   );
@@ -187,21 +191,20 @@ export function useQuizRoom(
         return;
       }
       if (event.type === "sync") {
+        // 버전이 그대로라 이미 받은 사람은 무시하고, 늦게 온 사람·재접속한 사람만 받는다
+        if (isQuizRoomHost(stateRef.current)) {
+          room.send({ type: "settings", playerId: me, count: countRef.current });
+        }
         const g = gameRef.current;
         if (g && g.hostId === me) {
-          room.send({ type: "state", playerId: me, game: g });
+          room.send({ type: "state", playerId: me, game: g, sentAt: Date.now() });
         }
         return;
       }
       dispatch({ type: "event", event, now: Date.now() });
     });
 
-    const syncTimer = window.setTimeout(() => {
-      if (!gameRef.current) room.send({ type: "sync", playerId: me });
-    }, 400);
-
     return () => {
-      window.clearTimeout(syncTimer);
       offPresence();
       offStatus();
       offEvent();
@@ -219,6 +222,40 @@ export function useQuizRoom(
     metaRef.current = next;
     roomRef.current.updatePresence(next);
   }, [character]);
+
+  // 들어오자마자(구독·입장 완료) 그리고 재접속할 때마다 방장에게 지금 상태를 물어본다
+  const status = quizRoomStatus(state);
+  useEffect(() => {
+    if (status !== "joined" || connection !== "connected" || host) return;
+    roomRef.current?.send({ type: "sync", playerId: me });
+  }, [status, connection, host, me]);
+
+  // 방장: 새로 들어온 사람에게 문제 수와 지금 상태를 보낸다(버전 그대로라 기존 사람은 무시)
+  const memberIdsRef = useRef<string[]>([]);
+  useEffect(() => {
+    const fresh = newQuizMemberIds(memberIdsRef.current, state.members);
+    memberIdsRef.current = state.members.map((m) => m.playerId);
+    if (!host || !fresh.some((id) => id !== me)) return;
+    const room = roomRef.current;
+    if (!room) return;
+    room.send({ type: "settings", playerId: me, count: countRef.current });
+    const g = gameRef.current;
+    if (g && g.hostId === me) room.send({ type: "state", playerId: me, game: g, sentAt: Date.now() });
+  }, [state.members, host, me]);
+
+  // 방장: 대기실에서 문제 수를 바꾸면 모두에게 알린다
+  useEffect(() => {
+    if (!host || status !== "joined") return;
+    roomRef.current?.send({ type: "settings", playerId: me, count: localCount });
+  }, [host, status, localCount, me]);
+
+  // 경기 중 오래 사라졌던 방장이 돌아오면 지금 상태를 한 번 다시 받는다
+  const hostLeftRef = useRef<number | null>(null);
+  useEffect(() => {
+    const was = hostLeftRef.current;
+    hostLeftRef.current = state.hostLeftGame;
+    if (was !== null && state.hostLeftGame === null) roomRef.current?.send({ type: "sync", playerId: me });
+  }, [state.hostLeftGame, me]);
 
   const gameVersion = state.game ? state.game.game + ":" + state.game.version + ":" + state.game.phase : "none";
   useEffect(() => {
@@ -249,7 +286,8 @@ export function useQuizRoom(
         if (!cur || cur.game !== pending.event.game.game || cur.phase !== "countdown" || pending.sent >= QUIZ_START_RESEND_MAX) {
           pendingStartRef.current = null;
         } else if (now - pending.lastAt >= QUIZ_START_RESEND_INTERVAL_MS) {
-          roomRef.current.send(pending.event);
+          // 다시 보낼 때 sentAt 을 지금으로: 늦게 받은 사람의 시계 오프셋이 재전송 지연만큼 어긋나지 않게
+          roomRef.current.send({ ...pending.event, sentAt: now });
           pending.sent += 1;
           pending.lastAt = now;
         }
@@ -270,10 +308,10 @@ export function useQuizRoom(
 
   return {
     state,
-    status: quizRoomStatus(state),
+    status,
     phase: quizRoomPhase(state),
     connection,
-    isHost: isQuizRoomHost(state),
+    isHost: host,
     canStart: canStartQuiz(state),
     questionCount,
     setQuestionCount,

@@ -3,15 +3,23 @@
 import { useState } from "react";
 import { KeycapCharacter } from "@/components/character/keycap-character";
 import { PlayerName } from "@/components/duel/player-name";
+import { BoltIcon, PencilIcon, QuizIcon } from "@/components/paper/icons";
 import { Keycap, KeycapLink } from "@/components/paper/keycap";
 import { SketchPanel } from "@/components/paper/sketch-panel";
 import { titleClass } from "@/components/ui";
 import { characterById } from "@/lib/characters";
 import { disambiguateNicknames } from "@/lib/duel/nicknames";
 import { canRematchMissed, missedQuestionsOf, type QuizGame } from "@/lib/quiz/engine";
-import { computeQuizTitles, rankQuizPlayers } from "@/lib/quiz/ranking";
-import { filterReviewRecords, formatElapsedSec, type ReviewTab } from "@/lib/quiz/view";
+import { computeQuizTitles, quizWinnerIds, rankQuizPlayers, type QuizTitleKind } from "@/lib/quiz/ranking";
+import { filterReviewRecords, formatElapsedSec, quizWinnerHeadline, type ReviewTab } from "@/lib/quiz/view";
 import type { QuizRoom } from "./use-quiz-room";
+
+/** 파티 칭호 선 아이콘(이모지 대신) */
+const TITLE_ICONS: Record<QuizTitleKind, typeof BoltIcon> = {
+  fastest: BoltIcon,
+  noHint: QuizIcon,
+  passionate: PencilIcon,
+};
 
 /**
  * 단어 퀴즈전 결과 & 복습 화면.
@@ -32,10 +40,9 @@ export function QuizResult({ room, game }: { room: QuizRoom; game: QuizGame }) {
   const [tab, setTab] = useState<ReviewTab>(myMissedCount > 0 ? "missed" : "all");
   const visibleRecords = filterReviewRecords(game.records, tab, meId);
 
-  const topWinner = ranked[0]?.winner ? ranked[0] : null;
-  const headline = topWinner
-    ? (names.get(topWinner.id) ?? topWinner.nickname) + " 우승!"
-    : "모두 수고했어요!";
+  const headline = quizWinnerHeadline(
+    quizWinnerIds(ranked).map((id) => names.get(id) ?? ranked.find((r) => r.id === id)?.nickname ?? "참가자"),
+  );
 
   return (
     <div data-testid="quiz-result" className="mx-auto flex w-full max-w-2xl flex-col gap-5">
@@ -84,22 +91,27 @@ export function QuizResult({ room, game }: { room: QuizRoom; game: QuizGame }) {
 
         {titles.length > 0 && (
           <div data-testid="quiz-titles" className="flex flex-wrap items-center justify-center gap-2">
-            {titles.map((t) => (
-              <span
-                key={t.kind}
-                className="inline-flex items-center gap-1 rounded-full border-2 border-border bg-bg px-3 py-1 font-sans text-plain-xs font-semibold text-fg"
-              >
-                <span>{t.label}</span>
-                <span className="text-muted">·</span>
-                <span>{names.get(t.playerId) ?? ""}</span>
-                <span className="text-muted">({t.detail})</span>
-              </span>
-            ))}
+            {titles.map((t) => {
+              const TitleIcon = TITLE_ICONS[t.kind];
+              return (
+                <span
+                  key={t.kind}
+                  data-testid={"quiz-title-" + t.kind}
+                  className="inline-flex items-center gap-1 rounded-full border-2 border-border bg-bg px-3 py-1 font-sans text-plain-xs font-semibold text-fg"
+                >
+                  <TitleIcon className="h-3.5 w-3.5 text-accent" />
+                  <span>{t.label}</span>
+                  <span className="text-muted">·</span>
+                  <span>{names.get(t.playerId) ?? ""}</span>
+                  <span className="text-muted">({t.detail})</span>
+                </span>
+              );
+            })}
           </div>
         )}
 
         <div className="flex flex-col gap-2 pt-1">
-          <div className={"grid grid-cols-1 gap-2 " + (showMissedRematch ? "sm:grid-cols-2" : "sm:grid-cols-2")}>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <Keycap
               variant="primary"
               size="lg"

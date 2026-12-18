@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { createDemoQuizChannel } from "./quiz";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { describe, expect, it, vi } from "vitest";
+import { createDemoQuizChannel, createSupabaseQuizChannel } from "./quiz";
 import type { QuizEvent } from "@/lib/quiz/protocol";
 
 describe("데모 퀴즈 채널 (BroadcastChannel)", () => {
@@ -21,5 +22,62 @@ describe("데모 퀴즈 채널 (BroadcastChannel)", () => {
     expect(eventsB).toEqual([{ type: "sync", playerId: "a" }]);
 
     await Promise.all([a.leave(), b.leave()]);
+  });
+});
+
+const fakeSupabase = () => {
+  const handlers: Record<string, (payload: unknown) => void> = {};
+  let statusCb: (s: string) => void = () => {};
+  const channel = {
+    on: vi.fn((type: string, filter: { event: string }, cb: (payload: unknown) => void) => {
+      handlers[type + ":" + filter.event] = cb;
+      return channel;
+    }),
+    subscribe: vi.fn((cb: (s: string) => void) => {
+      statusCb = cb;
+      return channel;
+    }),
+    presenceState: () => ({}),
+    track: vi.fn(async () => "ok"),
+    untrack: vi.fn(async () => "ok"),
+    send: vi.fn(async () => "ok"),
+  };
+  const client = { channel: vi.fn(() => channel), removeChannel: vi.fn(async () => "ok") };
+  return {
+    client: client as unknown as SupabaseClient,
+    channel,
+    status: (s: string) => statusCb(s),
+    broadcast: (payload: unknown) => handlers["broadcast:quiz"]({ payload }),
+  };
+};
+
+describe("Supabase 퀴즈 채널", () => {
+  const me = { playerId: "a", nickname: "준기", ready: false, round: 0, character: "mieum" as const };
+
+  it("구독 전 send 는 버리고, 구독·재구독 때마다 connected 를 알린다(훅이 그때 sync 를 보낸다)", () => {
+    const f = fakeSupabase();
+    const ch = createSupabaseQuizChannel(f.client, "AB12CD", me, { now: () => 1, settleMs: 0 });
+    const statuses: string[] = [];
+    ch.onStatus((s) => statuses.push(s));
+    ch.send({ type: "sync", playerId: "a" });
+    expect(f.channel.send).not.toHaveBeenCalled();
+    f.status("SUBSCRIBED");
+    ch.send({ type: "sync", playerId: "a" });
+    expect(f.channel.send).toHaveBeenCalledTimes(1);
+    f.status("CHANNEL_ERROR");
+    ch.send({ type: "sync", playerId: "a" });
+    expect(f.channel.send).toHaveBeenCalledTimes(1);
+    f.status("SUBSCRIBED");
+    expect(statuses).toEqual(["connected", "reconnecting", "connected"]);
+  });
+
+  it("settings 이벤트를 받아 넘기고, 잘못된 문제 수는 버린다", () => {
+    const f = fakeSupabase();
+    const ch = createSupabaseQuizChannel(f.client, "AB12CD", me, { now: () => 1, settleMs: 0 });
+    const got: QuizEvent[] = [];
+    ch.onEvent((e) => got.push(e));
+    f.broadcast({ type: "settings", playerId: "h", count: 30 });
+    f.broadcast({ type: "settings", playerId: "h", count: 7 });
+    expect(got).toEqual([{ type: "settings", playerId: "h", count: 30 }]);
   });
 });

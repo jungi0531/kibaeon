@@ -66,9 +66,35 @@ describe("파티 칭호 조건", () => {
     ];
     const titles = computeQuizTitles(players, records);
     expect(titles).toEqual([
-      { kind: "fastest", label: "⚡ 최속 정답", playerId: "a", detail: "1.8초" },
-      { kind: "noHint", label: "🧠 노힌트 장인", playerId: "a", detail: "2회" },
-      { kind: "passionate", label: "💬 열정 추리왕", playerId: "b", detail: "5회 시도" },
+      { kind: "fastest", label: "최속 정답", playerId: "a", detail: "1.8초" },
+      { kind: "noHint", label: "노힌트 장인", playerId: "a", detail: "2회" },
+      { kind: "passionate", label: "열정 추리왕", playerId: "b", detail: "5회 시도" },
     ]);
+  });
+});
+
+import { quizWinnerIds } from "./ranking";
+
+describe("공동 우승과 칭호 라벨", () => {
+  it("공동 1위(점수>0)는 모두 우승자다", () => {
+    const ranked = rankQuizPlayers(
+      [
+        player({ id: "a", score: 4, noHintCount: 1, correctCount: 2, totalCorrectElapsedMs: 8_000 }),
+        player({ id: "b", score: 4, noHintCount: 1, correctCount: 2, totalCorrectElapsedMs: 8_000 }),
+        player({ id: "c", score: 1, correctCount: 1, totalCorrectElapsedMs: 9_000 }),
+      ],
+      "a",
+    );
+    expect(quizWinnerIds(ranked)).toEqual(["a", "b"]);
+    expect(quizWinnerIds(rankQuizPlayers([player({ id: "a" }), player({ id: "b" })], "a"))).toEqual([]);
+  });
+
+  it("칭호 라벨에는 이모지가 없다", () => {
+    const titles = computeQuizTitles(
+      [player({ id: "a", noHintCount: 1, score: 2, correctCount: 1, totalCorrectElapsedMs: 1_000, wrongCount: 3 })],
+      [{ index: 0, word: "고진감래", meaning: "m", solvedBy: "a", points: 2, elapsedMs: 1_000, solvedAt: 2_000 }],
+    );
+    expect(titles).toHaveLength(3);
+    for (const t of titles) expect(t.label).toMatch(/^[가-힣 ]+$/);
   });
 });

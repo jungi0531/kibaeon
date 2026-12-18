@@ -24,3 +24,18 @@ describe("퀴즈 표시 헬퍼", () => {
     expect(filterReviewRecords(records, "missed", "me").map((r) => r.word)).toEqual(["일석이조", "전화위복"]);
   });
 });
+
+import { quizWinnerHeadline } from "./view";
+
+describe("초대 링크 문제 수·우승 문구", () => {
+  it("초대 URL 에 유효한 문제 수를 싣는다", () => {
+    expect(quizInviteUrl("K7P2QX", "https://kibaeon.com/", 20)).toBe("https://kibaeon.com/quiz/K7P2QX?count=20");
+    expect(quizInviteUrl("K7P2QX", "", 30)).toBe("/quiz/K7P2QX?count=30");
+  });
+
+  it("우승자가 여럿이면 쉼표로 이어 쓴다", () => {
+    expect(quizWinnerHeadline(["준기"])).toBe("준기 우승!");
+    expect(quizWinnerHeadline(["준기", "민수"])).toBe("준기, 민수 우승!");
+    expect(quizWinnerHeadline([])).toBe("모두 수고했어요!");
+  });
+});

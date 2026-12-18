@@ -149,3 +149,13 @@ describe("정답 판정·점수·questionIndex 가드", () => {
     expect(dropped.phase).toBe("finished");
   });
 });
+
+describe("15초 초과 정답 방어", () => {
+  it("문제 시작 + 15초 이후 도착한 정답은 거부한다", () => {
+    const g = startInQuestion();
+    const word = g.questions[0].word;
+    expect(submitAnswer(g, { playerId: "p2", questionIndex: 0, text: word }, g.questionStartedAt + QUESTION_MS).kind).toBe("ignored");
+    expect(submitAnswer(g, { playerId: "p2", questionIndex: 0, text: word }, g.questionStartedAt + QUESTION_MS + 500).kind).toBe("ignored");
+    expect(submitAnswer(g, { playerId: "p2", questionIndex: 0, text: word }, g.questionStartedAt + QUESTION_MS - 1).kind).toBe("correct");
+  });
+});

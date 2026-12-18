@@ -2,12 +2,19 @@
  * 퀴즈 화면 표시 헬퍼(순수 함수).
  */
 import type { QuizQuestionRecord } from "./engine";
-import { QUIZ_MIN_PLAYERS } from "./config";
+import { QUIZ_MIN_PLAYERS, isQuizQuestionCount, serializeQuizCountParam, type QuizQuestionCount } from "./config";
 
 export const formatElapsedSec = (ms: number): string => (Math.max(0, ms) / 1000).toFixed(1) + "초";
 
-export const quizInviteUrl = (code: string, origin: string): string =>
-  origin ? origin.replace(/\/$/, "") + "/quiz/" + code : "/quiz/" + code;
+/** 초대 링크. 문제 수(유효한 프리셋)를 주면 ?count= 로 싣는다 */
+export const quizInviteUrl = (code: string, origin: string, count?: QuizQuestionCount): string => {
+  const path = (origin ? origin.replace(/\/$/, "") : "") + "/quiz/" + code;
+  return count !== undefined && isQuizQuestionCount(count) ? path + "?count=" + serializeQuizCountParam(count) : path;
+};
+
+/** 결과 화면 제목: 공동 우승이면 "A, B 우승!" */
+export const quizWinnerHeadline = (winnerNames: readonly string[]): string =>
+  winnerNames.length > 0 ? winnerNames.join(", ") + " 우승!" : "모두 수고했어요!";
 
 export const quizWaitingHint = (count: number, isHost: boolean): string => {
   if (count < QUIZ_MIN_PLAYERS) return "친구가 1명 이상 들어오면 시작할 수 있어요.";

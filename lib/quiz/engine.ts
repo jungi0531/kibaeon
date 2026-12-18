@@ -181,6 +181,8 @@ export const submitAnswer = (
   now: number,
 ): SubmitAnswerResult => {
   if (game.phase !== "question") return { kind: "ignored" };
+  // 방장 타이머가 조금 늦어 아직 reveal 로 안 넘어갔어도, 제한 시간(15초)이 지난 답은 받지 않는다
+  if (now >= game.questionStartedAt + QUESTION_MS) return { kind: "ignored" };
   if (input.questionIndex !== game.questionIndex) return { kind: "ignored" };
 
   const player = game.players.find((p) => p.id === input.playerId);

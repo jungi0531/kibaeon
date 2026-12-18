@@ -44,6 +44,10 @@ export const rankQuizPlayers = (players: readonly QuizPlayer[], meId: string): R
   return result;
 };
 
+/** 우승자(공동 1위 포함, 점수 0점은 제외) id 목록 */
+export const quizWinnerIds = (ranked: readonly RankedQuizPlayer[]): string[] =>
+  ranked.filter((p) => p.winner).map((p) => p.id);
+
 export type QuizTitleKind = "fastest" | "noHint" | "passionate";
 
 export interface QuizTitleAssignment {
@@ -55,9 +59,9 @@ export interface QuizTitleAssignment {
 
 /**
  * 파티 칭호 계산 (조건 충족 시에만 노출):
- * - ⚡ 최속 정답: 정답 1개 이상 중 가장 빠른 단일 정답자
- * - 🧠 노힌트 장인: 노힌트(+2점) 정답 1개 이상 중 최다
- * - 💬 열정 추리왕: 오답 시도 3회 이상 중 최다
+ * - 최속 정답: 정답 1개 이상 중 가장 빠른 단일 정답자
+ * - 노힌트 장인: 노힌트(+2점) 정답 1개 이상 중 최다
+ * - 열정 추리왕: 오답 시도 3회 이상 중 최다
  */
 export const computeQuizTitles = (
   players: readonly QuizPlayer[],
@@ -76,7 +80,7 @@ export const computeQuizTitles = (
   if (fastest) {
     titles.push({
       kind: "fastest",
-      label: "⚡ 최속 정답",
+      label: "최속 정답",
       playerId: fastest.playerId,
       detail: formatElapsedSec(fastest.elapsedMs),
     });
@@ -90,7 +94,7 @@ export const computeQuizTitles = (
     )[0];
     titles.push({
       kind: "noHint",
-      label: "🧠 노힌트 장인",
+      label: "노힌트 장인",
       playerId: best.id,
       detail: String(best.noHintCount) + "회",
     });
@@ -102,7 +106,7 @@ export const computeQuizTitles = (
     const best = [...wrongCandidates].sort((a, b) => b.wrongCount - a.wrongCount)[0];
     titles.push({
       kind: "passionate",
-      label: "💬 열정 추리왕",
+      label: "열정 추리왕",
       playerId: best.id,
       detail: String(best.wrongCount) + "회 시도",
     });

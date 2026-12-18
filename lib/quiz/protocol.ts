@@ -3,22 +3,36 @@
  * 채널 이름: quiz:{code}, 브로드캐스트 이벤트: "quiz" (DB 미사용).
  */
 import { isCharacterId, type CharacterId } from "@/lib/characters";
+import { isQuizQuestionCount, type QuizQuestionCount } from "./config";
 import type { QuizGame, QuizMode, QuizPhase, QuizPlayer, QuizQuestion, QuizQuestionRecord } from "./engine";
 
 export const QUIZ_BROADCAST_EVENT = "quiz";
 
 export const quizChannelName = (code: string): string => "quiz:" + code;
 
+/**
+ * sentAt: 보낸 순간의 방장 시계(Date.now()). 받는 쪽은 `수신 시각 - sentAt` 으로 시계 차이를 잡는다.
+ * 구버전 클라이언트는 sentAt 을 싣지 않을 수 있어 선택 필드로 둔다(새 코드는 항상 싣는다).
+ */
 export interface QuizStartEvent {
   type: "start";
   playerId: string;
   game: QuizGame;
+  sentAt?: number;
 }
 
 export interface QuizStateEvent {
   type: "state";
   playerId: string;
   game: QuizGame;
+  sentAt?: number;
+}
+
+/** 대기실: 방장이 고른 문제 수 공유 */
+export interface QuizSettingsEvent {
+  type: "settings";
+  playerId: string;
+  count: QuizQuestionCount;
 }
 
 export interface QuizGuessEvent {
@@ -57,7 +71,8 @@ export type QuizEvent =
   | QuizGuessEvent
   | QuizWrongEvent
   | QuizRematchEvent
-  | QuizSyncEvent;
+  | QuizSyncEvent
+  | QuizSettingsEvent;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isNonEmptyStr = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 200;
@@ -187,7 +202,9 @@ export const parseQuizEvent = (raw: unknown): QuizEvent | null => {
   const { type, playerId } = raw;
   if (type === "start" || type === "state") {
     const game = parseGame(raw.game);
-    return game ? { type, playerId, game } : null;
+    if (!game) return null;
+    if (raw.sentAt === undefined) return { type, playerId, game };
+    return isFiniteNum(raw.sentAt) ? { type, playerId, game, sentAt: raw.sentAt } : null;
   }
   if (type === "guess") {
     if (!isPosInt(raw.game) || !isNonNegInt(raw.questionIndex) || typeof raw.text !== "string" || raw.text.length > 80) {
@@ -223,6 +240,9 @@ export const parseQuizEvent = (raw: unknown): QuizEvent | null => {
   }
   if (type === "sync") {
     return { type, playerId };
+  }
+  if (type === "settings") {
+    return isQuizQuestionCount(raw.count) ? { type, playerId, count: raw.count } : null;
   }
   return null;
 };

@@ -10,7 +10,7 @@ import { SketchPanel } from "@/components/paper/sketch-panel";
 import { titleClass } from "@/components/ui";
 import { DEFAULT_CHARACTER, characterById } from "@/lib/characters";
 import { disambiguateNicknames } from "@/lib/duel/nicknames";
-import { QUIZ_MAX_PLAYERS } from "@/lib/quiz/config";
+import { QUIZ_MAX_PLAYERS, type QuizQuestionCount } from "@/lib/quiz/config";
 import { hostOfQuizRoom, seatedQuizMembers } from "@/lib/quiz/room";
 import { quizInviteUrl, quizWaitingHint } from "@/lib/quiz/view";
 import { QuizCountPicker } from "./quiz-count-picker";
@@ -26,7 +26,7 @@ export function QuizWaiting({ code, room }: { code: string; room: QuizRoom }) {
 
   return (
     <div data-testid="quiz-waiting" className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_1.2fr] lg:gap-8">
-      <InviteCard code={code} />
+      <InviteCard code={code} count={room.questionCount} />
 
       <SketchPanel className="flex flex-col gap-4 p-5 lg:p-8">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -96,11 +96,11 @@ export function QuizWaiting({ code, room }: { code: string; room: QuizRoom }) {
   );
 }
 
-function InviteCard({ code }: { code: string }) {
+function InviteCard({ code, count }: { code: string; count: QuizQuestionCount }) {
   const [copied, setCopied] = useState(false);
 
   const copy = async () => {
-    const url = quizInviteUrl(code, typeof window !== "undefined" ? window.location.origin : "");
+    const url = quizInviteUrl(code, typeof window !== "undefined" ? window.location.origin : "", count);
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);

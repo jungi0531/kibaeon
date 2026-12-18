@@ -45,6 +45,7 @@ export function useQuizInput({
     spellCheck: false,
     enterKeyHint: "send",
     onFocus: () => prepareSound(),
+    onPointerDown: () => prepareSound(),
     onCompositionStart: () => {
       composingRef.current = true;
     },

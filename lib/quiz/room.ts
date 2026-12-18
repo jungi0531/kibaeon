@@ -6,6 +6,7 @@
 import { DEFAULT_CHARACTER } from "@/lib/characters";
 import type { PresenceMeta } from "@/lib/duel/protocol";
 import {
+  COUNTDOWN_MS,
   QUIZ_MAX_PLAYERS,
   QUIZ_MIN_PLAYERS,
   WRONG_COOLDOWN_MS,
@@ -22,7 +23,7 @@ import {
   type QuizRosterEntry,
   type Rng,
 } from "./engine";
-import type { QuizEvent, QuizStartEvent } from "./protocol";
+import type { QuizEvent, QuizStartEvent, QuizStateEvent } from "./protocol";
 
 export { WRONG_COOLDOWN_MS, WRONG_TTL_MS };
 
@@ -52,6 +53,8 @@ export interface QuizRoomState {
   hostAbsentSince: number | null;
   hostLeftGame: number | null;
   rematchAskedBy: readonly string[];
+  /** 대기실에서 방장이 고른 문제 수(방장에게 받기 전이면 null) */
+  hostCount: QuizQuestionCount | null;
 }
 
 export type QuizRoomAction =
@@ -70,6 +73,7 @@ export const createQuizRoomState = (meId: string): QuizRoomState => ({
   hostAbsentSince: null,
   hostLeftGame: null,
   rematchAskedBy: [],
+  hostCount: null,
 });
 
 const byArrival = (a: PresenceMeta, b: PresenceMeta): number =>
@@ -118,11 +122,36 @@ export const quizRoomPhase = (s: QuizRoomState): QuizRoomPhase => {
 };
 
 /** 새 게임 상태 수락 여부: 판 번호가 크거나, 같은 판에서 버전이 올라야 함 */
-const isNewerGame = (prev: QuizGame | null, next: QuizGame): boolean => {
+export const isNewerGame = (prev: QuizGame | null, next: QuizGame): boolean => {
   if (!prev) return true;
   if (next.game > prev.game) return true;
   if (next.game === prev.game && next.version > prev.version) return true;
   return false;
+};
+
+/**
+ * 방장 측 게임 병합: 둘 중 더 새 상태를 고른다.
+ * 같은 판·같은 버전이면 지금 것(current)을 지킨다 — 오답의 wrongCount 처럼
+ * 버전을 올리지 않고 방장 ref 에만 쌓인 변경이 리듀서의 옛 상태로 덮이지 않게.
+ */
+export function latestQuizGame(current: QuizGame, incoming: QuizGame | null): QuizGame;
+export function latestQuizGame(current: QuizGame | null, incoming: QuizGame | null): QuizGame | null;
+export function latestQuizGame(current: QuizGame | null, incoming: QuizGame | null): QuizGame | null {
+  if (!incoming) return current;
+  return isNewerGame(current, incoming) ? incoming : current;
+}
+
+/**
+ * 새 판 번호: 직전 판 + 1 과 지금 시각(ms) 중 큰 값.
+ * 방장이 새로고침해 직전 판 번호를 잊어도 이전 판보다 큰 번호가 나온다.
+ */
+export const nextQuizGameNumber = (prev: number | null, now: number): number =>
+  Math.max((prev ?? 0) + 1, Math.floor(now));
+
+/** 이전 멤버 목록에 없던 새 멤버 id */
+export const newQuizMemberIds = (prevIds: readonly string[], members: readonly PresenceMeta[]): string[] => {
+  const known = new Set(prevIds);
+  return members.map((m) => m.playerId).filter((id) => !known.has(id));
 };
 
 const pruneExpiredBubbles = (bubbles: Record<string, WrongBubble>, now: number): Record<string, WrongBubble> => {
@@ -138,19 +167,21 @@ const pruneExpiredBubbles = (bubbles: Record<string, WrongBubble>, now: number):
   return changed ? next : bubbles;
 };
 
-const estimateClockOffset = (game: QuizGame, now: number, prevOffset: number): number => {
-  const ref =
-    game.phase === "reveal" && game.revealStartedAt !== null
-      ? game.revealStartedAt
-      : game.phase === "question"
-        ? game.questionStartedAt
-        : game.phase === "finished" && game.endedAt !== null
-          ? game.endedAt
-          : null;
-  if (ref === null) return prevOffset;
-  const sample = now - ref;
-  // 갑작스런 점프 방지(이미 지난 문제 시작 시각일 수 있으므로 phase 전환 직후만 반영)
-  return Math.abs(sample) < 60_000 ? sample : prevOffset;
+/**
+ * 시계 오프셋(내 시계 - 방장 시계) = 수신 시각 - sentAt.
+ * sentAt 이 없는 구버전 이벤트: start 는 카운트다운 시작 시각으로 추정, state 는 이전 값 유지
+ * (문제 시작 시각 같은 과거 시각으로 추정하면 경과 시간만큼 튄다).
+ */
+export const quizClockOffset = (
+  event: QuizStartEvent | QuizStateEvent,
+  now: number,
+  prevOffset: number,
+  meId: string,
+): number => {
+  if (event.game.hostId === meId) return 0;
+  if (event.sentAt !== undefined) return now - event.sentAt;
+  if (event.type === "start") return now - (event.game.startedAt - COUNTDOWN_MS);
+  return prevOffset;
 };
 
 export const quizRoomReducer = (state: QuizRoomState, action: QuizRoomAction): QuizRoomState => {
@@ -180,7 +211,8 @@ export const quizRoomReducer = (state: QuizRoomState, action: QuizRoomAction): Q
   const hostId = hostOfQuizRoom(state);
 
   if (event.type === "start" || event.type === "state") {
-    if (hostId && event.playerId !== hostId && event.game.hostId !== hostId) return state;
+    // 보낸 사람과 판의 방장이 모두 지금 방장이어야 한다(비방장의 위조 차단)
+    if (hostId && (event.playerId !== hostId || event.game.hostId !== hostId)) return state;
     if (!isNewerGame(state.game, event.game)) return state;
 
     const prevGame = state.game;
@@ -197,12 +229,7 @@ export const quizRoomReducer = (state: QuizRoomState, action: QuizRoomAction): Q
           ? prevGame.questions.map((q) => q.word)
           : state.lastWords;
 
-    const clockOffset =
-      event.game.hostId === state.meId
-        ? 0
-        : event.type === "start"
-          ? now - (event.game.startedAt - 3_000)
-          : estimateClockOffset(event.game, now, state.clockOffset);
+    const clockOffset = quizClockOffset(event, now, state.clockOffset, state.meId);
 
     return {
       ...state,
@@ -234,6 +261,11 @@ export const quizRoomReducer = (state: QuizRoomState, action: QuizRoomAction): Q
         },
       },
     };
+  }
+
+  if (event.type === "settings") {
+    if (event.playerId !== hostId || state.hostCount === event.count) return state;
+    return { ...state, hostCount: event.count };
   }
 
   if (event.type === "rematch") {
@@ -273,7 +305,7 @@ export const buildQuizStart = (
   const roster = quizRosterOf(state);
   if (roster.length < QUIZ_MIN_PLAYERS) return null;
 
-  const nextGameNo = (state.game?.game ?? 0) + 1;
+  const nextGameNo = nextQuizGameNumber(state.game?.game ?? null, now);
   let questions;
   let effectiveMode: QuizMode = mode;
 
@@ -293,7 +325,7 @@ export const buildQuizStart = (
     now,
     mode: effectiveMode,
   });
-  return { type: "start", playerId: state.meId, game };
+  return { type: "start", playerId: state.meId, game, sentAt: now };
 };
 
 /** 참가자 이탈 감시 (배터리와 동일 패턴) */

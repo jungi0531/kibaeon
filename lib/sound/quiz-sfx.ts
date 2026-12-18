@@ -1,16 +1,24 @@
 /**
  * 사자성어 단어 퀴즈전 정답 공개 효과음(Web Audio API).
  * 키배온의 따뜻한 키보드 톤에 어울리는 4연음 상승 "뜬-뜬-뜬-뜬!" 사운드.
- * 기존 소리 끄기(OFF) 및 볼륨 설정과 완벽히 연동한다.
+ * 기존 소리 끄기(OFF) 및 볼륨 설정과 연동한다.
+ *
+ * - 컨텍스트를 따로 만들지 않고 키 소리 팩의 AudioContext 를 함께 쓴다.
+ *   그래서 키캡·입력창 제스처 때 부르는 unlockSounds/prepareSound 가 이 효과음도 깨운다(iOS Safari).
+ * - 컨텍스트가 running 이 아니면 예약하지 않고 건너뛴다(깨우기만 시도).
+ *   잠든 컨텍스트에 예약해 두면 깨어날 때 밀린 음이 한꺼번에 울리기 때문이다.
  */
-import { OFF } from "./packs";
+import { OFF, SOUND_PACKS, getSoundPack } from "./packs";
 import { getSoundSettings, type SoundSettings } from "./settings";
 
 export type QuizRevealSoundKind = "solved" | "timeout";
 
 export interface QuizSfxDeps {
-  createContext: () => AudioContext | null;
+  /** 함께 쓸 AudioContext(키 소리 팩의 것) */
+  getContext: () => AudioContext | null;
   getSettings: () => SoundSettings;
+  /** 잠든 컨텍스트 깨우기. 없으면 context.resume() */
+  unlock?: () => void;
 }
 
 /** 정답: 밝고 경쾌한 4연음 상승 (C5 → D5 → E5 → G5) */
@@ -21,36 +29,37 @@ const TIMEOUT_NOTES_HZ = [329.63, 349.23, 392.0, 440.0] as const;
 const NOTE_STEP_SEC = 0.085;
 const NOTE_DURATION_SEC = 0.16;
 
+const sharedPack = () => getSoundPack(getSoundSettings().pack) ?? SOUND_PACKS[0];
+
 const browserDeps = (): QuizSfxDeps => ({
-  createContext: () => {
-    if (typeof window === "undefined") return null;
-    const Ctor =
-      window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    return Ctor ? new Ctor() : null;
-  },
+  getContext: () => (typeof window === "undefined" ? null : (sharedPack().context?.() ?? null)),
   getSettings: getSoundSettings,
+  unlock: () => sharedPack().unlock?.(),
 });
 
 export const createQuizSfxPlayer = (deps: QuizSfxDeps = browserDeps()): ((kind: QuizRevealSoundKind) => void) => {
-  let ctx: AudioContext | null = null;
-
-  const ensureContext = (): AudioContext | null => {
-    if (ctx && (ctx.state as string) !== "closed") return ctx;
+  const wake = (context: AudioContext) => {
     try {
-      ctx = deps.createContext();
+      if (deps.unlock) deps.unlock();
+      else void Promise.resolve(context.resume?.()).catch(() => {});
     } catch {
-      ctx = null;
+      // 깨우기 실패 — 다음 제스처 때 다시 깨운다
     }
-    return ctx;
   };
 
   return (kind) => {
     const { pack, volume } = deps.getSettings();
     if (pack === OFF || volume <= 0) return;
-    const context = ensureContext();
+    let context: AudioContext | null;
+    try {
+      context = deps.getContext();
+    } catch {
+      context = null;
+    }
     if (!context) return;
     if ((context.state as string) !== "running") {
-      void context.resume?.().catch(() => {});
+      wake(context);
+      return;
     }
 
     const notes = kind === "solved" ? SOLVED_NOTES_HZ : TIMEOUT_NOTES_HZ;

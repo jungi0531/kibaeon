@@ -11,4 +11,6 @@ export interface SoundPack {
   preload?: () => Promise<void>;
   /** 잠든(suspended/interrupted) 컨텍스트 깨우기. 선택 */
   unlock?: () => void;
+  /** 이 팩이 쓰는 AudioContext(없으면 만든다). 다른 효과음이 같은 컨텍스트를 함께 쓰게 한다. 선택 */
+  context?: () => AudioContext | null;
 }
