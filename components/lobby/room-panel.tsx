@@ -46,6 +46,10 @@ export function RoomPanel() {
           혼자 연습
         </KeycapLink>
       </div>
+      <KeycapLink href="/battery" data-testid="lobby-battery" className="-mt-1 w-full gap-2 text-sm whitespace-nowrap lg:-mt-2 lg:min-h-14 lg:text-xl">
+        <BoltIcon className="h-5 w-5 lg:h-6 lg:w-6" />
+        배터리 쟁탈전 (2~4명)
+      </KeycapLink>
 
       <div id="lobby-sheet">
         {sheet && (
