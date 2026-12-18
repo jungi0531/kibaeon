@@ -1,0 +1,228 @@
+/**
+ * 사자성어 단어 퀴즈전 실시간 프로토콜.
+ * 채널 이름: quiz:{code}, 브로드캐스트 이벤트: "quiz" (DB 미사용).
+ */
+import { isCharacterId, type CharacterId } from "@/lib/characters";
+import type { QuizGame, QuizMode, QuizPhase, QuizPlayer, QuizQuestion, QuizQuestionRecord } from "./engine";
+
+export const QUIZ_BROADCAST_EVENT = "quiz";
+
+export const quizChannelName = (code: string): string => "quiz:" + code;
+
+export interface QuizStartEvent {
+  type: "start";
+  playerId: string;
+  game: QuizGame;
+}
+
+export interface QuizStateEvent {
+  type: "state";
+  playerId: string;
+  game: QuizGame;
+}
+
+export interface QuizGuessEvent {
+  type: "guess";
+  playerId: string;
+  game: number;
+  questionIndex: number;
+  text: string;
+}
+
+export interface QuizWrongEvent {
+  type: "wrong";
+  playerId: string;
+  game: number;
+  questionIndex: number;
+  byId: string;
+  text: string;
+  at: number;
+}
+
+export interface QuizRematchEvent {
+  type: "rematch";
+  playerId: string;
+  game: number;
+  mode?: QuizMode;
+}
+
+export interface QuizSyncEvent {
+  type: "sync";
+  playerId: string;
+}
+
+export type QuizEvent =
+  | QuizStartEvent
+  | QuizStateEvent
+  | QuizGuessEvent
+  | QuizWrongEvent
+  | QuizRematchEvent
+  | QuizSyncEvent;
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isNonEmptyStr = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 200;
+const isNonNegInt = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
+const isPosInt = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1;
+const isFiniteNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+const parsePhase = (v: unknown): QuizPhase | null =>
+  v === "countdown" || v === "question" || v === "reveal" || v === "finished" ? v : null;
+
+const parseMode = (v: unknown): QuizMode | null => (v === "normal" || v === "missed" ? v : null);
+
+const parseQuestion = (v: unknown): QuizQuestion | null => {
+  if (!isObj(v)) return null;
+  if (!isNonNegInt(v.index) || !isNonEmptyStr(v.word) || !isNonEmptyStr(v.meaning)) return null;
+  return { index: v.index, word: v.word, meaning: v.meaning };
+};
+
+const parsePlayer = (v: unknown): QuizPlayer | null => {
+  if (!isObj(v)) return null;
+  if (!isNonEmptyStr(v.id) || !isNonEmptyStr(v.nickname) || !isCharacterId(v.character)) return null;
+  if (
+    !isNonNegInt(v.score) ||
+    !isNonNegInt(v.noHintCount) ||
+    !isNonNegInt(v.correctCount) ||
+    !isFiniteNum(v.totalCorrectElapsedMs) ||
+    v.totalCorrectElapsedMs < 0 ||
+    !isNonNegInt(v.wrongCount) ||
+    typeof v.left !== "boolean"
+  ) {
+    return null;
+  }
+  return {
+    id: v.id,
+    nickname: v.nickname,
+    character: v.character as CharacterId,
+    score: v.score,
+    noHintCount: v.noHintCount,
+    correctCount: v.correctCount,
+    totalCorrectElapsedMs: v.totalCorrectElapsedMs,
+    wrongCount: v.wrongCount,
+    left: v.left,
+  };
+};
+
+const parseRecord = (v: unknown): QuizQuestionRecord | null => {
+  if (!isObj(v)) return null;
+  if (!isNonNegInt(v.index) || !isNonEmptyStr(v.word) || !isNonEmptyStr(v.meaning)) return null;
+  const solvedBy = v.solvedBy === null ? null : isNonEmptyStr(v.solvedBy) ? v.solvedBy : undefined;
+  if (solvedBy === undefined) return null;
+  if (v.points !== 0 && v.points !== 1 && v.points !== 2) return null;
+  const elapsedMs = v.elapsedMs === null ? null : isFiniteNum(v.elapsedMs) && v.elapsedMs >= 0 ? v.elapsedMs : undefined;
+  const solvedAt = v.solvedAt === null ? null : isFiniteNum(v.solvedAt) ? v.solvedAt : undefined;
+  if (elapsedMs === undefined || solvedAt === undefined) return null;
+  return {
+    index: v.index,
+    word: v.word,
+    meaning: v.meaning,
+    solvedBy,
+    points: v.points,
+    elapsedMs,
+    solvedAt,
+  };
+};
+
+const parseGame = (v: unknown): QuizGame | null => {
+  if (!isObj(v)) return null;
+  const phase = parsePhase(v.phase);
+  const mode = parseMode(v.mode);
+  if (!phase || !mode) return null;
+  if (
+    !isPosInt(v.game) ||
+    !isPosInt(v.version) ||
+    !isNonEmptyStr(v.hostId) ||
+    !isPosInt(v.totalQuestions) ||
+    !Array.isArray(v.questions) ||
+    !Array.isArray(v.players) ||
+    !Array.isArray(v.records) ||
+    !isFiniteNum(v.startedAt) ||
+    !isNonNegInt(v.questionIndex) ||
+    !isFiniteNum(v.questionStartedAt) ||
+    !(v.revealStartedAt === null || isFiniteNum(v.revealStartedAt)) ||
+    !isFiniteNum(v.revealDurationMs) ||
+    !(v.endedAt === null || isFiniteNum(v.endedAt))
+  ) {
+    return null;
+  }
+  const questions: QuizQuestion[] = [];
+  for (const item of v.questions) {
+    const q = parseQuestion(item);
+    if (!q) return null;
+    questions.push(q);
+  }
+  const players: QuizPlayer[] = [];
+  for (const item of v.players) {
+    const p = parsePlayer(item);
+    if (!p) return null;
+    players.push(p);
+  }
+  const records: QuizQuestionRecord[] = [];
+  for (const item of v.records) {
+    const r = parseRecord(item);
+    if (!r) return null;
+    records.push(r);
+  }
+  return {
+    game: v.game,
+    version: v.version,
+    hostId: v.hostId,
+    mode,
+    totalQuestions: v.totalQuestions,
+    questions,
+    players,
+    startedAt: v.startedAt,
+    phase,
+    questionIndex: v.questionIndex,
+    questionStartedAt: v.questionStartedAt,
+    revealStartedAt: v.revealStartedAt,
+    revealDurationMs: v.revealDurationMs,
+    records,
+    endedAt: v.endedAt,
+  };
+};
+
+export const parseQuizEvent = (raw: unknown): QuizEvent | null => {
+  if (!isObj(raw) || !isNonEmptyStr(raw.playerId)) return null;
+  const { type, playerId } = raw;
+  if (type === "start" || type === "state") {
+    const game = parseGame(raw.game);
+    return game ? { type, playerId, game } : null;
+  }
+  if (type === "guess") {
+    if (!isPosInt(raw.game) || !isNonNegInt(raw.questionIndex) || typeof raw.text !== "string" || raw.text.length > 80) {
+      return null;
+    }
+    return { type, playerId, game: raw.game, questionIndex: raw.questionIndex, text: raw.text };
+  }
+  if (type === "wrong") {
+    if (
+      !isPosInt(raw.game) ||
+      !isNonNegInt(raw.questionIndex) ||
+      !isNonEmptyStr(raw.byId) ||
+      !isNonEmptyStr(raw.text) ||
+      !isFiniteNum(raw.at)
+    ) {
+      return null;
+    }
+    return {
+      type,
+      playerId,
+      game: raw.game,
+      questionIndex: raw.questionIndex,
+      byId: raw.byId,
+      text: raw.text,
+      at: raw.at,
+    };
+  }
+  if (type === "rematch") {
+    if (!isPosInt(raw.game)) return null;
+    const mode = raw.mode === undefined ? undefined : parseMode(raw.mode);
+    if (raw.mode !== undefined && !mode) return null;
+    return mode ? { type, playerId, game: raw.game, mode } : { type, playerId, game: raw.game };
+  }
+  if (type === "sync") {
+    return { type, playerId };
+  }
+  return null;
+};

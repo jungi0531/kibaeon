@@ -1,0 +1,267 @@
+"use client";
+
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useEffect, useRef } from "react";
+import { KeycapCharacter } from "@/components/character/keycap-character";
+import { PlayerName } from "@/components/duel/player-name";
+import { useTypingMode } from "@/components/duel/use-typing-mode";
+import { Keycap } from "@/components/paper/keycap";
+import { SketchPanel } from "@/components/paper/sketch-panel";
+import { textFieldBase, titleClass } from "@/components/ui";
+import { characterById } from "@/lib/characters";
+import { disambiguateNicknames } from "@/lib/duel/nicknames";
+import { HINT_STEPS_MS, revealedHintCount, scoreForAnswer } from "@/lib/quiz/chosung";
+import { QUESTION_MS } from "@/lib/quiz/config";
+import { formatElapsedSec } from "@/lib/quiz/view";
+import { playQuizRevealSound } from "@/lib/sound";
+import { RevealTiles } from "./reveal-tiles";
+import { useQuizInput } from "./use-quiz-input";
+import type { QuizRoom } from "./use-quiz-room";
+
+/** 단어 퀴즈전 경기 화면 */
+export function QuizPlay({ room, now }: { room: QuizRoom; now: number }) {
+  useTypingMode(true);
+  const reduced = useReducedMotion();
+  const { state } = room;
+  const game = state.game!;
+  const names = disambiguateNicknames(game.players.map((p, i) => ({ playerId: p.id, nickname: p.nickname, joinedAt: i })));
+
+  // 방장 시계 기준 현재 시각 추정
+  const hostNow = now - state.clockOffset;
+  const current = game.questions[game.questionIndex];
+  const currentRecord =
+    game.phase === "reveal" ? game.records.find((r) => r.index === current?.index) ?? null : null;
+
+  const elapsedMs =
+    game.phase === "question" ? Math.max(0, Math.min(QUESTION_MS, hostNow - game.questionStartedAt)) : QUESTION_MS;
+  const remainingMs = Math.max(0, QUESTION_MS - elapsedMs);
+  const remainingRatio = game.phase === "question" ? remainingMs / QUESTION_MS : 0;
+  const potentialPoints = scoreForAnswer(elapsedMs);
+  const hintCount = revealedHintCount(elapsedMs);
+
+  const countdownSec = Math.max(1, Math.ceil((game.startedAt - hostNow) / 1000));
+
+  // 정답 공개 진입 시 4연음 '뜬-뜬-뜬-뜬!' 효과음 1회 재생
+  const lastSoundKeyRef = useRef<string | null>(null);
+  const revealKey =
+    game.phase === "reveal" ? game.game + "-" + game.questionIndex + "-" + (currentRecord?.solvedBy ? "s" : "t") : null;
+  useEffect(() => {
+    if (!revealKey || lastSoundKeyRef.current === revealKey) return;
+    lastSoundKeyRef.current = revealKey;
+    playQuizRevealSound(currentRecord?.solvedBy ? "solved" : "timeout");
+  }, [revealKey, currentRecord?.solvedBy]);
+
+  const questionKey = game.game + "-" + game.questionIndex;
+  const { inputProps, submitFromButton } = useQuizInput({
+    questionKey,
+    canSubmit: game.phase === "question",
+    onSubmit: room.submitGuess,
+  });
+
+  const playerCols =
+    game.players.length <= 2
+      ? "grid-cols-2"
+      : game.players.length === 3
+        ? "grid-cols-3"
+        : "grid-cols-2 sm:grid-cols-4";
+
+  return (
+    <div data-testid="quiz-play" className="mx-auto flex w-full max-w-3xl flex-col gap-3 lg:gap-4">
+      {/* 상단 진행 바 + 제한 시간 */}
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-2 text-sm">
+          <span className="font-sans text-plain-sm font-bold text-fg tabular-nums" data-testid="quiz-progress">
+            {game.questionIndex + 1} / {game.totalQuestions}
+            {game.mode === "missed" ? " · 오답 복습" : ""}
+          </span>
+          <div className="flex items-center gap-2">
+            {game.phase === "question" && (
+              <span
+                className={
+                  "rounded-full border px-2 py-0.5 font-sans text-plain-xs font-semibold " +
+                  (potentialPoints === 2
+                    ? "border-fg bg-key-primary/80 text-key-primary-ink"
+                    : "border-border bg-surface text-muted")
+                }
+              >
+                {potentialPoints === 2 ? "노힌트 +2점" : "초성 힌트 +1점"}
+              </span>
+            )}
+            <span className="font-mono text-plain-sm font-semibold text-fg tabular-nums">
+              {game.phase === "question" ? (remainingMs / 1000).toFixed(1) + "초" : game.phase === "reveal" ? "정답 공개" : "준비"}
+            </span>
+          </div>
+        </div>
+        <div className="h-2.5 w-full overflow-hidden rounded-full border-2 border-fg/40 bg-bg">
+          <div
+            className="h-full bg-accent transition-[width] duration-75"
+            style={{ width: Math.round(remainingRatio * 100) + "%" }}
+          />
+        </div>
+      </div>
+
+      {/* 참가자 스트립 + 실시간 오답 말풍선 + 정답자 점프/+점수 플로팅 */}
+      <ul className={"grid gap-2 lg:gap-3 " + playerCols}>
+        {game.players.map((p) => {
+          const isMe = p.id === state.meId;
+          const bubble = state.bubbles[p.id];
+          const justSolved = game.phase === "reveal" && currentRecord?.solvedBy === p.id;
+          const displayName = names.get(p.id) ?? p.nickname;
+          return (
+            <SketchPanel
+              as="li"
+              key={p.id}
+              tone="soft"
+              data-testid={"quiz-player-" + p.id}
+              className={
+                "relative flex flex-col items-center gap-1 px-2 pt-7 pb-2 text-center lg:pt-8 lg:pb-3 " +
+                (justSolved ? "border-fg bg-surface" : isMe ? "border-fg/70" : "") +
+                (p.left ? " opacity-50" : "")
+              }
+            >
+              {/* 말풍선 / +점수 플로팅 영역 */}
+              <div className="pointer-events-none absolute top-1 right-1 left-1 flex justify-center">
+                <AnimatePresence mode="popLayout">
+                  {justSolved && currentRecord ? (
+                    <motion.span
+                      key={"pts-" + questionKey + "-" + p.id}
+                      initial={reduced ? { opacity: 1, y: 0 } : { opacity: 0, y: 8, scale: 0.8 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      className="rounded-full border-2 border-fg bg-key-primary px-2 py-0.5 font-sans text-plain-xs font-bold text-key-primary-ink shadow-[0_2px_0_var(--color-fg)]"
+                    >
+                      +{currentRecord.points}점!
+                    </motion.span>
+                  ) : bubble ? (
+                    <motion.div
+                      key={"bubble-" + bubble.seq}
+                      data-testid="quiz-bubble"
+                      data-player={p.id}
+                      initial={reduced ? { opacity: 1 } : { opacity: 0, y: 6, scale: 0.9 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={reduced ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.95 }}
+                      transition={{ duration: 0.14 }}
+                      className="relative max-w-full truncate rounded-xl border-2 border-fg/70 bg-surface px-2 py-0.5 font-sans text-plain-xs font-medium text-fg shadow-[0_2px_0_var(--color-border)]"
+                    >
+                      {bubble.text}
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
+              </div>
+
+              <div className="w-11 sm:w-12 lg:w-14">
+                <KeycapCharacter
+                  state={justSolved ? "win" : "idle"}
+                  character={p.character}
+                  name={characterById(p.character).label}
+                />
+              </div>
+
+              <div className="flex w-full min-w-0 items-center justify-center gap-1.5">
+                <PlayerName name={displayName} isMe={isMe} className="truncate font-sans text-plain-xs font-semibold sm:text-plain-sm" />
+                <span
+                  data-testid={"quiz-score-" + p.id}
+                  className="shrink-0 rounded-md bg-bg px-1.5 py-0.5 font-mono text-plain-xs font-bold text-fg tabular-nums"
+                >
+                  {p.score}점
+                </span>
+              </div>
+            </SketchPanel>
+          );
+        })}
+      </ul>
+
+      {/* 중앙 문제 & 4글자 키캡 타일 카드 */}
+      <SketchPanel className="flex min-h-[15.5rem] flex-col items-center justify-between gap-4 px-4 py-5 text-center sm:min-h-[17rem] sm:px-6 lg:min-h-[19rem] lg:px-8 lg:py-7">
+        {game.phase === "countdown" ? (
+          <div className="my-auto flex flex-col items-center gap-2">
+            <p className="text-sm text-muted">뜻을 보고 사자성어를 맞혀요!</p>
+            <p className={titleClass + " text-6xl tabular-nums lg:text-7xl"} data-testid="quiz-countdown">
+              {countdownSec}
+            </p>
+          </div>
+        ) : current ? (
+          <>
+            <p
+              data-testid="quiz-meaning"
+              className="max-w-xl font-sans text-plain-base leading-relaxed font-semibold text-fg sm:text-plain-lg lg:text-plain-xl"
+            >
+              “{current.meaning}”
+            </p>
+
+            <RevealTiles
+              word={current.word}
+              questionKey={questionKey}
+              phase={game.phase === "reveal" ? "reveal" : "question"}
+              elapsedMs={elapsedMs}
+              solved={Boolean(currentRecord?.solvedBy)}
+            />
+
+            {/* 고정 높이 상태 줄: 레이아웃 점프 방지 */}
+            <div className="flex min-h-7 items-center justify-center" data-testid="quiz-reveal">
+              {game.phase === "reveal" && currentRecord ? (
+                currentRecord.solvedBy ? (
+                  <p className="font-sans text-plain-sm font-semibold text-fg sm:text-plain-base">
+                    <span className="text-fg">
+                      {names.get(currentRecord.solvedBy) ??
+                        game.players.find((p) => p.id === currentRecord.solvedBy)?.nickname ??
+                        "참가자"}
+                    </span>{" "}
+                    정답! · {formatElapsedSec(currentRecord.elapsedMs ?? 0)} ·{" "}
+                    <span className="rounded bg-key-primary px-1.5 py-0.5 text-key-primary-ink">
+                      +{currentRecord.points}점
+                    </span>
+                  </p>
+                ) : (
+                  <p className="font-sans text-plain-sm font-medium text-muted sm:text-plain-base">
+                    아무도 못 맞혔어요 · 다음 문제로 넘어가요
+                  </p>
+                )
+              ) : (
+                <p className="font-sans text-plain-xs text-muted sm:text-plain-sm">
+                  {hintCount === 0
+                    ? Math.max(1, Math.ceil((HINT_STEPS_MS[0] - elapsedMs) / 1000)) + "초 뒤 첫 초성 공개"
+                    : "초성 " + hintCount + "/4 공개"}
+                </p>
+              )}
+            </div>
+          </>
+        ) : null}
+      </SketchPanel>
+
+      {/* 하단 입력창: reveal 중에도 절대 disabled 하지 않음(모바일 키보드 유지) */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submitFromButton();
+        }}
+        className="flex items-center gap-2"
+      >
+        <input
+          type="text"
+          {...inputProps}
+          maxLength={20}
+          aria-label="사자성어 입력"
+          data-testid="quiz-input"
+          placeholder={
+            game.phase === "reveal"
+              ? "다음 문제 준비 중…"
+              : game.phase === "countdown"
+                ? "곧 시작해요…"
+                : "사자성어 4글자 입력 후 Enter"
+          }
+          className={textFieldBase + " min-w-0 flex-1 font-sans text-plain-base sm:text-plain-lg"}
+        />
+        <Keycap
+          type="submit"
+          variant="primary"
+          size="md"
+          data-testid="quiz-submit"
+          className="shrink-0 px-4 sm:px-6"
+        >
+          제출
+        </Keycap>
+      </form>
+    </div>
+  );
+}
