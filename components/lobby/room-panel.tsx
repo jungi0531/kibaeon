@@ -10,8 +10,11 @@ import { BatteryCreateForm } from "@/components/battery/battery-entry";
 import { QuizCreateForm } from "@/components/quiz/quiz-entry";
 import { DrawnKeycap } from "@/components/paper/drawn-keycap";
 import { SketchPanel, SketchRule } from "@/components/paper/sketch-panel";
+import { CreateModeStack } from "@/components/room-create/create-mode-stack";
 import { titleClass } from "@/components/ui";
+import { useAuth } from "@/components/use-auth";
 import { characterById } from "@/lib/characters";
+import { createIntro } from "@/lib/lobby/create-card";
 import { canJoin, type LobbyEntry } from "@/lib/lobby/listing";
 import { isDemoMode } from "@/lib/supabase/config";
 import { useLobbyEntries } from "./use-lobby-entries";
@@ -22,6 +25,7 @@ type Sheet = "create" | "code" | null;
 export function RoomPanel() {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [mode, setMode] = useState<RoomMode>("duel");
+  const auth = useAuth();
   const toggle = (next: Exclude<Sheet, null>) => setSheet((cur) => (cur === next ? null : next));
 
   return (
@@ -59,10 +63,7 @@ export function RoomPanel() {
             </div>
             <ModePicker value={mode} onChange={setMode} name={`lobby-${sheet}-mode`} />
             {sheet === "create" ? (
-              <>
-                <p className="text-sm text-muted">방을 만들고 초대 링크를 친구에게 보내요. 회원가입은 필요 없어요.</p>
-                {mode === "duel" ? <CreateRoomForm /> : mode === "battery" ? <BatteryCreateForm /> : <QuizCreateForm />}
-              </>
+              <LobbyCreateBody mode={mode} intro={createIntro(auth)} />
             ) : (
               <>
                 <p className="text-sm text-muted">친구에게 받은 방 코드로 들어가요. 초대 링크로 들어오면 모드는 자동으로 정해져요.</p>
@@ -75,6 +76,26 @@ export function RoomPanel() {
 
       <RoomList />
     </SketchPanel>
+  );
+}
+
+/**
+ * 방 만들기 시트 본문: 안내 문구 + 세 모드 폼 겹침 스택(탭을 바꿔도 버튼·방 목록이 움직이지 않는다).
+ * 로그인 닉네임은 왼쪽 프로필 카드에 이미 있으므로 폼 안 닉네임·바꾸기 줄은 끈다.
+ */
+export function LobbyCreateBody({ mode, intro }: { mode: RoomMode; intro: string }) {
+  return (
+    <>
+      <p className="text-sm text-muted">{intro}</p>
+      <CreateModeStack
+        active={mode}
+        panels={{
+          duel: <CreateRoomForm showProfileNickname={false} />,
+          battery: <BatteryCreateForm showProfileNickname={false} />,
+          quiz: <QuizCreateForm showProfileNickname={false} />,
+        }}
+      />
+    </>
   );
 }
 

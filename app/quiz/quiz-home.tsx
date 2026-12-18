@@ -4,9 +4,12 @@ import { DuelHeader } from "@/components/duel/page-header";
 import { SketchPanel } from "@/components/paper/sketch-panel";
 import { QuizCodeJoinForm, QuizCreateForm } from "@/components/quiz/quiz-entry";
 import { titleClass } from "@/components/ui";
+import { useAuth } from "@/components/use-auth";
 import { ROOM_CODE_LENGTH } from "@/lib/duel/room-code";
+import { createIntro } from "@/lib/lobby/create-card";
 
 export function QuizHome() {
+  const auth = useAuth();
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-4 pt-4 pb-10 lg:max-w-5xl lg:gap-10 lg:px-8 lg:pt-12">
       <DuelHeader title="단어 퀴즈전 (2~4명)" />
@@ -18,7 +21,7 @@ export function QuizHome() {
         <SketchPanel className="flex flex-col gap-4 p-5 lg:p-8">
           <div className="flex flex-col gap-1">
             <h2 className={titleClass + " text-2xl lg:text-3xl"}>퀴즈 방 만들기</h2>
-            <p className="text-sm text-muted">방을 만들고 초대 링크를 친구들에게 보내요. 회원가입은 필요 없어요.</p>
+            <p className="text-sm text-muted">{createIntro(auth)}</p>
           </div>
           <QuizCreateForm />
         </SketchPanel>

@@ -5,6 +5,41 @@ import { Keycap } from "@/components/paper/keycap";
 import { textFieldClass } from "@/components/ui";
 import { NICKNAME_MAX, normalizeNickname } from "@/lib/duel/identity";
 
+/** 닉네임 입력칸(라벨 포함). 방 만들기·방 입장 폼이 같은 모양으로 쓴다 */
+export function NicknameField({
+  value,
+  onChange,
+  name,
+  testId,
+  readOnly,
+}: {
+  value: string;
+  onChange?: (value: string) => void;
+  /** 폼 제출 시 FormData 로 읽을 이름 */
+  name?: string;
+  /** 입력칸 data-testid */
+  testId?: string;
+  readOnly?: boolean;
+}) {
+  return (
+    <label className="flex flex-col gap-2">
+      <span className="text-sm">닉네임</span>
+      <input
+        name={name}
+        value={value}
+        onChange={(e) => onChange?.(e.target.value)}
+        readOnly={readOnly}
+        maxLength={NICKNAME_MAX + 4}
+        placeholder={`최대 ${NICKNAME_MAX}자`}
+        autoComplete="nickname"
+        enterKeyHint="go"
+        data-testid={testId}
+        className={textFieldClass}
+      />
+    </label>
+  );
+}
+
 export function NicknameForm({
   initial = "",
   submitLabel,
@@ -33,19 +68,7 @@ export function NicknameForm({
         if (nickname) onSubmit(nickname);
       }}
     >
-      <label className="flex flex-col gap-2">
-        <span className="text-sm">닉네임</span>
-        <input
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          maxLength={NICKNAME_MAX + 4}
-          placeholder={`최대 ${NICKNAME_MAX}자`}
-          autoComplete="nickname"
-          enterKeyHint="go"
-          data-testid={testId ? `${testId}-input` : undefined}
-          className={textFieldClass}
-        />
-      </label>
+      <NicknameField value={value} onChange={setValue} testId={testId ? `${testId}-input` : undefined} />
       {beforeSubmit}
       <Keycap type="submit" variant="primary" size="lg" disabled={!nickname} data-testid={testId ? `${testId}-submit` : undefined} className="w-full">
         {submitLabel}

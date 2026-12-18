@@ -13,7 +13,7 @@ export function QuizCountPicker({
   label?: string;
 }) {
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-2">
       <span className="text-sm font-semibold">{label}</span>
       <div role="radiogroup" aria-label={label} className="grid grid-cols-3 gap-2">
         {QUIZ_QUESTION_COUNTS.map((count) => {

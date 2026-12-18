@@ -2,8 +2,9 @@
 
 import { BoltIcon, PeopleIcon, QuizIcon } from "@/components/paper/icons";
 import { seriesLabel } from "@/lib/duel/series";
+import type { CreateMode } from "@/lib/lobby/create-card";
 
-export type RoomMode = "duel" | "battery" | "quiz";
+export type RoomMode = CreateMode;
 
 export const ROOM_MODES: readonly { id: RoomMode; label: string; detail: string; subtitle?: string }[] = [
   { id: "duel", label: "맞대결", detail: seriesLabel() + " · 2명" },
