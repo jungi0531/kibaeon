@@ -10,6 +10,8 @@
  *   late    방장 → 한 사람(to): 한 발 늦었어요
  *   sync    누구나 → 방장: 지금 상태를 보내 주세요(늦게 들어옴·재접속)
  *   rematch 참가자 → 방장: 다시 해요
+ *   intent  참가자 → 모두: 아레나 연출용 "지금 이 목표를 치는 중"(목표 + 0..1 진행률). 방장이 중계하지 않고 각자 직접 보낸다.
+ *           판정에는 쓰지 않으며, 180ms 쓰로틀 + 바뀔 때만 보낸다(lib/battery/intent.ts)
  */
 import { parseCharacterId } from "@/lib/characters";
 import { stripUnsafeChars } from "@/lib/duel/slips";
@@ -17,17 +19,19 @@ import {
   FULL_BATTERY,
   MAX_PLAYERS,
   MIN_PLAYERS,
+  RECENT_ACTIONS_MAX,
   RECENT_PICKUPS_MAX,
   RECENT_WORDS_MAX,
   type BatteryGame,
   type BatteryKind,
   type BatteryPlayer,
   type EndReason,
+  type ActionRecord,
   type FloorSlot,
-  type LastAction,
   type RecentPickup,
   type SlotId,
 } from "./engine";
+import type { IntentTarget } from "./intent";
 import { isBatteryWord } from "./words";
 
 type Base = { playerId: string; game: number };
@@ -43,7 +47,10 @@ export type BatteryEvent =
   | (Base & { type: "stolen"; to: string; byId: string; word: string })
   | (Base & { type: "late"; to: string; word: string })
   | (Base & { type: "sync" })
-  | (Base & { type: "rematch" });
+  | (Base & { type: "rematch" })
+  | BatteryIntentEvent;
+
+export type BatteryIntentEvent = Base & { type: "intent"; seq: number; target: IntentTarget | null; progress: number };
 
 export const BATTERY_BROADCAST_EVENT = "battery";
 export const batteryChannelName = (code: string) => `battery:${code}`;
@@ -62,7 +69,7 @@ const oneOf =
     typeof v === "string" && (values as readonly string[]).includes(v);
 const isEndReason = oneOf<EndReason>(["full", "survival", "timeout", "wipeout"]);
 const isKind = oneOf<BatteryKind>(["normal", "fast"]);
-const isActionKind = oneOf<LastAction["kind"]>(["pickup", "attack", "drain"]);
+const isActionKind = oneOf<ActionRecord["kind"]>(["pickup", "attack", "drain"]);
 const MAX_COUNT = 1_000_000;
 
 const cleanNickname = (v: unknown): string | null => {
@@ -112,13 +119,13 @@ const parsePickup = (v: unknown, known: (id: unknown) => id is string): RecentPi
   return { slotId: v.slotId, spawnId: v.spawnId, byId: v.byId, at: v.at };
 };
 
-const parseAction = (v: unknown, known: (id: unknown) => id is string): LastAction | null => {
-  if (!isObj(v) || !int(v.id, 1, MAX_COUNT) || !isActionKind(v.kind) || !int(v.delta, -FULL_BATTERY, FULL_BATTERY) || !num(v.at)) return null;
+const parseAction = (v: unknown, known: (id: unknown) => id is string): ActionRecord | null => {
+  if (!isObj(v) || !int(v.seq, 1, MAX_COUNT) || !isActionKind(v.kind) || !int(v.delta, -FULL_BATTERY, FULL_BATTERY) || !num(v.at)) return null;
   const idOrNull = (x: unknown): x is string | null => x === null || known(x);
   if (!idOrNull(v.actorId) || !idOrNull(v.targetId) || !wordOrNull(v.word)) return null;
   if (!(v.slotId === null || isSlotId(v.slotId)) || !(v.batteryKind === null || isKind(v.batteryKind))) return null;
   return {
-    id: v.id,
+    seq: v.seq,
     kind: v.kind,
     actorId: v.actorId,
     targetId: v.targetId,
@@ -161,8 +168,8 @@ export const parseBatteryGame = (v: unknown): BatteryGame | null => {
   const recentWords = parseList(v.recentWords, RECENT_WORDS_MAX, (w) => (isBatteryWord(w) ? w : null));
   const recentPickups = parseList(v.recentPickups, RECENT_PICKUPS_MAX, (x) => parsePickup(x, known));
   if (!recentWords || !recentPickups) return null;
-  const lastAction = v.lastAction === null ? null : parseAction(v.lastAction, known);
-  if (v.lastAction !== null && lastAction === null) return null;
+  const recentActions = parseList(v.recentActions, RECENT_ACTIONS_MAX, (x) => parseAction(x, known));
+  if (!recentActions || !recentActions.every((a, i) => i === 0 || a.seq > recentActions[i - 1].seq)) return null;
 
   const { winnerId, endedAt, endReason } = v;
   if (!(winnerId === null || known(winnerId)) || !numOrNull(endedAt) || !(endReason === null || isEndReason(endReason))) return null;
@@ -178,7 +185,7 @@ export const parseBatteryGame = (v: unknown): BatteryGame | null => {
     sinceFast: v.sinceFast,
     recentWords,
     recentPickups,
-    lastAction,
+    recentActions,
     winnerId,
     endedAt,
     endReason,
@@ -194,6 +201,21 @@ const parseClaim = (v: Obj, base: Base): BatteryClaimEvent | null => {
       : null;
   }
   return null;
+};
+
+const parseIntentTarget = (v: unknown): IntentTarget | null | undefined => {
+  if (v === null) return null;
+  if (!isObj(v)) return undefined;
+  if (v.kind === "attack") return str(v.targetId) ? { kind: "attack", targetId: v.targetId } : undefined;
+  if (v.kind === "floor") return isSlotId(v.slotId) && int(v.spawnId, 1, MAX_COUNT) ? { kind: "floor", slotId: v.slotId, spawnId: v.spawnId } : undefined;
+  return undefined;
+};
+
+/** intent: 목표가 없으면 진행률은 0 으로 맞춘다. 알 수 없는 목표 모양은 버린다(undefined) */
+const parseIntent = (v: Obj, base: Base): BatteryIntentEvent | null => {
+  const target = parseIntentTarget(v.target);
+  if (target === undefined || !int(v.seq, 0, Number.MAX_SAFE_INTEGER) || !num(v.progress) || v.progress < 0 || v.progress > 1) return null;
+  return { type: "intent", ...base, seq: v.seq, target, progress: target === null ? 0 : v.progress };
 };
 
 /** broadcast 페이로드 검증 */
@@ -219,6 +241,8 @@ export const parseBatteryEvent = (v: unknown): BatteryEvent | null => {
       return { type: "sync", ...base };
     case "rematch":
       return { type: "rematch", ...base };
+    case "intent":
+      return parseIntent(v, base);
     default:
       return null;
   }

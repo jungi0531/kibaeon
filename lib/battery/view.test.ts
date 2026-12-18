@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createBatteryGame, type BatteryGame } from "./engine";
 import {
-  actionFx,
+  actionsToPlay,
   batteryChanges,
   batteryCharacterState,
   batteryInviteUrl,
@@ -145,10 +145,10 @@ describe("결과", () => {
   });
 });
 
-describe("연출할 행동(actionFx)", () => {
+describe("연출할 행동(actionsToPlay: recentActions 재생 커서)", () => {
   const g = make();
-  const act = (id: number, kind: "pickup" | "attack" | "drain") => ({
-    id,
+  const act = (seq: number, kind: "pickup" | "attack" | "drain") => ({
+    seq,
     kind,
     actorId: kind === "drain" ? null : A,
     targetId: kind === "attack" ? B : kind === "pickup" ? A : null,
@@ -158,15 +158,33 @@ describe("연출할 행동(actionFx)", () => {
     word: null,
     at: 1,
   });
-  it("같은 판에서 lastAction 이 새로 바뀌었을 때만 그 행동", () => {
-    const next = { ...g, version: 1, lastAction: act(1, "pickup") };
-    expect(actionFx(g, next)).toEqual(next.lastAction);
-    expect(actionFx(next, { ...next, version: 2 })).toBeNull();
+  const withActions = (seqs: [number, "pickup" | "attack" | "drain"][], game = 1): BatteryGame => ({
+    ...g,
+    game,
+    recentActions: seqs.map(([n, k]) => act(n, k)),
   });
-  it("처음 받은 상태(늦게 들어옴)·다른 판·행동 없음은 재생하지 않는다", () => {
-    const next = { ...g, version: 1, lastAction: act(1, "attack") };
-    expect(actionFx(null, next)).toBeNull();
-    expect(actionFx({ ...g, game: 0 }, next)).toBeNull();
-    expect(actionFx(g, g)).toBeNull();
+
+  it("처음 받은 상태(입장·재접속·sync)는 재생하지 않고 마지막 seq 만 기억한다", () => {
+    const r = actionsToPlay(null, withActions([[1, "drain"], [2, "attack"]]));
+    expect(r.play).toEqual([]);
+    expect(r.cursor).toEqual({ game: 1, seq: 2 });
+    expect(actionsToPlay(null, withActions([])).cursor).toEqual({ game: 1, seq: 0 });
+  });
+
+  it("커서보다 큰 seq 만 순서대로 모두 재생(한 상태에 두 행동이 겹쳐도 빠지지 않음)", () => {
+    const r = actionsToPlay({ game: 1, seq: 1 }, withActions([[1, "drain"], [2, "attack"], [3, "pickup"]]));
+    expect(r.play.map((a) => a.seq)).toEqual([2, 3]);
+    expect(r.cursor).toEqual({ game: 1, seq: 3 });
+  });
+
+  it("같은 상태를 다시 받거나 오래된 상태는 재생하지 않고 커서를 되돌리지 않는다", () => {
+    const next = withActions([[1, "drain"], [2, "attack"]]);
+    expect(actionsToPlay({ game: 1, seq: 2 }, next)).toEqual({ play: [], cursor: { game: 1, seq: 2 } });
+    expect(actionsToPlay({ game: 1, seq: 5 }, next)).toEqual({ play: [], cursor: { game: 1, seq: 5 } });
+  });
+
+  it("판이 바뀌면 커서를 새 판 기준으로 초기화(재생 없음)", () => {
+    const r = actionsToPlay({ game: 1, seq: 9 }, withActions([[1, "attack"]], 2));
+    expect(r).toEqual({ play: [], cursor: { game: 2, seq: 1 } });
   });
 });

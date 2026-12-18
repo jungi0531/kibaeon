@@ -316,3 +316,39 @@ describe("newMemberIds", () => {
     expect(newMemberIds([A.playerId], [A, B])).toEqual([B.playerId]);
   });
 });
+
+describe("intent 받기(아레나 연출용)", () => {
+  const intent = (playerId: string, seq: number, game = 1): BatteryEvent => ({
+    type: "intent",
+    playerId,
+    game,
+    seq,
+    target: { kind: "attack", targetId: C.playerId },
+    progress: 0.3,
+  });
+
+  it("방장이 아닌 참가자도 직접 보낸 intent 를 받는다(fromRoomHost 검증 대상 아님)", () => {
+    const s = batteryRoomReducer(withGame(A.playerId, gameOf()), { type: "event", event: intent(B.playerId, 1), now: 50 });
+    expect(s.intents[B.playerId]).toMatchObject({ seq: 1, progress: 0.3, at: 50 });
+  });
+
+  it("오래된 seq·다른 판·판 없음은 버린다", () => {
+    let s = withGame(A.playerId, gameOf());
+    s = batteryRoomReducer(s, { type: "event", event: intent(B.playerId, 3), now: 1 });
+    expect(batteryRoomReducer(s, { type: "event", event: intent(B.playerId, 2), now: 2 })).toBe(s);
+    expect(batteryRoomReducer(s, { type: "event", event: intent(B.playerId, 9, 2), now: 2 })).toBe(s);
+    const empty = withMembers(A.playerId, [A, B, C]);
+    expect(batteryRoomReducer(empty, { type: "event", event: intent(B.playerId, 1), now: 1 })).toBe(empty);
+  });
+
+  it("새 판 상태를 받으면 지난 판 intent 를 비운다(같은 판 state 는 유지)", () => {
+    let s = withGame(B.playerId, gameOf());
+    s = batteryRoomReducer(s, { type: "event", event: intent(C.playerId, 1), now: 1 });
+    const g1 = { ...gameOf(), version: 1 };
+    s = batteryRoomReducer(s, { type: "event", event: stateEvent(g1), now: 2 });
+    expect(s.intents[C.playerId]).toBeDefined();
+    const g2 = { ...gameOf(), game: 2 };
+    s = batteryRoomReducer(s, { type: "event", event: stateEvent(g2), now: 3 });
+    expect(s.intents).toEqual({});
+  });
+});

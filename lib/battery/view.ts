@@ -3,7 +3,7 @@ import type { CharacterState } from "@/lib/character/pose";
 import type { CharacterId } from "@/lib/characters";
 import { disambiguateNicknames } from "@/lib/duel/nicknames";
 import { isHangulSyllable, SYLLABLE_BASE, JONG } from "@/lib/hangul";
-import { MIN_PLAYERS, isAlive, rankPlayers, type BatteryGame, type BatteryPlayer, type LastAction } from "./engine";
+import { MIN_PLAYERS, isAlive, rankPlayers, type BatteryGame, type ActionRecord, type BatteryPlayer } from "./engine";
 import type { LateNotice } from "./room";
 import { batteryTitles } from "./titles";
 
@@ -69,10 +69,22 @@ export const batteryChanges = (prev: BatteryGame | null, next: BatteryGame): Bat
   return out;
 };
 
-/** 같은 판에서 새로 일어난 행동(줍기 날아가기·피격 흔들림을 모두가 같게 재생). 처음 받은 상태·다른 판이면 null */
-export const actionFx = (prev: BatteryGame | null, next: BatteryGame): LastAction | null => {
-  if (!prev || prev.game !== next.game || !next.lastAction) return null;
-  return next.lastAction.id === prev.lastAction?.id ? null : next.lastAction;
+/** 재생 커서: 어느 판의 몇 번째 행동까지 재생했는지 */
+export interface ActionCursor {
+  game: number;
+  seq: number;
+}
+
+const lastSeq = (g: BatteryGame): number => g.recentActions.at(-1)?.seq ?? 0;
+
+/**
+ * 새로 재생할 행동(recentActions 중 커서보다 큰 seq, 오래된 것부터)과 다음 커서.
+ * 처음 받은 상태·다른 판이면 재생하지 않고 마지막 seq 만 기억한다(과거 연출 몰아 재생 방지).
+ */
+export const actionsToPlay = (cursor: ActionCursor | null, next: BatteryGame): { play: ActionRecord[]; cursor: ActionCursor } => {
+  if (!cursor || cursor.game !== next.game) return { play: [], cursor: { game: next.game, seq: lastSeq(next) } };
+  const play = next.recentActions.filter((a) => a.seq > cursor.seq);
+  return { play, cursor: { game: next.game, seq: Math.max(cursor.seq, lastSeq(next)) } };
 };
 
 export interface ResultRow {

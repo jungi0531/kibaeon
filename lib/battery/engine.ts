@@ -6,10 +6,15 @@
  *   주운 슬롯은 RESPAWN_MS 동안 비워 두었다가 새 단어·새 spawnId 로 다시 떨어진다(tickRespawns).
  * - 생존자마다 방전 공격 단어 1개: 다른 생존자가 치면 그 사람 -1칸, 단어 교체.
  * - 화면에 보이는 단어(공격 단어 + 바닥 단어)와 직전에 사라진 단어는 서로 겹치지 않는다.
+ *   그 조건을 지킨 뒤에는 화면 단어(최대 5개)의 첫 초성이 서로 다르게 고른다(첫 타부터 목표가 하나로 정해지게).
+ *   그런 후보가 없으면 첫 조건만 지킨다.
+ * - 성공한 행동(줍기·공격·자연 방전)은 recentActions 에 단조 증가 seq 와 함께 최근 RECENT_ACTIONS_MAX 개를 남긴다
+ *   (한 상태에 여러 행동이 겹쳐 와도 모든 클라이언트가 빠짐없이 같은 연출을 재생하게).
  * - 자연 방전: 직전 방전 때의 단계 간격(45초 전 12초, 80초 전 9초, 그 뒤 6초)으로 생존자 전원 -1칸.
  * - 120초 제한: 그때까지 안 끝나면 배터리가 가장 많은 생존자가 이긴다.
  */
 import type { CharacterId } from "@/lib/characters";
+import { toJamo } from "@/lib/hangul";
 import { BATTERY_WORDS } from "./words";
 
 export const START_BATTERY = 5;
@@ -32,6 +37,8 @@ export const BATTERY_DELTA = { normal: 1, fast: 2 } as const;
 export const RECENT_WORDS_MAX = 6;
 /** stolen 판정용으로 기억하는 최근 줍기 */
 export const RECENT_PICKUPS_MAX = 6;
+/** 모두가 같은 연출을 재생하도록 상태에 남기는 최근 행동 수 */
+export const RECENT_ACTIONS_MAX = 6;
 
 export type Rng = () => number;
 export type EndReason = "full" | "survival" | "timeout" | "wipeout";
@@ -78,9 +85,9 @@ export interface RecentPickup {
   at: number;
 }
 
-/** 직전 성공한 행동(모든 클라이언트가 같은 연출을 재생하게) */
-export interface LastAction {
-  id: number;
+/** 성공한 행동 하나(모든 클라이언트가 같은 연출을 재생하게). seq 는 판 안에서 1부터 단조 증가 */
+export interface ActionRecord {
+  seq: number;
   kind: "pickup" | "attack" | "drain";
   actorId: string | null;
   targetId: string | null;
@@ -110,7 +117,8 @@ export interface BatteryGame {
   /** 직전에 사라진 단어(오래된 것부터) */
   recentWords: string[];
   recentPickups: RecentPickup[];
-  lastAction: LastAction | null;
+  /** 최근 행동(오래된 것부터, 최대 RECENT_ACTIONS_MAX 개) */
+  recentActions: ActionRecord[];
   winnerId: string | null;
   endedAt: number | null;
   endReason: EndReason | null;
@@ -185,6 +193,27 @@ export const pickWord = (used: ReadonlySet<string>, rng: Rng, pool: readonly str
   throw new Error("단어가 모자라요");
 };
 
+/** 단어의 첫 자모(첫 초성). 된소리는 따로 센다(ㄲ ≠ ㄱ) */
+export const initialOf = (word: string): string => toJamo(word)[0] ?? "";
+
+/**
+ * 새 단어: 막힌 단어(화면 + 직전 단어)는 반드시 피하고, 그중 피할 초성으로 시작하지 않는 단어를 먼저 고른다.
+ * 그런 단어가 없으면 막힌 단어만 피한다(pickWord)
+ */
+export const pickFreshWord = (
+  blocked: ReadonlySet<string>,
+  avoidInitials: ReadonlySet<string>,
+  rng: Rng,
+  pool: readonly string[] = BATTERY_WORDS,
+): string => {
+  const preferred = pool.filter((w) => !blocked.has(w) && !avoidInitials.has(initialOf(w)));
+  return preferred.length > 0 ? pickWord(blocked, rng, preferred) : pickWord(blocked, rng, pool);
+};
+
+/** 화면 단어들의 첫 초성(except 단어는 곧 바뀌므로 뺀다) */
+const screenInitials = (g: Pick<BatteryGame, "players" | "slots">, except: string | null = null): Set<string> =>
+  new Set([...screenWords(g)].filter((w) => w !== except).map(initialOf));
+
 /**
  * 이번 스폰의 종류. 직전 급속 뒤 4번째는 반반(rng), 5번째부터는 반드시 급속.
  * 바닥(다른 슬롯)에 이미 급속이 있으면 언제나 일반(동시에 최대 1개).
@@ -216,9 +245,11 @@ export const createBatteryGame = ({
   rng: Rng;
 }): BatteryGame => {
   const used = new Set<string>();
+  const initials = new Set<string>();
   const take = () => {
-    const word = pickWord(used, rng);
+    const word = pickFreshWord(used, initials, rng);
     used.add(word);
+    initials.add(initialOf(word));
     return word;
   };
   const players = roster.slice(0, MAX_PLAYERS).map(
@@ -248,7 +279,7 @@ export const createBatteryGame = ({
     sinceFast: 2,
     recentWords: [],
     recentPickups: [],
-    lastAction: null,
+    recentActions: [],
     winnerId: null,
     endedAt: null,
     endReason: null,
@@ -279,7 +310,9 @@ const checkSurvival = (g: BatteryGame, at: number): BatteryGame => {
   return alive.length === 1 ? end(g, at, "survival", alive[0].playerId) : end(g, at, "wipeout", null);
 };
 
-const nextActionId = (g: BatteryGame): number => (g.lastAction?.id ?? 0) + 1;
+/** 행동을 최근 행동 끝에 붙인다(seq 는 직전 행동 + 1) */
+const record = (g: BatteryGame, action: Omit<ActionRecord, "seq">): ActionRecord[] =>
+  remember(g.recentActions, { seq: (g.recentActions.at(-1)?.seq ?? 0) + 1, ...action }, RECENT_ACTIONS_MAX);
 
 const drainedOut = (p: BatteryPlayer, at: number): BatteryPlayer => ({ ...p, battery: 0, eliminatedAt: at, attackWord: null });
 
@@ -298,8 +331,8 @@ const drainOnce = (g: BatteryGame, at: number): BatteryGame => {
     gone.push(p.attackWord);
     return drainedOut(p, at);
   });
-  const lastAction: LastAction = { id: nextActionId(g), kind: "drain", actorId: null, targetId: null, slotId: null, delta: -1, batteryKind: null, word: null, at };
-  return checkSurvival({ ...g, players, drains: g.drains + 1, recentWords: retireWords(g, gone), lastAction }, at);
+  const recentActions = record(g, { kind: "drain", actorId: null, targetId: null, slotId: null, delta: -1, batteryKind: null, word: null, at });
+  return checkSurvival({ ...g, players, drains: g.drains + 1, recentWords: retireWords(g, gone), recentActions }, at);
 };
 
 /** now 까지 밀린 방전과 시간 제한을 적용한다. 바뀐 게 없으면 같은 객체 */
@@ -320,7 +353,7 @@ export const advanceGame = (g: BatteryGame, now: number): BatteryGame => {
 // 리스폰
 
 const spawnInto = (g: BatteryGame, slotId: SlotId, rng: Rng): BatteryGame => {
-  const word = pickWord(blockedWords(g), rng);
+  const word = pickFreshWord(blockedWords(g), screenInitials(g), rng);
   const other = g.slots[slotId === 0 ? 1 : 0];
   const kind = spawnKind({ sinceFast: g.sinceFast, otherFast: other.word !== null && other.kind === "fast", rng });
   const spawnId = g.spawnCount + 1;
@@ -383,14 +416,14 @@ const replacePlayer = (g: BatteryGame, playerId: string, f: (p: BatteryPlayer) =
 
 const attack = (g: BatteryGame, by: string, target: BatteryPlayer, at: number, rng: Rng): BatteryGame => {
   const word = target.attackWord as string;
-  const lastAction: LastAction = { id: nextActionId(g), kind: "attack", actorId: by, targetId: target.playerId, slotId: null, delta: -1, batteryKind: null, word, at };
-  let next: BatteryGame = { ...replacePlayer(g, by, (p) => ({ ...p, attacks: p.attacks + 1 })), lastAction, recentWords: remember(g.recentWords, word, RECENT_WORDS_MAX) };
+  const recentActions = record(g, { kind: "attack", actorId: by, targetId: target.playerId, slotId: null, delta: -1, batteryKind: null, word, at });
+  let next: BatteryGame = { ...replacePlayer(g, by, (p) => ({ ...p, attacks: p.attacks + 1 })), recentActions, recentWords: remember(g.recentWords, word, RECENT_WORDS_MAX) };
   if (target.battery - 1 <= 0) {
     next = replacePlayer(next, target.playerId, (p) => drainedOut(p, at));
     return checkSurvival(next, at);
   }
-  // 새 단어는 바꾸기 전 단어(최근 단어에 들어감)와 화면 단어를 모두 피한다
-  const fresh = pickWord(blockedWords(next), rng);
+  // 새 단어는 바꾸기 전 단어(최근 단어에 들어감)와 화면 단어를 모두 피하고, 남는 화면 단어와 첫 초성이 겹치지 않게
+  const fresh = pickFreshWord(blockedWords(next), screenInitials(next, word), rng);
   return replacePlayer(next, target.playerId, (p) => ({ ...p, battery: p.battery - 1, attackWord: fresh }));
 };
 
@@ -400,8 +433,7 @@ const pickup = (g: BatteryGame, me: BatteryPlayer, slot: FloorSlot, at: number):
   const battery = Math.min(FULL_BATTERY, me.battery + delta);
   const empty: FloorSlot = { slotId: slot.slotId, spawnId: slot.spawnId, word: null, kind: null, respawnAt: at + RESPAWN_MS };
   const slots: [FloorSlot, FloorSlot] = slot.slotId === 0 ? [empty, g.slots[1]] : [g.slots[0], empty];
-  const lastAction: LastAction = {
-    id: nextActionId(g),
+  const recentActions = record(g, {
     kind: "pickup",
     actorId: me.playerId,
     targetId: me.playerId,
@@ -410,11 +442,11 @@ const pickup = (g: BatteryGame, me: BatteryPlayer, slot: FloorSlot, at: number):
     batteryKind: kind,
     word: slot.word,
     at,
-  };
+  });
   const next: BatteryGame = {
     ...replacePlayer(g, me.playerId, (p) => ({ ...p, battery, pickups: p.pickups + 1 })),
     slots,
-    lastAction,
+    recentActions,
     recentWords: remember(g.recentWords, slot.word as string, RECENT_WORDS_MAX),
     recentPickups: remember(g.recentPickups, { slotId: slot.slotId, spawnId: slot.spawnId, byId: me.playerId, at }, RECENT_PICKUPS_MAX),
   };

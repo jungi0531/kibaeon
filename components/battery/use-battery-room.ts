@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { RESPAWN_MS, dropLeavers, type BatteryGame } from "@/lib/battery/engine";
+import type { IntentPayload } from "@/lib/battery/intent";
 import type { BatteryClaimEvent, BatteryEvent } from "@/lib/battery/protocol";
 import {
   acceptsSnapshot,
@@ -50,6 +51,8 @@ export function useBatteryRoom(code: string, guest: Guest, character: CharacterI
   const leaverWatchRef = useRef<LeaverWatch | null>(null);
   /** 방장: 0.5초 리스폰 타이머들(나갈 때 모두 정리) */
   const respawnTimersRef = useRef<Set<number>>(new Set());
+  /** 내 intent 순번. 새로고침해도 줄지 않게 시각 기준으로 단조 증가 */
+  const intentSeqRef = useRef(0);
 
   useEffect(() => {
     stateRef.current = state;
@@ -248,6 +251,21 @@ export function useBatteryRoom(code: string, guest: Guest, character: CharacterI
     [me, judge],
   );
 
+  /**
+   * 아레나 연출용 intent 를 모두에게 직접 보낸다(방장 중계 없음, 판정과 무관). 쓰로틀·중복 제거는 부르는 쪽(useIntentSender)이 한다.
+   * 브로드캐스트는 나에게 돌아오지 않으므로 내 상태에는 넣지 않는다(내 캐릭터는 로컬 입력으로 움직인다)
+   */
+  const sendIntent = useCallback(
+    (payload: IntentPayload) => {
+      const game = gameRef.current;
+      if (!game) return;
+      const seq = Math.max(intentSeqRef.current + 1, Date.now());
+      intentSeqRef.current = seq;
+      roomRef.current?.send({ type: "intent", playerId: me, game: game.game, seq, target: payload.target, progress: payload.progress });
+    },
+    [me],
+  );
+
   /** 바로 다시 하기: 방장은 바로 새 판, 참가자는 방장에게 요청(방장이 받아 바로 시작) */
   const rematch = useCallback(() => {
     const s = { ...stateRef.current, game: gameRef.current };
@@ -261,7 +279,7 @@ export function useBatteryRoom(code: string, guest: Guest, character: CharacterI
     setRematchAsked(game.game);
   }, [me, startGame]);
 
-  return { state, status, connection, isHost: host, canStart: canStartBattery(state), start: startGame, claim, rematch, rematchAsked };
+  return { state, status, connection, isHost: host, canStart: canStartBattery(state), start: startGame, claim, rematch, rematchAsked, sendIntent };
 }
 
 export type BatteryRoom = ReturnType<typeof useBatteryRoom>;

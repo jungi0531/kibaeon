@@ -55,14 +55,40 @@ describe("판 상태 검증(parseBatteryGame)", () => {
     expect(parseBatteryGame({ ...g, slots: [{ ...g.slots[0], kind: "fast" }, g.slots[1]] })).not.toBeNull();
   });
 
+  const action = (seq: number, f: Record<string, unknown> = {}) => ({
+    seq,
+    kind: "attack",
+    actorId: A,
+    targetId: B,
+    slotId: null,
+    delta: -1,
+    batteryKind: null,
+    word: null,
+    at: 1,
+    ...f,
+  });
+
   it("모르는 참가자를 가리키는 승자·최근 줍기·행동은 거절", () => {
     const g = make();
     expect(parseBatteryGame({ ...g, winnerId: "zzzz-9999" })).toBeNull();
     expect(parseBatteryGame({ ...g, recentPickups: [{ slotId: 0, spawnId: 1, byId: "zzzz-9999", at: 1 }] })).toBeNull();
-    expect(
-      parseBatteryGame({ ...g, lastAction: { id: 1, kind: "attack", actorId: "zzzz-9999", targetId: B, slotId: null, delta: -1, batteryKind: null, word: null, at: 1 } }),
-    ).toBeNull();
-    expect(parseBatteryGame({ ...g, lastAction: { id: 1, kind: "teleport", actorId: null, targetId: null, slotId: null, delta: 0, batteryKind: null, word: null, at: 1 } })).toBeNull();
+    expect(parseBatteryGame({ ...g, recentActions: [action(1, { actorId: "zzzz-9999" })] })).toBeNull();
+    expect(parseBatteryGame({ ...g, recentActions: [action(1, { kind: "teleport" })] })).toBeNull();
+  });
+
+  it("최근 행동(recentActions): 최대 6개, seq 는 1 이상 정수로 엄격히 오름차순", () => {
+    const g = make();
+    const six = [3, 4, 5, 6, 7, 8].map((n) => action(n));
+    expect(parseBatteryGame(wire({ ...g, recentActions: six }))?.recentActions.map((a) => a.seq)).toEqual([3, 4, 5, 6, 7, 8]);
+    expect(parseBatteryGame({ ...g, recentActions: [...six, action(9)] })).toBeNull();
+    expect(parseBatteryGame({ ...g, recentActions: [action(2), action(2)] })).toBeNull();
+    expect(parseBatteryGame({ ...g, recentActions: [action(3), action(2)] })).toBeNull();
+    expect(parseBatteryGame({ ...g, recentActions: [action(0)] })).toBeNull();
+    expect(parseBatteryGame({ ...g, recentActions: [action(1.5)] })).toBeNull();
+    expect(parseBatteryGame({ ...g, recentActions: null })).toBeNull();
+    const { recentActions: _drop, ...noActions } = g;
+    void _drop;
+    expect(parseBatteryGame(noActions)).toBeNull();
   });
 
   it("객체가 아니면 null", () => {
@@ -83,6 +109,9 @@ describe("이벤트 검증(parseBatteryEvent)", () => {
     { type: "late", playerId: A, game: 1, to: B, word: g.slots[0].word ?? "" },
     { type: "sync", playerId: B, game: 0 },
     { type: "rematch", playerId: B, game: 1 },
+    { type: "intent", playerId: B, game: 1, seq: 3, target: { kind: "attack", targetId: A }, progress: 0.5 },
+    { type: "intent", playerId: B, game: 1, seq: 4, target: { kind: "floor", slotId: 1, spawnId: 2 }, progress: 0.25 },
+    { type: "intent", playerId: B, game: 1, seq: 5, target: null, progress: 0 },
   ];
   it("모든 종류가 왕복해도 같다", () => {
     for (const e of events) expect(parseBatteryEvent(wire(e)), e.type).toEqual(e);
@@ -102,6 +131,24 @@ describe("이벤트 검증(parseBatteryEvent)", () => {
     expect(parseBatteryEvent({ type: "claim", playerId: B, game: 1, kind: "floor", slotId: 0, spawnId: 1.5, word })).toBeNull();
     expect(parseBatteryEvent({ type: "claim", playerId: B, game: 1, kind: "floor", slotId: 0, spawnId: 1, word: "없는말말" })).toBeNull();
     expect(parseBatteryEvent({ type: "claim", playerId: B, game: 1, kind: "heal", word })).toBeNull();
+  });
+
+  it("intent: 목표 모양·진행률(0..1)·seq 를 검증하고, 목표가 없으면 진행률 0", () => {
+    const base = { type: "intent", playerId: B, game: 1, seq: 1 };
+    expect(parseBatteryEvent({ ...base, target: { kind: "attack", targetId: A }, progress: 1.2 })).toBeNull();
+    expect(parseBatteryEvent({ ...base, target: { kind: "attack", targetId: A }, progress: -0.1 })).toBeNull();
+    expect(parseBatteryEvent({ ...base, target: { kind: "attack", targetId: A }, progress: "0.5" })).toBeNull();
+    expect(parseBatteryEvent({ ...base, target: { kind: "attack" }, progress: 0.5 })).toBeNull();
+    expect(parseBatteryEvent({ ...base, target: { kind: "floor", slotId: 2, spawnId: 1 }, progress: 0.5 })).toBeNull();
+    expect(parseBatteryEvent({ ...base, target: { kind: "floor", slotId: 0, spawnId: 0 }, progress: 0.5 })).toBeNull();
+    expect(parseBatteryEvent({ ...base, target: { kind: "warp" }, progress: 0.5 })).toBeNull();
+    expect(parseBatteryEvent({ ...base, target: null, progress: 0.5 })).toEqual({ ...base, target: null, progress: 0 });
+    expect(parseBatteryEvent({ ...base, seq: -1, target: null, progress: 0 })).toBeNull();
+    expect(parseBatteryEvent({ ...base, target: { kind: "attack", targetId: A, extra: "x".repeat(500) }, progress: 0.5 })).toEqual({
+      ...base,
+      target: { kind: "attack", targetId: A },
+      progress: 0.5,
+    });
   });
 
   it("글자 단위 진행률 같은 모르는 종류·이상한 값은 버린다", () => {

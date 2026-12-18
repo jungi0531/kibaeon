@@ -6,7 +6,7 @@ import { createBatteryGame, RESPAWN_MS, type BatteryGame, type BatteryPlayer } f
 import { batteryRoomReducer, createBatteryRoomState, type BatteryRoomState, type LateNotice } from "@/lib/battery/room";
 import type { PresenceMeta } from "@/lib/duel/protocol";
 import { BatteryCodeFields } from "./battery-entry";
-import { FloorZone } from "./floor-zone";
+import { FloorSlots } from "./arena-labels";
 import { MatchedWord } from "./parts";
 import { BatteryPlay } from "./play";
 import { BatteryResult } from "./result";
@@ -17,6 +17,11 @@ const member = (playerId: string, nickname: string, joinedAt: number): PresenceM
 const A = member("aaaa-0001", "철수", 1);
 const B = member("bbbb-0002", "영희", 2);
 const C = member("cccc-0003", "철수", 3);
+const D = member("dddd-0004", "민지", 4);
+const SLOT_POINTS = [
+  { x: 33, y: 52 },
+  { x: 67, y: 52 },
+];
 
 const START = 100_000;
 const makeGame = (): BatteryGame =>
@@ -47,6 +52,7 @@ const roomOf = (meId: string, game: BatteryGame | null, extra: Partial<BatteryRo
     claim: () => {},
     rematch: () => {},
     rematchAsked: null,
+    sendIntent: () => {},
     ...extra,
   };
 };
@@ -91,7 +97,7 @@ describe("대기실", () => {
 describe("공용 바닥 배터리", () => {
   it("슬롯 2개(slot·spawnId·종류), 단어 식별자", () => {
     const g = makeGame();
-    const html = renderToStaticMarkup(<FloorZone slots={g.slots} matchOf={() => null} />);
+    const html = renderToStaticMarkup(<FloorSlots slots={g.slots} points={SLOT_POINTS} matchOf={() => null} />);
     expect(count(html, 'data-testid="battery-floor-slot"')).toBe(2);
     expect(html).toMatch(/data-testid="battery-floor-slot"[^>]*data-slot="0"[^>]*data-spawn-id="1"[^>]*data-kind="normal"/);
     expect(html).toMatch(/data-testid="battery-floor-slot"[^>]*data-slot="1"[^>]*data-spawn-id="2"/);
@@ -105,7 +111,7 @@ describe("공용 바닥 배터리", () => {
       { ...g.slots[0], kind: "fast" },
       { ...g.slots[1], word: null, kind: null, respawnAt: START + RESPAWN_MS },
     ];
-    const html = renderToStaticMarkup(<FloorZone slots={slots} matchOf={() => null} />);
+    const html = renderToStaticMarkup(<FloorSlots slots={slots} points={SLOT_POINTS} matchOf={() => null} />);
     expect(tagOf(html, "battery-floor-slot")).toContain('data-kind="fast"');
     const fastSlot = html.slice(0, html.indexOf('data-slot="1"'));
     expect(fastSlot).toContain("border-accent");
@@ -177,6 +183,83 @@ describe("경기 화면", () => {
       <BatteryPlay room={roomOf(B.playerId, makeGame(), {}, { kind: "late", byId: null, word: "사과", at: START + 900 })} now={START + 1_000} />,
     );
     expect(text(late)).toContain("한 발 늦었어요!");
+  });
+});
+
+describe("아레나(게임 무대)", () => {
+  const four = (): BatteryGame =>
+    createBatteryGame({
+      game: 1,
+      hostId: A.playerId,
+      startAt: START,
+      roster: [A, B, C, D].map((m) => ({ playerId: m.playerId, nickname: m.nickname, character: "mieum" as const })),
+      rng: () => 0.25,
+    });
+  const roomOf4 = (meId: string, game: BatteryGame): BatteryRoom => {
+    let state: BatteryRoomState = batteryRoomReducer(createBatteryRoomState(meId), { type: "presence", members: [A, B, C, D], now: 0 });
+    state = batteryRoomReducer(state, { type: "event", event: { type: "state", playerId: game.hostId, game: game.game, sentAt: 0, snapshot: game }, now: 0 });
+    return { ...roomOf(meId, null), state };
+  };
+  const actorTags = (html: string) => html.match(/<div[^>]*data-testid="battery-actor"[^>]*>/g) ?? [];
+  const attr = (tag: string, name: string) => tag.match(new RegExp(`${name}="([^"]*)"`))?.[1];
+
+  it("무대 컨테이너와 캐릭터(사람마다 1명, 상태·정규화 좌표), 처음엔 모두 idle", () => {
+    const html = renderToStaticMarkup(<BatteryPlay room={roomOf4(B.playerId, four())} now={START + 1_000} />);
+    expect(count(html, 'data-testid="battery-arena"')).toBe(1);
+    const tags = actorTags(html);
+    expect(tags).toHaveLength(4);
+    for (const t of tags) expect(attr(t, "data-state")).toBe("idle");
+    expect(new Set(tags.map((t) => attr(t, "data-player")))).toEqual(new Set([A, B, C, D].map((m) => m.playerId)));
+  });
+
+  it("4인 모바일 좌표: 나는 (50,84), 상대 3명은 입장 순으로 (18,18)(50,18)(82,18)", () => {
+    const html = renderToStaticMarkup(<BatteryPlay room={roomOf4(B.playerId, four())} now={START + 1_000} />);
+    const pos = new Map(actorTags(html).map((t) => [attr(t, "data-player"), `${attr(t, "data-x")},${attr(t, "data-y")}`]));
+    expect(pos.get(B.playerId)).toBe("50,84");
+    expect(pos.get(A.playerId)).toBe("18,18");
+    expect(pos.get(C.playerId)).toBe("50,18");
+    expect(pos.get(D.playerId)).toBe("82,18");
+  });
+
+  it("캐릭터는 translate3d 로만 옮기고(top/left 애니메이션 없음), z-index: 상대 20 < 나 30", () => {
+    const html = renderToStaticMarkup(<BatteryPlay room={roomOf4(B.playerId, four())} now={START + 1_000} />);
+    const tags = actorTags(html);
+    const me = tags.find((t) => attr(t, "data-player") === B.playerId) ?? "";
+    const other = tags.find((t) => attr(t, "data-player") === A.playerId) ?? "";
+    expect(me).toContain("z-30");
+    expect(other).toContain("z-20");
+    for (const t of tags) {
+      expect(t).toContain("translate3d(");
+      expect(t).not.toMatch(/style="[^"]*(?:^|;|\s)(top|left):/);
+    }
+  });
+
+  it("단어 라벨은 캐릭터 밖(좌석·슬롯 고정)이고 z-40, 바닥 배터리는 z-10, 바닥 그림은 z-0", () => {
+    const html = renderToStaticMarkup(<BatteryPlay room={roomOf4(B.playerId, four())} now={START + 1_000} />);
+    // 캐릭터 요소 안에는 단어가 없다
+    const actorStart = html.indexOf('data-testid="battery-actor"');
+    const actorBlock = html.slice(actorStart, html.indexOf('data-seat="opponent"'));
+    expect(actorBlock).not.toContain("battery-attack-word");
+    expect(actorBlock).not.toContain("battery-floor-word");
+    const wordWrap = html.match(/<span class="([^"]*)"[^>]*><span data-testid="battery-attack-word"/)?.[1] ?? "";
+    expect(wordWrap).toContain("z-40");
+    expect(tagOf(html, "battery-floor-slot")).toContain("z-10");
+    expect(html).toMatch(/<svg[^>]*class="[^"]*z-0[^"]*"/);
+  });
+
+  it("모바일 4인 상대 좌석은 얇은 게이지 대신 칸 숫자 + 배터리 마크(게이지는 데스크톱만)", () => {
+    const html = renderToStaticMarkup(<BatteryPlay room={roomOf4(B.playerId, four())} now={START + 1_000} />);
+    const seat = html.slice(html.indexOf('data-seat="opponent"'), html.indexOf("battery-attack-word"));
+    expect(seat).toContain('data-testid="battery-count"');
+    expect(seat).toMatch(/hidden lg:inline-flex/);
+  });
+
+  it("관전(명단에 없음): 모두 위쪽 줄, 내 좌석 없음 + 구경 안내", () => {
+    const html = renderToStaticMarkup(<BatteryPlay room={roomOf4("zzzz-9999", four())} now={START + 1_000} />);
+    const tags = actorTags(html);
+    expect(tags).toHaveLength(4);
+    for (const t of tags) expect(attr(t, "data-y")).toBe("18");
+    expect(text(html)).toContain("구경 중이에요");
   });
 });
 

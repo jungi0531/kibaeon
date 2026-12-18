@@ -7,6 +7,8 @@
  * - 방장 교대는 경기 중에는 하지 않는다: 방장이 presence 에서 HOST_GONE_GRACE_MS 넘게 사라지면 종료 안내.
  *   그 판이 끝나기 전에 방장이 다시 나타나면 안내를 풀고 이어서 한다(sync 로 최신 상태를 다시 받는다).
  * - start/state/stolen/late 는 지금 방장(hostOfRoom)이 보낸 것만 받는다(다른 참가자가 가짜 판을 끼워 넣지 못하게).
+ * - intent(아레나 연출용)는 방장이 아니라 각 참가자가 직접 보낸다. 현재 판의 살아 있는 참가자가 보낸 더 새 seq 만 저장하고(lib/battery/intent.ts),
+ *   새 판으로 바뀌면 비운다.
  * - 일반 참가자가 경기 중 PLAYER_GONE_GRACE_MS 넘게 사라지면 방장이 이탈 탈락시킨다(stepLeavers → engine.dropLeavers).
  */
 import { DEFAULT_CHARACTER } from "@/lib/characters";
@@ -28,6 +30,7 @@ import {
   type RosterEntry,
   type SlotId,
 } from "./engine";
+import { receiveIntent, type IntentStore } from "./intent";
 import type { BatteryClaimEvent, BatteryEvent } from "./protocol";
 
 /** 방장이 이만큼 사라져 있으면 경기를 끝난 것으로 본다(잠깐의 재연결은 기다린다) */
@@ -61,6 +64,8 @@ export interface BatteryRoomState {
   hostAbsentSince: number | null;
   /** 방장이 나가서 끝난 판 번호 */
   hostLeftGame: number | null;
+  /** 다른 참가자들이 보낸 마지막 intent(playerId → 목표·진행률) */
+  intents: IntentStore;
 }
 
 export type BatteryRoomAction =
@@ -76,6 +81,7 @@ export const createBatteryRoomState = (meId: string): BatteryRoomState => ({
   late: null,
   hostAbsentSince: null,
   hostLeftGame: null,
+  intents: {},
 });
 
 const byArrival = (a: PresenceMeta, b: PresenceMeta): number =>
@@ -217,7 +223,20 @@ const onEvent = (s: BatteryRoomState, event: BatteryEvent, now: number): Battery
     case "start":
     case "state":
       if (!acceptsBatterySnapshot(s, event)) return s;
-      return watchHost({ ...s, game: event.snapshot, clockOffset: now - event.sentAt, hostAbsentSince: null }, now);
+      return watchHost(
+        {
+          ...s,
+          game: event.snapshot,
+          clockOffset: now - event.sentAt,
+          hostAbsentSince: null,
+          intents: s.game?.game === event.snapshot.game ? s.intents : {},
+        },
+        now,
+      );
+    case "intent": {
+      const intents = receiveIntent(s.intents, event, now, s.game, s.meId);
+      return intents === s.intents ? s : { ...s, intents };
+    }
     case "stolen":
       return event.to === s.meId && fromRoomHost(s, event) ? { ...s, late: { kind: "stolen", byId: event.byId, word: event.word, at: now } } : s;
     case "late":

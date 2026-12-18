@@ -13,6 +13,9 @@ import {
   drainsDue,
   dropLeavers,
   nextDrainInfo,
+  RECENT_ACTIONS_MAX,
+  initialOf,
+  pickFreshWord,
   pickWord,
   rankPlayers,
   screenWords,
@@ -143,7 +146,7 @@ describe("판 만들기", () => {
     expect(allScreenWordsDistinct(g)).toBe(true);
     expect(screenWords(g).size).toBe(5);
     expect(g.version).toBe(0);
-    expect(g.lastAction).toBeNull();
+    expect(g.recentActions).toEqual([]);
   });
   it("최대 4명까지만", () => {
     const five = [...roster, { playerId: "dddd-0004", nickname: "넷", character: "mieum" as const }, { playerId: "eeee-0005", nickname: "다섯", character: "mieum" as const }];
@@ -160,7 +163,7 @@ describe("자연 방전·시간 제한(advanceGame)", () => {
     expect(next.players.map((p) => p.battery)).toEqual([4, 4, 4]);
     expect(next.drains).toBe(1);
     expect(next.version).toBe(1);
-    expect(next.lastAction).toMatchObject({ kind: "drain", delta: -1, at: START + 12_000 });
+    expect(next.recentActions.at(-1)).toMatchObject({ kind: "drain", delta: -1, at: START + 12_000 });
   });
   it("밀린 방전을 한꺼번에 적용, 0칸이 되면 방전 탈락(단어 제거)", () => {
     let g = patch(make(), B, { battery: 1 });
@@ -202,7 +205,7 @@ describe("자연 방전·시간 제한(advanceGame)", () => {
 });
 
 describe("바닥 배터리 줍기", () => {
-  it("일반 +1, 슬롯은 0.5초 빈 상태(같은 spawnId), 줍기 수·최근 기록·lastAction", () => {
+  it("일반 +1, 슬롯은 0.5초 빈 상태(같은 spawnId), 줍기 수·최근 기록·최근 행동", () => {
     const g = make();
     const word = g.slots[0].word;
     const next = ok(applyClaim(g, floorClaim(g, B, 0), START + 1_000, zero));
@@ -210,7 +213,7 @@ describe("바닥 배터리 줍기", () => {
     expect(next.slots[0]).toEqual({ slotId: 0, spawnId: 1, word: null, kind: null, respawnAt: START + 1_000 + RESPAWN_MS });
     expect(next.slots[1]).toEqual(g.slots[1]);
     expect(next.recentPickups.at(-1)).toEqual({ slotId: 0, spawnId: 1, byId: B, at: START + 1_000 });
-    expect(next.lastAction).toMatchObject({ kind: "pickup", actorId: B, slotId: 0, delta: 1, batteryKind: "normal", word, at: START + 1_000 });
+    expect(next.recentActions.at(-1)).toMatchObject({ kind: "pickup", actorId: B, slotId: 0, delta: 1, batteryKind: "normal", word, at: START + 1_000 });
     expect(next.version).toBe(1);
   });
   it("급속 +2, 10칸을 넘지 않고 10칸이면 즉시 완충 승리", () => {
@@ -218,7 +221,7 @@ describe("바닥 배터리 줍기", () => {
     g = { ...g, slots: [{ ...g.slots[0], kind: "fast" }, g.slots[1]] };
     const next = ok(applyClaim(g, floorClaim(g, C, 0), START + 2_000, zero));
     expect(P(next, C).battery).toBe(FULL_BATTERY);
-    expect(next.lastAction).toMatchObject({ delta: 2, batteryKind: "fast" });
+    expect(next.recentActions.at(-1)).toMatchObject({ delta: 2, batteryKind: "fast" });
     expect(next.winnerId).toBe(C);
     expect(next.endReason).toBe("full");
     expect(next.endedAt).toBe(START + 2_000);
@@ -321,7 +324,7 @@ describe("방전 공격", () => {
     expect(P(next, B).attackWord).not.toBe(old);
     expect(P(next, A).attacks).toBe(1);
     expect(next.recentWords).toContain(old);
-    expect(next.lastAction).toMatchObject({ kind: "attack", actorId: A, targetId: B, delta: -1, word: old });
+    expect(next.recentActions.at(-1)).toMatchObject({ kind: "attack", actorId: A, targetId: B, delta: -1, word: old });
     expect(allScreenWordsDistinct(next)).toBe(true);
   });
   it("0칸이 되면 방전 탈락(단어 제거), 한 명 남으면 최후 1인", () => {
@@ -382,5 +385,91 @@ describe("순위", () => {
     g = patch(g, B, { battery: 0, eliminatedAt: START + 1, attackWord: null, pickups: 2 });
     expect(rankPlayers(g).map((p) => p.playerId)).toEqual([C, B, A]);
     expect(activity(P(g, B))).toBe(2);
+  });
+});
+
+describe("첫 초성이 겹치지 않게 고르기", () => {
+  const initials = (g: BatteryGame) =>
+    [...g.players.map((p) => p.attackWord), ...g.slots.map((s) => s.word)].filter((w): w is string => w !== null).map(initialOf);
+  const distinct = (xs: readonly string[]) => new Set(xs).size === xs.length;
+  const seeded = (seed: number) => () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  const four: RosterEntry[] = [...roster, { playerId: "dddd-0004", nickname: "넷", character: "mieum" }];
+
+  it("initialOf: 첫 자모(된소리는 따로)", () => {
+    expect(initialOf("거미")).toBe("ㄱ");
+    expect(initialOf("까치")).toBe("ㄲ");
+    expect(initialOf("오리")).toBe("ㅇ");
+  });
+
+  it("pickFreshWord: 막힌 단어를 먼저 피하고, 그다음 피할 초성과 다른 단어를 고른다", () => {
+    const pool = ["가나", "고래", "다라", "마바"];
+    expect(pickFreshWord(new Set(), new Set(["ㄱ"]), zero, pool)).toBe("다라");
+    expect(pickFreshWord(new Set(["다라"]), new Set(["ㄱ"]), zero, pool)).toBe("마바");
+  });
+
+  it("pickFreshWord: 초성이 다른 후보가 없으면 막힌 단어만 피해 고른다(항상 뽑힌다)", () => {
+    const pool = ["가나", "고래"];
+    expect(pickFreshWord(new Set(["가나"]), new Set(["ㄱ"]), zero, pool)).toBe("고래");
+    expect(() => pickFreshWord(new Set(["가나", "고래"]), new Set(), zero, pool)).toThrow();
+  });
+
+  it("새 판(4명): 화면 단어의 첫 초성이 모두 다르다(여러 난수)", () => {
+    for (let s = 1; s <= 40; s++) {
+      const g = createBatteryGame({ game: 1, hostId: A, startAt: START, roster: four, rng: seeded(s) });
+      expect(initials(g)).toHaveLength(four.length + 2); // 전체 6개가 다르면 누가 보든(상대 3 + 바닥 2) 5개도 다르다
+      expect(distinct(initials(g))).toBe(true);
+      expect(allScreenWordsDistinct(g)).toBe(true);
+    }
+  });
+
+  it("공격 교체·줍기 리스폰 뒤에도 첫 초성이 겹치지 않고, 직전 단어도 다시 나오지 않는다", () => {
+    const rng = seeded(7);
+    let g = createBatteryGame({ game: 1, hostId: A, startAt: START, roster: four, rng });
+    let t = START + 100;
+    for (let i = 0; i < 30; i++) {
+      t += 50;
+      if (i % 2 === 0) {
+        const target = [B, C, "dddd-0004"][i % 3];
+        g = patch(g, target, { battery: 5 });
+        const before = P(g, target).attackWord;
+        g = ok(applyClaim(g, attackClaim(g, A, target), t, rng));
+        expect(P(g, target).attackWord).not.toBe(before);
+      } else {
+        const slotId = (i % 4 === 1 ? 0 : 1) as 0 | 1;
+        g = patch(g, B, { battery: 5 });
+        g = ok(applyClaim(g, floorClaim(g, B, slotId), t, rng));
+        t += RESPAWN_MS;
+        g = tickRespawns(g, t, rng);
+      }
+      expect(distinct(initials(g))).toBe(true);
+      expect(allScreenWordsDistinct(g)).toBe(true);
+      const screen = screenWords(g);
+      expect(g.recentWords.some((w) => screen.has(w))).toBe(false);
+    }
+  });
+});
+
+describe("최근 행동(recentActions)", () => {
+  it("행동마다 seq 가 1씩 오르고, 최근 RECENT_ACTIONS_MAX 개만 남는다", () => {
+    let g = make();
+    let t = START + 100;
+    for (let i = 0; i < RECENT_ACTIONS_MAX + 3; i++) {
+      t += 10;
+      g = patch(g, B, { battery: 5 });
+      g = ok(applyClaim(g, attackClaim(g, A, B), t, zero));
+    }
+    expect(g.recentActions).toHaveLength(RECENT_ACTIONS_MAX);
+    expect(g.recentActions.map((a) => a.seq)).toEqual([4, 5, 6, 7, 8, 9]);
+    expect(RECENT_ACTIONS_MAX).toBe(6);
+  });
+
+  it("한 번에 밀린 방전 여러 번 + 청구도 모두 순서대로 남는다(앞 행동이 빠지지 않음)", () => {
+    const g = make();
+    const next = ok(applyClaim(g, floorClaim(g, B, 0), START + 24_500, zero));
+    expect(next.recentActions.map((a) => a.kind)).toEqual(["drain", "drain", "pickup"]);
+    expect(next.recentActions.map((a) => a.seq)).toEqual([1, 2, 3]);
   });
 });
