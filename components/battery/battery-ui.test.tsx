@@ -271,12 +271,27 @@ describe("아레나(게임 무대)", () => {
     const nameTag = part("name");
     const wordTag = part("word");
     const countTag = part("count");
+    // 모바일 이름 위치는 그대로(내리면 바로 아래 공격 단어 배지와 겹친다). 가독성은 크림 칩으로 해결
     expect(nameTag).toContain("bottom-[calc(var(--half)+30px)]");
     expect(nameTag).toContain("lg:bottom-[calc(var(--half)+1px)]");
     expect(wordTag).toContain("bottom-[calc(var(--half)+2px)]");
     expect(wordTag).toContain("lg:top-[calc(var(--half)+3px)]");
     expect(countTag).toContain("top-[calc(var(--half)+2px)]");
     expect(html).toMatch(/<span class="absolute top-4 [^"]*lg:top-9/);
+  });
+
+  it("모바일 상대 이름은 맵 테두리 위에서도 읽히게 크림색 반투명 칩(데스크톱은 배경 없음)", () => {
+    const html = renderToStaticMarkup(<BatteryPlay room={roomOf4(B.playerId, four())} now={START + 1_000} />);
+    const names = html.match(/<span[^>]*data-seat-part="name"[^>]*>/g) ?? [];
+    expect(names).toHaveLength(3);
+    for (const t of names) {
+      for (const c of ["rounded-full", "bg-[#fbf6ea]/92", "px-1.5", "backdrop-blur-[1px]", "lg:bg-transparent", "lg:px-0", "lg:py-0", "lg:rounded-none"]) {
+        expect(t).toContain(c);
+      }
+    }
+    // 내 이름에는 칩을 붙이지 않는다
+    const me = html.match(/<span[^>]*data-seat-part="me-name"[^>]*>/)?.[0] ?? "";
+    expect(me).not.toContain("bg-[#fbf6ea]");
   });
 
   it("모바일 4인 상대 좌석은 얇은 게이지 대신 칸 숫자 + 배터리 마크(게이지는 데스크톱만)", () => {

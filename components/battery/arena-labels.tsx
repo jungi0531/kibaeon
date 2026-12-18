@@ -60,7 +60,7 @@ export function OpponentSeatLabel({
       {/* 이름: 모바일은 공격 단어 위(half+30), 데스크톱은 캐릭터 바로 위(half+1) */}
       <span
         data-seat-part="name"
-        className="absolute bottom-[calc(var(--half)+30px)] z-40 w-max max-w-28 -translate-x-1/2 lg:bottom-[calc(var(--half)+1px)] lg:max-w-44"
+        className="absolute bottom-[calc(var(--half)+30px)] z-40 w-max max-w-28 -translate-x-1/2 rounded-full bg-[#fbf6ea]/92 px-1.5 shadow-[0_1px_0_rgba(58,45,33,0.08)] backdrop-blur-[1px] lg:bottom-[calc(var(--half)+1px)] lg:max-w-44 lg:rounded-none lg:bg-transparent lg:px-0 lg:py-0 lg:shadow-none lg:backdrop-blur-none"
         style={halfVar}
       >
         <PlayerName name={name} isMe={false} className="text-[11px] leading-tight lg:text-base" />
