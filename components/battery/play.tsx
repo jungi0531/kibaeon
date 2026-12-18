@@ -16,6 +16,8 @@ import { batteryPhase, drainCountdown, hostNowOf, myTargets, showLate } from "@/
 import { batteryNames, lateMessage, opponentsOf, startCountdownSeconds } from "@/lib/battery/view";
 import { batteryWordPackLabels } from "@/lib/battery/words";
 import { countJamo } from "@/lib/hangul";
+import { batteryCountdownSnapshot } from "@/lib/sound";
+import { useCountdownSound } from "@/components/use-countdown-sound";
 import { Arena } from "./arena";
 import type { BatteryRoom } from "./use-battery-room";
 import { useArena } from "./use-arena";
@@ -36,6 +38,9 @@ function PlayArea({ room, game, now }: { room: BatteryRoom; game: BatteryGame; n
   const out = me !== undefined && !isAlive(me);
   const canType = phase === "playing" && me !== undefined && isAlive(me);
   const targets = myTargets(state);
+  // 경기 시작 카운트다운 효과음(방전 카운트다운과 별개): 상단 배지와 같은 초, 판 구분은 게임 번호
+  const startSeconds = startCountdownSeconds(game, hostNow);
+  useCountdownSound(batteryCountdownSnapshot({ game: game.game, phase, seconds: startSeconds }));
 
   // 제출: 내 캐릭터가 먼저 돌진(예측)하고, 방장에게 claim. 연출은 입력을 막지 않는다
   const dashRef = useRef<(word: string) => void>(() => {});
@@ -65,7 +70,7 @@ function PlayArea({ room, game, now }: { room: BatteryRoom; game: BatteryGame; n
 
   return (
     <div className="relative flex flex-col gap-1.5 lg:gap-3">
-      <TopBar game={game} hostNow={hostNow} countdown={phase === "countdown" ? startCountdownSeconds(game, hostNow) : null} />
+      <TopBar game={game} hostNow={hostNow} countdown={phase === "countdown" ? startSeconds : null} />
 
       <Arena
         game={game}
