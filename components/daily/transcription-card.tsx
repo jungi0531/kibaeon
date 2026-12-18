@@ -35,7 +35,7 @@ export function TranscriptionCard({ dateKey, quote, pencilOn, onTogglePencil, no
     onKey: () => playTypingSound(pencilOn),
     onPrepare: () => prepareTypingSound(pencilOn),
     onComplete: () => {
-      playStampSound();
+      playStampSound({ pencilOn });
       onComplete();
     },
   });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   PENCIL_PACK_ID,
   completionNotice,
+  isPasteOrDropInputType,
   shouldSaveAttendance,
   stripLineBreaks,
   transcriptionProgress,
@@ -93,5 +94,25 @@ describe("shouldSaveAttendance", () => {
     expect(shouldSaveAttendance({ ...signedIn, preview: true }, false)).toBe(false);
     expect(shouldSaveAttendance({ status: "signedOut" }, false)).toBe(false);
     expect(shouldSaveAttendance({ status: "disabled" }, false)).toBe(false);
+  });
+});
+
+describe("isPasteOrDropInputType", () => {
+  it("붙여넣기·끌어 놓기 입력은 막을 대상", () => {
+    expect(isPasteOrDropInputType("insertFromPaste")).toBe(true);
+    expect(isPasteOrDropInputType("insertFromDrop")).toBe(true);
+  });
+
+  it("일반 타자·IME 조합·지우기는 막지 않는다", () => {
+    for (const t of ["insertText", "insertCompositionText", "insertReplacementText", "deleteContentBackward", "insertLineBreak"]) {
+      expect(isPasteOrDropInputType(t)).toBe(false);
+    }
+  });
+
+  it("값이 없거나 문자열이 아니면 막지 않는다", () => {
+    expect(isPasteOrDropInputType(undefined)).toBe(false);
+    expect(isPasteOrDropInputType(null)).toBe(false);
+    expect(isPasteOrDropInputType("")).toBe(false);
+    expect(isPasteOrDropInputType(42)).toBe(false);
   });
 });

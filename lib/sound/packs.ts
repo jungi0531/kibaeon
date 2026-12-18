@@ -1,6 +1,7 @@
 import { createSamplePack } from "./audio";
 import { createBrowserSynthDeps, createSynthPack } from "./synth-pack";
 import { SYNTH_PACK_IDS, SYNTH_PRESETS } from "./synth-presets";
+import type { SharedAudioContext } from "./shared-context";
 import type { SoundPack } from "./types";
 
 /** 합성 팩 5종이 함께 쓰는 AudioContext 매니저·보이스 풀(컨텍스트 하나, 동시 보이스 MAX_VOICES) */
@@ -15,3 +16,6 @@ export const SOUND_PACKS: readonly SoundPack[] = [
 export const OFF = "off";
 
 export const getSoundPack = (id: string): SoundPack | undefined => SOUND_PACKS.find((p) => p.id === id);
+
+/** 합성 팩 5종(연필 포함)이 함께 쓰는 그 AudioContext 매니저. 새로 만들지 않고 같은 것을 돌려준다 */
+export const getSynthAudioManager = (): SharedAudioContext => synthDeps.audio;

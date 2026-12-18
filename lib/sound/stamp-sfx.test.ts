@@ -227,4 +227,88 @@ describe("출석 도장 효과음(쾅!)", () => {
     expect(peakOf(master!) * sum).toBeLessThan(1);
     for (const g of fake.gains) expect(peakOf(g)).toBeLessThanOrEqual(1);
   });
+
+  describe("연필 소리 토글과 컨텍스트 고르기", () => {
+    const nodesOn = (fake: ReturnType<typeof makeFakeAudioContext>) => fake.oscs.length + fake.noises.length;
+
+    it("전역 레트로 + 연필 켬: 레트로 컨텍스트가 잠들어 있어도 공유(합성) 컨텍스트에 예약한다", () => {
+      const retro = makeFakeAudioContext();
+      retro.ctx.state = "suspended";
+      const shared = makeFakeAudioContext();
+      const unlock = vi.fn();
+      createStampSfxPlayer(depsFor(retro.audio, { pack: "retro", volume: 0.5 }, { unlock, getSharedContext: () => shared.audio }))({ pencilOn: true });
+      expect(nodesOn(shared)).toBeGreaterThan(0);
+      expect(nodesOn(retro)).toBe(0);
+    });
+
+    it("전역 소리 끔(OFF) + 연필 켬: 저장된 음량으로 공유 컨텍스트에서 낸다", () => {
+      const retro = makeFakeAudioContext();
+      const shared = makeFakeAudioContext();
+      createStampSfxPlayer(depsFor(retro.audio, { pack: OFF, volume: 0.4 }, { getSharedContext: () => shared.audio }))({ pencilOn: true });
+      expect(nodesOn(shared)).toBeGreaterThan(0);
+      expect(nodesOn(retro)).toBe(0);
+    });
+
+    it("전역 소리 끔(OFF) + 연필 끔: 조용하다", () => {
+      const retro = makeFakeAudioContext();
+      const shared = makeFakeAudioContext();
+      createStampSfxPlayer(depsFor(retro.audio, { pack: OFF, volume: 0.4 }, { getSharedContext: () => shared.audio }))({ pencilOn: false });
+      expect(nodesOn(shared) + nodesOn(retro)).toBe(0);
+    });
+
+    it("음량 0 + 연필 켬: 조용하다", () => {
+      const retro = makeFakeAudioContext();
+      const shared = makeFakeAudioContext();
+      createStampSfxPlayer(depsFor(retro.audio, { pack: "retro", volume: 0 }, { getSharedContext: () => shared.audio }))({ pencilOn: true });
+      expect(nodesOn(shared) + nodesOn(retro)).toBe(0);
+    });
+
+    it("전역 레트로 + 연필 끔 + 레트로가 깨어 있으면: 그대로 레트로 컨텍스트에서 낸다", () => {
+      const retro = makeFakeAudioContext();
+      const shared = makeFakeAudioContext();
+      createStampSfxPlayer(depsFor(retro.audio, { pack: "retro", volume: 0.5 }, { getSharedContext: () => shared.audio }))();
+      expect(nodesOn(retro)).toBeGreaterThan(0);
+      expect(nodesOn(shared)).toBe(0);
+    });
+
+    it("전역 레트로가 잠들어 있고 공유 컨텍스트가 깨어 있으면 공유 컨텍스트에서 낸다", () => {
+      const retro = makeFakeAudioContext();
+      retro.ctx.state = "suspended";
+      const shared = makeFakeAudioContext();
+      createStampSfxPlayer(depsFor(retro.audio, { pack: "retro", volume: 0.5 }, { getSharedContext: () => shared.audio }))();
+      expect(nodesOn(shared)).toBeGreaterThan(0);
+      expect(nodesOn(retro)).toBe(0);
+    });
+
+    it("둘 다 잠들어 있으면 예약하지 않고 전역 팩만 깨운다", () => {
+      const retro = makeFakeAudioContext();
+      retro.ctx.state = "suspended";
+      const shared = makeFakeAudioContext();
+      shared.ctx.state = "suspended";
+      const unlock = vi.fn();
+      createStampSfxPlayer(depsFor(retro.audio, { pack: "retro", volume: 0.5 }, { unlock, getSharedContext: () => shared.audio }))();
+      expect(unlock).toHaveBeenCalledTimes(1);
+      expect(nodesOn(shared) + nodesOn(retro)).toBe(0);
+    });
+
+    it("연필 켬 + 공유 컨텍스트가 잠들어 있으면 예약하지 않고 공유 컨텍스트를 깨운다", () => {
+      const retro = makeFakeAudioContext();
+      const shared = makeFakeAudioContext();
+      shared.ctx.state = "suspended";
+      const unlock = vi.fn();
+      const unlockShared = vi.fn();
+      createStampSfxPlayer(depsFor(retro.audio, { pack: "retro", volume: 0.5 }, { unlock, unlockShared, getSharedContext: () => shared.audio }))({ pencilOn: true });
+      expect(unlockShared).toHaveBeenCalledTimes(1);
+      expect(unlock).not.toHaveBeenCalled();
+      expect(nodesOn(shared) + nodesOn(retro)).toBe(0);
+    });
+
+    it("연필 켬인데 공유 컨텍스트를 못 얻으면(SSR) 조용히 넘어간다", () => {
+      const retro = makeFakeAudioContext();
+      expect(() =>
+        createStampSfxPlayer(depsFor(retro.audio, { pack: "retro", volume: 0.5 }, { getSharedContext: () => null }))({ pencilOn: true }),
+      ).not.toThrow();
+      expect(nodesOn(retro)).toBe(0);
+    });
+  });
 });

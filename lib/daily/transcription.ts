@@ -34,6 +34,9 @@ export const typingSoundChoice = (pencilOn: boolean, settings: SoundSettings): T
   return { kind: "pack", packId: PENCIL_PACK_ID, volume: settings.volume };
 };
 
+/** 붙여넣기·끌어 놓기 입력(InputEvent.inputType)인지. 모바일은 paste 이벤트 없이 beforeinput 만 오기도 한다 */
+export const isPasteOrDropInputType = (inputType: unknown): boolean =>
+  inputType === "insertFromPaste" || inputType === "insertFromDrop";
 
 /** 필사 칸은 줄바꿈 없이 한 덩어리로 쓴다(Enter 는 막지만 모바일 키보드가 줄바꿈을 넣는 경우 대비) */
 export const stripLineBreaks = (value: string): string => value.replace(/[\r\n]+/g, "");

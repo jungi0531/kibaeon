@@ -12,19 +12,32 @@
  *
  * 공유·안전(countdown-sfx·quiz-sfx 와 같은 규칙)
  * - 컨텍스트를 따로 만들지 않고 키 소리 팩의 AudioContext 를 함께 쓴다. 그래서 키 입력 제스처 때 깨운 오디오로 바로 난다.
+ * - 컨텍스트 고르기(pickContext): 필사 카드에서 연필 소리를 켰으면 연필(합성 팩) 공유 컨텍스트. 아니면 전역 팩 컨텍스트가
+ *   깨어 있을 때 그것, 아니면 깨어 있는 합성 공유 컨텍스트, 둘 다 잠들었으면 전역 팩을 깨우기만 한다.
+ *   (레트로 샘플 팩은 컨텍스트를 따로 쓰므로, 전역 레트로 + 연필 켬이면 타자로 깨어난 것은 합성 쪽뿐이다)
+ * - 연필 소리를 켰으면 전역에서 소리를 껐어도(OFF) 저장된 음량으로 낸다(typingSoundChoice 와 같은 규칙). 음량 0 이면 언제나 조용.
  * - 컨텍스트가 running 이 아니면 예약하지 않고 깨우기만 한다(깨어날 때 밀린 소리가 몰아서 나지 않게).
  * - 모든 음원은 stop 을 예약하고, 마지막 음원이 끝나면 만든 노드를 모두 disconnect 한다.
  * - SSR·Web Audio 미지원·부분 지원 브라우저에서는 예외 없이 조용히 넘어간다.
  */
-import { OFF, SOUND_PACKS, getSoundPack } from "./packs";
+import { OFF, SOUND_PACKS, getSoundPack, getSynthAudioManager } from "./packs";
 import { getSoundSettings, type SoundSettings } from "./settings";
 
 export interface StampSfxDeps {
-  /** 함께 쓸 AudioContext(키 소리 팩의 것) */
+  /** 함께 쓸 AudioContext(전역 키 소리 팩의 것) */
   getContext: () => AudioContext | null;
   getSettings: () => SoundSettings;
-  /** 잠든 컨텍스트 깨우기. 없으면 context.resume() */
+  /** 잠든 전역 팩 컨텍스트 깨우기. 없으면 context.resume() */
   unlock?: () => void;
+  /** 합성 팩(연필 등)이 함께 쓰는 공유 AudioContext. 없으면 전역 팩 컨텍스트만 쓴다 */
+  getSharedContext?: () => AudioContext | null;
+  /** 잠든 공유 컨텍스트 깨우기. 없으면 context.resume() */
+  unlockShared?: () => void;
+}
+
+export interface StampSoundOptions {
+  /** 필사 카드에서 연필 소리를 켰는지(전역 팩 대신 연필 팩으로 치는 중) */
+  pencilOn?: boolean;
 }
 
 export const STAMP_SFX = {
@@ -54,6 +67,8 @@ const browserDeps = (): StampSfxDeps => ({
   getContext: () => (typeof window === "undefined" ? null : (sharedPack().context?.() ?? null)),
   getSettings: getSoundSettings,
   unlock: () => sharedPack().unlock?.(),
+  getSharedContext: () => (typeof window === "undefined" ? null : getSynthAudioManager().context()),
+  unlockShared: () => getSynthAudioManager().unlock(),
 });
 
 interface Voice {
@@ -187,37 +202,66 @@ const render = (ctx: AudioContext, volume: number) => {
   }
 };
 
-export const createStampSfxPlayer = (deps: StampSfxDeps = browserDeps()): (() => void) => {
-  const wake = (context: AudioContext) => {
-    try {
-      if (deps.unlock) deps.unlock();
-      else void Promise.resolve(context.resume?.()).catch(() => {});
-    } catch {
-      // 깨우기 실패 — 다음 제스처 때 다시
-    }
-  };
+const isRunning = (ctx: AudioContext | null): ctx is AudioContext => !!ctx && (ctx.state as string) === "running";
 
-  return () => {
-    const { pack, volume } = deps.getSettings();
-    if (pack === OFF || !(volume > 0)) return;
-    let context: AudioContext | null;
-    try {
-      context = deps.getContext();
-    } catch {
-      context = null;
-    }
-    if (!context) return;
-    if ((context.state as string) !== "running") {
-      wake(context);
+const safeGet = (get: (() => AudioContext | null) | undefined): AudioContext | null => {
+  try {
+    return get?.() ?? null;
+  } catch {
+    return null;
+  }
+};
+
+type ContextPick =
+  | { kind: "play"; context: AudioContext }
+  | { kind: "wake"; context: AudioContext; unlock?: () => void }
+  | { kind: "none" };
+
+/** 어느 컨텍스트에 예약할지(또는 무엇을 깨울지) 고른다 */
+const pickContext = (deps: StampSfxDeps, pencilOn: boolean): ContextPick => {
+  if (pencilOn && deps.getSharedContext) {
+    const shared = safeGet(deps.getSharedContext);
+    if (!shared) return { kind: "none" };
+    return isRunning(shared) ? { kind: "play", context: shared } : { kind: "wake", context: shared, unlock: deps.unlockShared };
+  }
+  const global = safeGet(deps.getContext);
+  if (isRunning(global)) return { kind: "play", context: global };
+  const shared = safeGet(deps.getSharedContext);
+  if (isRunning(shared)) return { kind: "play", context: shared };
+  return global ? { kind: "wake", context: global, unlock: deps.unlock } : { kind: "none" };
+};
+
+const wake = (context: AudioContext, unlock?: () => void) => {
+  try {
+    if (unlock) unlock();
+    else void Promise.resolve(context.resume?.()).catch(() => {});
+  } catch {
+    // 깨우기 실패 — 다음 제스처 때 다시
+  }
+};
+
+/** 소리를 낼지: 음량이 있어야 하고, 전역 OFF 면 연필 소리를 직접 켰을 때만 */
+const shouldSound = ({ pack, volume }: SoundSettings, pencilOn: boolean): boolean =>
+  volume > 0 && (pack !== OFF || pencilOn);
+
+export const createStampSfxPlayer = (deps: StampSfxDeps = browserDeps()): ((options?: StampSoundOptions) => void) => {
+  return (options = {}) => {
+    const pencilOn = options.pencilOn === true;
+    const settings = deps.getSettings();
+    if (!shouldSound(settings, pencilOn)) return;
+    const pick = pickContext(deps, pencilOn);
+    if (pick.kind === "none") return;
+    if (pick.kind === "wake") {
+      wake(pick.context, pick.unlock);
       return;
     }
-    render(context, volume);
+    render(pick.context, settings.volume);
   };
 };
 
 const defaultStampSfx = createStampSfxPlayer();
 
-/** 출석 도장 "쾅!" */
-export const playStampSound = (): void => {
-  defaultStampSfx();
+/** 출석 도장 "쾅!". 필사 카드의 연필 소리 토글 상태를 넘긴다 */
+export const playStampSound = (options?: StampSoundOptions): void => {
+  defaultStampSfx(options);
 };

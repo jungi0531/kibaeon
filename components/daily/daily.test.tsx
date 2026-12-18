@@ -10,6 +10,7 @@ import type { DailyRecord } from "@/lib/daily/records";
 import { ArchiveList } from "./archive-list";
 import { DailyEntryCardView } from "./daily-entry-card";
 import { RecordsTabs } from "./records-tabs";
+import { SaveFailedNotice } from "./save-failed-notice";
 import { AttendanceSummary, StampBoard } from "./stamp-board";
 import { CompletionPanel, PencilToggle, ProgressLine, TranscriptionCard } from "./transcription-card";
 
@@ -114,6 +115,29 @@ describe("필사를 마친 뒤", () => {
     const html = renderToStaticMarkup(<CompletionPanel notice="pending" onRetry={noop} />);
     expect(html).not.toContain("로그인하면");
     expect(html).toContain("다시 써보기");
+  });
+});
+
+describe("출석 도장 저장 실패 안내", () => {
+  const html = renderToStaticMarkup(<SaveFailedNotice onRetry={noop} />);
+
+  it("차분한 안내를 role=status 로 알린다", () => {
+    expect(html).toContain('role="status"');
+    expect(html).toContain("출석 도장을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.");
+  });
+
+  it("다시 저장 버튼을 준다", () => {
+    expect(html).toMatch(/<button[^>]*>[^<]*다시 저장/);
+  });
+
+  it("저장 중이면 버튼을 막는다", () => {
+    expect(renderToStaticMarkup(<SaveFailedNotice onRetry={noop} retrying />)).toMatch(/<button[^>]*disabled/);
+  });
+
+  it("필사 페이지가 저장 결과를 보고 실패 안내를 띄운다", () => {
+    const client = readFileSync(join(ROOT, "app", "daily", "daily-client.tsx"), "utf8");
+    expect(client).toContain("SaveFailedNotice");
+    expect(client).toMatch(/\.ok/);
   });
 });
 
@@ -254,13 +278,13 @@ describe("디자인·문구 규칙", () => {
 
   it("필사 입력은 IME 조합 이벤트와 붙여넣기 막기를 쓴다", () => {
     const hook = readFileSync(join(__dirname, "use-transcription.ts"), "utf8");
-    for (const word of ["onCompositionStart", "onCompositionEnd", "isComposing", "keyCode === 229", "onPaste", "onDrop", "canFinish", "evaluateChars"]) {
+    for (const word of ["onCompositionStart", "onCompositionEnd", "isComposing", "keyCode === 229", "onPaste", "onDrop", "onBeforeInput", "isPasteOrDropInputType", "canFinish", "evaluateChars"]) {
       expect(hook).toContain(word);
     }
   });
 
   it("다 쓰면 도장 소리를 낸다", () => {
-    expect(readFileSync(join(__dirname, "transcription-card.tsx"), "utf8")).toContain("playStampSound()");
+    expect(readFileSync(join(__dirname, "transcription-card.tsx"), "utf8")).toMatch(/playStampSound\(\{ pencilOn \}\)/);
   });
 
   it("도장 애니메이션은 globals.css 에 있고 움직임 줄이기에서는 꺼진다", () => {

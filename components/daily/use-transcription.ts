@@ -10,7 +10,7 @@
  */
 import { useRef, useState, type ComponentProps } from "react";
 import { applyInput, canFinish, createSession, evaluateChars } from "@/lib/practice";
-import { stripLineBreaks, transcriptionProgress } from "@/lib/daily/transcription";
+import { isPasteOrDropInputType, stripLineBreaks, transcriptionProgress } from "@/lib/daily/transcription";
 
 export interface TranscriptionOptions {
   /** 처음 한 글자를 쳤을 때 한 번 */
@@ -60,6 +60,10 @@ export function useTranscription(target: string, options: TranscriptionOptions) 
     onPointerDown: options.onPrepare,
     onPaste: (e) => e.preventDefault(),
     onDrop: (e) => e.preventDefault(),
+    // 모바일 키보드의 붙여넣기 제안 등은 paste 이벤트 없이 beforeinput 으로만 온다
+    onBeforeInput: (e) => {
+      if (isPasteOrDropInputType((e.nativeEvent as InputEvent).inputType)) e.preventDefault();
+    },
     onCompositionStart: () => {
       composingRef.current = true;
       setComposing(true);

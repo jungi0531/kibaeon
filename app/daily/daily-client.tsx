@@ -4,6 +4,7 @@ import { useState } from "react";
 import { DuelHeader } from "@/components/duel/page-header";
 import { Keycap } from "@/components/paper/keycap";
 import { RecordsTabs } from "@/components/daily/records-tabs";
+import { SaveFailedNotice } from "@/components/daily/save-failed-notice";
 import { TranscriptionCard } from "@/components/daily/transcription-card";
 import { useDailyRecords } from "@/components/daily/use-daily-records";
 import { useKstToday } from "@/components/daily/use-kst-today";
@@ -22,13 +23,27 @@ export function DailyClient() {
   // 쓰기 시작한 날을 붙잡아 둔다: 쓰는 도중 자정이 지나도 문장이 바뀌지 않는다(DB 는 어제 날짜까지 받는다)
   const [lockedDate, setLockedDate] = useState<string | null>(null);
   const activeDate = lockedDate ?? today;
+  // 저장에 실패한 출석(다시 저장할 내용). 화면의 낙관적 도장은 그대로 두고 실패만 알린다
+  const [failedSave, setFailedSave] = useState<{ userId: string; dateKey: string; quoteId: string } | null>(null);
+  const [retrying, setRetrying] = useState(false);
+
+  const save = async (attempt: { userId: string; dateKey: string; quoteId: string }) => {
+    const result = await saveDailyRecord(attempt.userId, attempt.dateKey, attempt.quoteId);
+    setFailedSave(result.ok ? null : attempt);
+  };
+
+  const retrySave = () => {
+    if (!failedSave || retrying) return;
+    setRetrying(true);
+    void save(failedSave).finally(() => setRetrying(false));
+  };
 
   const complete = (dateKey: string) => {
     const quote = getDailyQuote(dateKey);
     const alreadyStamped = records?.some((r) => r.dateKst === dateKey) ?? false;
     if (auth.status === "signedIn") addRecord({ dateKst: dateKey, quoteId: quote.id, completedAt: new Date().toISOString() });
-    // 저장 실패는 조용히 넘어간다(필사 흐름을 막지 않는다)
-    if (shouldSaveAttendance(auth, alreadyStamped)) void saveDailyRecord(auth.status === "signedIn" ? auth.userId : "", dateKey, quote.id);
+    // 저장 실패는 필사 흐름을 막지 않고, 카드 곁에 짧게 알린다
+    if (shouldSaveAttendance(auth, alreadyStamped) && auth.status === "signedIn") void save({ userId: auth.userId, dateKey, quoteId: quote.id });
   };
 
   const startToday = () => {
@@ -52,6 +67,9 @@ export function DailyClient() {
                   오늘 문장 쓰기
                 </Keycap>
               </div>
+            )}
+            {failedSave && auth.status === "signedIn" && failedSave.userId === auth.userId && (
+              <SaveFailedNotice onRetry={retrySave} retrying={retrying} />
             )}
             <TranscriptionCard
               key={`${activeDate}-${round}`}
