@@ -42,6 +42,9 @@ describe("parseLobbyEntry (신뢰할 수 없는 presence 값 검증)", () => {
     expect(parseLobbyEntry({ ...entry(), hostNickname: "가".repeat(13) })).toBeNull();
     expect(parseLobbyEntry({ ...entry(), hostNickname: "가".repeat(12) })?.hostNickname).toBe("가".repeat(12));
     expect(parseLobbyEntry({ ...entry(), hostNickname: 7 })).toBeNull();
+    // 제어·서식 문자는 빼고 본다
+    expect(parseLobbyEntry({ ...entry(), hostNickname: "가\u202E나\u200B" })?.hostNickname).toBe("가나");
+    expect(parseLobbyEntry({ ...entry(), hostNickname: "\u202E\u200B" })).toBeNull();
   });
 
   it("캐릭터·인원·상태·시각을 확인한다", () => {

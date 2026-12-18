@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* 타자 화면(대결 카운트다운·경기 중): <html data-typing> 일 때. 모바일에서 머리말을 접어 입력창을 가상 키보드 위에 둔다 */
+@custom-variant typing (&:where(html[data-typing], html[data-typing] *));
+
 /*
  * 컨셉: 손그림(색연필) + 빈티지 키보드.
  * - 종이: 따뜻한 미색 + 아주 옅은 SVG 노이즈 결(이미지 파일 없음).

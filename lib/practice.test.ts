@@ -11,6 +11,8 @@ import {
   isPartialOf,
   progressSnapshot,
   liveStats,
+  formatLiveWpm,
+  LIVE_WPM_PLACEHOLDER,
   sessionAccuracy,
   sessionProgress,
   type PracticeSession,
@@ -298,5 +300,25 @@ describe("혼자 연습 — 오타가 있어도 Enter 로 제출", () => {
 
   it("연습 결과: 시작 전이면 시간 0, 타수 0", () => {
     expect(finishPracticeSession(createSession("가"), 5000)).toEqual({ wpm: 0, accuracy: 100, timeMs: 0 });
+  });
+});
+
+describe("formatLiveWpm: 실시간 타수 표시", () => {
+  it("경과 1초 미만이면 숫자 대신 –(시간이 1.0초로 반올림돼 보여도)", () => {
+    expect(LIVE_WPM_PLACEHOLDER).toBe("–");
+    expect(formatLiveWpm({ wpm: 0, elapsedMs: 0 })).toBe("–");
+    expect(formatLiveWpm({ wpm: 0, elapsedMs: 950 })).toBe("–");
+    expect(formatLiveWpm({ wpm: 0, elapsedMs: 999 })).toBe("–");
+  });
+
+  it("1초부터는 숫자(0타도 0으로)", () => {
+    expect(formatLiveWpm({ wpm: 120, elapsedMs: 1000 })).toBe("120");
+    expect(formatLiveWpm({ wpm: 0, elapsedMs: 5000 })).toBe("0");
+  });
+
+  it("liveStats 결과를 그대로 넣을 수 있다", () => {
+    const s = applyInput(createSession("가나"), "가", 0).session;
+    expect(formatLiveWpm(liveStats(s, 960))).toBe("–");
+    expect(formatLiveWpm(liveStats(s, 1000))).toBe("120");
   });
 });

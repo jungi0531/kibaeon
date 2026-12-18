@@ -5,6 +5,7 @@
 import { isCharacterId, type CharacterId } from "@/lib/characters";
 import { roomStatus, type DuelState } from "@/lib/duel/machine";
 import { ROOM_CAPACITY } from "@/lib/duel/protocol";
+import { stripUnsafeChars } from "@/lib/duel/slips";
 import { NICKNAME_MAX } from "@/lib/duel/identity";
 import { isValidRoomCode } from "@/lib/duel/room-code";
 
@@ -29,7 +30,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 
 const cleanNickname = (v: unknown): string | null => {
   if (typeof v !== "string") return null;
-  const name = v.trim();
+  const name = stripUnsafeChars(v).trim();
   const length = Array.from(name).length;
   return length >= 1 && length <= NICKNAME_MAX ? name : null;
 };

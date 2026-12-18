@@ -3,15 +3,19 @@
 import { useEffect, useRef, useState } from "react";
 import { SketchPanel } from "@/components/paper/sketch-panel";
 import { SentenceView } from "@/components/sentence-view";
-import { cellClass, titleClass } from "@/components/ui";
+import { cellClass } from "@/components/ui";
 import { TypingInput, useTypingSession } from "@/components/typing";
 import { useDisplayClock } from "@/components/use-display-clock";
 import { opponentOf } from "@/lib/duel/machine";
+import { createTypoTracker, raceLanes, trackTypo } from "@/lib/duel/race";
+import { createSlipTracker, feedSlip } from "@/lib/duel/slips";
 import { PROGRESS_INTERVAL_MS } from "@/lib/duel/protocol";
-import { playClock, playClockKey, roomNicknames } from "@/lib/duel/view";
-import { formatSeconds, liveStats, progressSnapshot, sessionProgress } from "@/lib/practice";
+import { playClock, playClockKey, scoreCaption, scoreSides } from "@/lib/duel/view";
+import { LIVE_WPM_PLACEHOLDER, evaluateChars, formatLiveWpm, formatSeconds, liveStats, progressSnapshot, sessionProgress } from "@/lib/practice";
 import { getSentence } from "@/lib/sentences";
 import { createThrottle } from "@/lib/throttle";
+import { RaceTrack, useSlipHits } from "./race-track";
+import { ScoreBoard } from "./score-board";
 import type { useDuelRoom } from "./use-duel-room";
 
 type Room = ReturnType<typeof useDuelRoom>;
@@ -50,9 +54,25 @@ function PlayArea({
   );
   useEffect(() => () => throttle.cancel(), [throttle]);
 
+  // 내 확정 오타(조합 중이 아닐 때 새로 틀린 글자) → 캐릭터 흔들기
+  const typoRef = useRef(createTypoTracker());
+  const [myHits, setMyHits] = useState(0);
+
+  // 오타 명장면: 입력 스냅숏마다 확실한 오타만 모은다(조합 중은 판정하지 않음)
+  const slipRef = useRef(createSlipTracker());
+  const { reportSlips } = room;
+
   const { session, done, inputProps, view } = useTypingSession(text, {
     startedAt: startAt,
-    onChange: (s) => throttle.push(progressSnapshot(s)),
+    onChange: (s, composing) => {
+      throttle.push(progressSnapshot(s));
+      const typo = trackTypo(typoRef.current, evaluateChars(text, s.value, composing), composing, Date.now());
+      typoRef.current = typo.tracker;
+      if (typo.hit) setMyHits((n) => n + 1);
+      const slips = feedSlip(slipRef.current, { value: s.value, composing, target: text, now: Date.now() });
+      if (slips.slips !== slipRef.current.slips) reportSlips(round, slips.slips);
+      slipRef.current = slips;
+    },
     onComplete: (result) => {
       setFinishedAt(startAt + result.timeMs);
       throttle.flush();
@@ -66,22 +86,37 @@ function PlayArea({
   }, [counting]);
 
   const opponent = opponentOf(state);
-  const opponentName = opponent ? (roomNicknames(state).get(opponent.playerId) ?? opponent.nickname) : "상대";
-  const opponentProgress = opponent ? (state.progress[opponent.playerId]?.progress ?? 0) : 0;
   const opponentDone = opponent ? !!state.results[opponent.playerId] : false;
-  const myProgress = sessionProgress(session);
+  const opponentHits = useSlipHits(opponent ? state.progress[opponent.playerId] : undefined);
+  const lanes = raceLanes(state, { progress: sessionProgress(session), keystrokes: session.keystrokes });
+  const hits = opponent ? { [me]: myHits, [opponent.playerId]: opponentHits } : { [me]: myHits };
 
   // 화면 시계(표시용): 보이는 값(카운트다운 초, 0.1초 경과, 남은 초)이 바뀔 때만 다시 그린다
   const clockActive = state.phase === "countdown" || state.phase === "playing";
   const now = useDisplayClock(clockActive, (t) => playClockKey(state, t, finishedAt));
   const { countdown: seconds, elapsedMs, goneLeft, graceLeft } = playClock(state, now, finishedAt);
   const stats = liveStats(session, counting ? startAt : (finishedAt ?? now));
+  const wpmText = formatLiveWpm(stats);
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8">
-      {/* 내 영역 */}
-      <section className="order-2 flex flex-col gap-4 lg:order-1 lg:gap-6">
-        <SketchPanel as="div" className="px-4 py-4 lg:px-10 lg:py-10">
+    <div className="flex flex-col gap-2.5 lg:gap-6">
+      {/* 점수 + 달리기 트랙: 모바일은 위에 얇게(점수 한 줄 + 작은 트랙, 문장·입력창이 키보드 위에 남도록), 데스크톱은 넓게 한 줄 */}
+      <SketchPanel as="div" tone="soft" className="flex flex-col gap-1.5 p-2 lg:gap-4 lg:p-6">
+        <div className="flex flex-col gap-1.5 lg:flex-row lg:items-center lg:gap-8">
+          <div className="lg:w-64 lg:shrink-0">
+            <ScoreBoard sides={scoreSides(state)} caption={scoreCaption(state)} dense />
+          </div>
+          <RaceTrack lanes={lanes} hits={hits} dimmed={goneLeft !== null ? (opponent?.playerId ?? null) : null} className="lg:flex-1" />
+        </div>
+        {goneLeft !== null && (
+          <p role="status" className="text-sm text-danger">
+            상대 연결이 끊겼어요. {goneLeft}초 기다리는 중…
+          </p>
+        )}
+      </SketchPanel>
+
+      <section className="flex flex-col gap-2.5 lg:gap-6">
+        <SketchPanel as="div" className="px-4 py-3 lg:px-10 lg:py-10">
           <SentenceView text={text} chars={view.chars} extra={view.extra} />
           {counting && (
             <div
@@ -98,11 +133,13 @@ function PlayArea({
           ref={inputRef}
           readOnly={counting || done}
           placeholder={counting ? "곧 시작해요…" : done ? "완주했어요!" : "위 문장을 따라 쳐 보세요"}
+          className="max-lg:py-2.5"
           {...inputProps}
         />
 
-        <dl className="grid grid-cols-3 gap-2 lg:gap-4">
-          <MiniStat label="타수" value={`${stats.wpm}`} unit="타/분" />
+        {/* 모바일: 한 줄 띠(입력창 아래, 키보드에 가려져도 괜찮게 얇게). 데스크톱: 칸 세 개 */}
+        <dl className={`flex items-baseline justify-between gap-2 px-3 py-1.5 ${cellClass} lg:grid lg:grid-cols-3 lg:gap-4 lg:border-0 lg:bg-transparent lg:p-0`}>
+          <MiniStat label="타수" value={wpmText} unit={wpmText === LIVE_WPM_PLACEHOLDER ? undefined : "타/분"} />
           <MiniStat label="정확도" value={`${stats.accuracy}`} unit="%" />
           <MiniStat label="시간" value={formatSeconds(elapsedMs)} />
         </dl>
@@ -117,56 +154,15 @@ function PlayArea({
               : ""}
         </p>
       </section>
-
-      {/* 진행 상황 */}
-      <aside className="order-1 flex flex-col gap-3 lg:order-2 lg:gap-6">
-        <SketchPanel as="div" tone="soft" className="flex flex-col gap-3 p-3 lg:gap-5 lg:p-6">
-        <h2 className={`${titleClass} hidden text-2xl lg:block`}>진행 상황</h2>
-        <ProgressRow label="나" progress={myProgress} done={done} />
-        <ProgressRow
-          label={opponentName}
-          progress={opponentProgress}
-          done={opponentDone}
-          muted={goneLeft !== null}
-        />
-        {goneLeft !== null && (
-          <p role="status" className="text-sm text-danger">
-            상대 연결이 끊겼어요. {goneLeft}초 기다리는 중…
-          </p>
-        )}
-        </SketchPanel>
-      </aside>
-    </div>
-  );
-}
-
-function ProgressRow({ label, progress, done, muted }: { label: string; progress: number; done: boolean; muted?: boolean }) {
-  const percent = Math.round(progress * 100);
-  return (
-    <div className={`flex flex-col gap-1 ${muted ? "opacity-50" : ""}`}>
-      <div className="flex items-baseline justify-between gap-2 text-sm lg:text-base">
-        <span className="truncate font-medium">{label}</span>
-        <span className="shrink-0 text-muted tabular-nums">{done ? "완주" : `${percent}%`}</span>
-      </div>
-      <div
-        role="progressbar"
-        aria-label={`${label} 진행률`}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={percent}
-        className="h-3 w-full overflow-hidden rounded-[4px] border-2 border-fg bg-bg lg:h-4"
-      >
-        <div className="h-full bg-accent transition-[width] duration-150" style={{ width: `${percent}%` }} />
-      </div>
     </div>
   );
 }
 
 function MiniStat({ label, value, unit }: { label: string; value: string; unit?: string }) {
   return (
-    <div className={`flex flex-col px-3 py-2 lg:px-5 lg:py-4 ${cellClass}`}>
+    <div className={`flex items-baseline gap-1 lg:flex-col lg:items-stretch lg:gap-0 lg:px-5 lg:py-4 lg:rounded-lg lg:border-2 lg:border-border lg:bg-surface`}>
       <dt className="text-xs text-muted lg:text-sm">{label}</dt>
-      <dd className="text-lg font-semibold whitespace-nowrap tabular-nums lg:text-2xl">
+      <dd className="text-sm font-semibold whitespace-nowrap tabular-nums lg:text-2xl">
         {value}
         {unit && <span className="ml-0.5 text-xs font-normal text-muted lg:text-sm">{unit}</span>}
       </dd>
