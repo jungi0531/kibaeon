@@ -15,7 +15,7 @@ export const absoluteUrl = (path: string): string => {
 };
 
 /** 검색 엔진에 알릴 공개 페이지. 방 코드 페이지(/duel/xxx)·닉네임 설정·내 정보(/me)는 넣지 않는다 */
-export const SITEMAP_PATHS = ["/", "/practice", "/duel", "/privacy", "/feedback"] as const;
+export const SITEMAP_PATHS = ["/", "/practice", "/daily", "/duel", "/privacy", "/feedback"] as const;
 
 /** 크롤러가 들어가지 않을 경로: 방 코드 페이지, 로그인 뒤 닉네임 설정 */
 export const ROBOTS_DISALLOW = ["/duel/", "/welcome"] as const;

@@ -30,7 +30,7 @@ describe("absoluteUrl", () => {
 
 describe("사이트맵", () => {
   it("공개 페이지만 담는다", () => {
-    expect(SITEMAP_PATHS).toEqual(["/", "/practice", "/duel", "/privacy", "/feedback"]);
+    expect(SITEMAP_PATHS).toEqual(["/", "/practice", "/daily", "/duel", "/privacy", "/feedback"]);
   });
   it("방 페이지·닉네임 설정·내 정보는 없다", () => {
     for (const p of SITEMAP_PATHS) {
@@ -47,6 +47,7 @@ describe("사이트맵", () => {
     expect(entries.map((e) => e.url)).toEqual([
       "https://kibaeon.com",
       "https://kibaeon.com/practice",
+      "https://kibaeon.com/daily",
       "https://kibaeon.com/duel",
       "https://kibaeon.com/privacy",
       "https://kibaeon.com/feedback",

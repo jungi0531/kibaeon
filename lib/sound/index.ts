@@ -7,6 +7,7 @@ export * from "./settings";
 export { canPreviewPack, soundPackOptions, withSoundPack, type SoundPackOption } from "./pack-options";
 export { playQuizRevealSound, type QuizRevealSoundKind } from "./quiz-sfx";
 export { playCountdownSound } from "./countdown-sfx";
+export { playStampSound } from "./stamp-sfx";
 export {
   INITIAL_COUNTDOWN_CUE_STATE,
   stepCountdownCue,
