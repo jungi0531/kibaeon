@@ -238,6 +238,7 @@ export function useArena({
     const newGame = cursorRef.current === null || cursorRef.current.game !== game.game;
     cursorRef.current = cursor;
     if (newGame) {
+      clashSeqRef.current.clear();
       dispatch({ type: "reset" });
       for (const p of game.players) dispatch({ type: "step", id: p.playerId, event: { type: "power", alive: isAlive(p) }, now: Date.now() });
       return;

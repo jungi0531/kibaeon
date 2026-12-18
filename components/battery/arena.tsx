@@ -8,7 +8,7 @@
  * - 무대 전체를 흔들지 않는다(라벨·입력창 보호). 효과는 해당 캐릭터·자리에만.
  */
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Fragment, useRef, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { SketchPanel } from "@/components/paper/sketch-panel";
 import type { Actor } from "@/lib/battery/actor";
 import { IDLE_ACTOR, actorPlacement } from "@/lib/battery/actor";
@@ -227,16 +227,11 @@ function FxLayer({ arena, layout, seats, size }: { arena: ArenaState; layout: Ar
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 z-50">
       <AnimatePresence>
-        {arena.fx.map((f) => {
-          const spots = fxSpots(f, layout, seats);
-          return (
-            <Fragment key={f.key}>
-              {spots.map((s, i) => (
-                <FxItem key={i} kind={s.kind} p={toPixels(s.point, size)} label={s.label} reduced={reduced} offset={s.offset} />
-              ))}
-            </Fragment>
-          );
-        })}
+        {arena.fx.flatMap((f) =>
+          fxSpots(f, layout, seats).map((s, i) => (
+            <FxItem key={`${f.key}-${i}`} kind={s.kind} p={toPixels(s.point, size)} label={s.label} reduced={reduced} offset={s.offset} />
+          )),
+        )}
       </AnimatePresence>
     </div>
   );
