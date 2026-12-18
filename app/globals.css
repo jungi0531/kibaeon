@@ -102,7 +102,7 @@
 
 /* 어두운 종이 / 칠판: 짙은 갈회색 바탕 + 분필 같은 미색 글씨 */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --color-bg: #2a251f;
     --color-surface: #332d26;
     --color-border: #5a4f43;
@@ -179,11 +179,11 @@ body {
 }
 
 @media (prefers-color-scheme: dark) {
-  body {
+  :root:not([data-theme="light"]) body {
     /* 칠판에서는 결을 밝게 뒤집는다 */
     background-image: none;
   }
-  body::before {
+  :root:not([data-theme="light"]) body::before {
     content: "";
     position: fixed;
     inset: 0;
@@ -426,4 +426,54 @@ body {
   100% {
     transform: scale(1, 1);
   }
+}
+
+/* ---------------------------------------------------------------- 화면 테마(설정 창: 시스템 / 라이트 / 다크)
+ * <html data-theme="light|dark"> 는 직접 고른 테마, 속성이 없으면 시스템(prefers-color-scheme)을 따른다(lib/theme.ts).
+ * - 위쪽 시스템 다크 블록들은 선택자만 :root:not([data-theme="light"]) 로 바꿔 "라이트를 직접 고른 경우"를 뺀다.
+ * - 직접 고른 다크는 시스템이 라이트여도 같은 값이 나와야 하므로 아래에 같은 값을 한 번 더 둔다.
+ *   미디어 조건과 속성 조건을 한 규칙으로 묶을 수 없어서다. 두 쪽 값이 같은지는 app/globals.test.ts 가 확인한다.
+ * 위쪽 블록 바로 뒤가 아니라 파일 끝에 모아 둔다(다른 작업과 같은 자리를 고쳐 충돌하는 일을 줄이려고). */
+:root {
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+:root[data-theme="dark"] {
+  --color-bg: #2a251f;
+  --color-surface: #332d26;
+  --color-border: #5a4f43;
+  --color-fg: #f1e9da;
+  --color-muted: #b9aa92;
+  --color-accent: #e8b86d;
+  --color-danger: #f2875a;
+  --color-key: #4a4036;
+  --color-key-hover: #544939;
+  --color-key-side: #392f26;
+  --color-key-edge: #1c1814;
+  --color-key-primary: #c9944a;
+  --color-key-primary-hover: #d4a15a;
+  --color-key-primary-side: #9c6c2c;
+  --color-key-primary-edge: #5e3f15;
+  --color-key-primary-ink: #24190d;
+}
+:root[data-theme="dark"] body {
+  background-image: none;
+}
+:root[data-theme="dark"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--paper-grain);
+  background-size: 180px 180px;
+  filter: invert(1);
+  opacity: 0.35;
 }

@@ -9,10 +9,12 @@ import { withPreview } from "@/lib/auth/preview";
 import { SETTINGS_SECTIONS, settingsHeadingId, type SettingsSectionId } from "@/lib/settings/sections";
 import { FOCUSABLE_SELECTOR, nextFocusIndex } from "@/lib/ui/focus-trap";
 import { SoundSettings } from "./sound-settings";
+import { ThemeSettings } from "./theme-settings";
 
 /** 칸 id → 내용. 새 설정 칸은 lib/settings/sections.ts 에 한 줄 + 여기 한 줄 */
 const SECTION_BODY: Record<SettingsSectionId, ComponentType> = {
   sound: SoundSettings,
+  theme: ThemeSettings,
 };
 
 /** 열린 대화상자 안에서 Tab/Shift+Tab 이 끝에서 반대쪽 끝으로 돌게 한다 */
