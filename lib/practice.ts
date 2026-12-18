@@ -99,6 +99,13 @@ export const liveStats = (session: PracticeSession, now: number): LiveStats => {
   };
 };
 
+/** 실시간 타수를 아직 보여 주지 않을 때(경과 1초 미만) 쓰는 표시 */
+export const LIVE_WPM_PLACEHOLDER = "–";
+
+/** 실시간 타수 표시: 경과 MIN_LIVE_WPM_MS 미만이면 –(0타/분처럼 보이지 않게) */
+export const formatLiveWpm = (stats: Pick<LiveStats, "wpm" | "elapsedMs">): string =>
+  stats.elapsedMs < MIN_LIVE_WPM_MS ? LIVE_WPM_PLACEHOLDER : `${stats.wpm}`;
+
 /** 완료 판정: 조합이 끝났고 입력이 목표와 정확히 같을 때만 */
 export const canFinish = (target: string, value: string, composing: boolean): boolean =>
   !composing && target.length > 0 && value === target;

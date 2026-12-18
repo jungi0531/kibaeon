@@ -11,7 +11,7 @@ import { useAuth } from "@/components/use-auth";
 import { useDisplayClock } from "@/components/use-display-clock";
 import { canSaveRecords } from "@/lib/auth/state";
 import { practiceClockActive, practiceClockKey } from "@/lib/clock";
-import { formatSeconds, liveStats, type PracticeResult } from "@/lib/practice";
+import { LIVE_WPM_PLACEHOLDER, formatLiveWpm, formatSeconds, liveStats, type PracticeResult } from "@/lib/practice";
 import { saveRecord } from "@/lib/records/api";
 import { practiceRecordRow } from "@/lib/records/rows";
 import { getSentence, randomSentence, type Sentence } from "@/lib/sentences";
@@ -83,7 +83,7 @@ function PracticeRound({
 
   return (
     <section className="flex flex-col gap-4 lg:gap-8">
-      <Stats wpm={stats.wpm} accuracy={stats.accuracy} elapsedMs={stats.elapsedMs} progress={stats.progress} />
+      <Stats wpm={formatLiveWpm(stats)} accuracy={stats.accuracy} elapsedMs={stats.elapsedMs} progress={stats.progress} />
 
       <SketchPanel as="div" className="px-4 py-4 lg:px-10 lg:py-10">
         <SentenceView text={sentence.text} chars={view.chars} extra={view.extra} />
@@ -104,7 +104,7 @@ function Stats({
   elapsedMs,
   progress,
 }: {
-  wpm: number;
+  wpm: string;
   accuracy: number;
   elapsedMs: number;
   progress: number;
@@ -113,7 +113,7 @@ function Stats({
   return (
     <div className="flex flex-col gap-2 lg:gap-3">
       <dl className="grid grid-cols-3 gap-2 lg:gap-4">
-        <Stat label="타수" value={`${wpm}`} unit="타/분" />
+        <Stat label="타수" value={wpm} unit={wpm === LIVE_WPM_PLACEHOLDER ? undefined : "타/분"} />
         <Stat label="정확도" value={`${accuracy}`} unit="%" danger={accuracy < 90} />
         <Stat label="시간" value={formatSeconds(elapsedMs)} />
       </dl>

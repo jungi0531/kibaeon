@@ -11,8 +11,11 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@sentry/nextjs": "^11.27.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.1",
+    "@vercel/analytics": "^2.0.1",
+    "motion": "^15.0.3",
     "next": "^16.5.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

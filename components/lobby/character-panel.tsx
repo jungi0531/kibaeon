@@ -10,6 +10,7 @@ import { useAuth } from "@/components/use-auth";
 import { useCharacter } from "@/components/use-character";
 import { titleClass } from "@/components/ui";
 import { withPreview } from "@/lib/auth/preview";
+import { playKeySound, prepareSound } from "@/lib/sound";
 import { characterById, type CharacterId } from "@/lib/characters";
 import { lobbyDisplayName, lobbyStatItems } from "@/lib/lobby/profile";
 import { useMyRecords } from "./use-my-records";
@@ -45,7 +46,7 @@ export function CharacterPanel() {
           </p>
           <LoginStatus />
           <KeycapLink href={withPreview("/me", preview)} size="sm" className="mt-1 w-fit">
-            마이룸
+            내 정보
           </KeycapLink>
           {/* 모바일: 이름 옆에 작은 기록 */}
           <StatGrid stats={stats} className="mt-1 lg:hidden" />
@@ -58,13 +59,17 @@ export function CharacterPanel() {
   );
 }
 
+/** 로그인 상태 표시: 미리보기(개발용 가짜 로그인)일 때만. 게스트·데모에는 아무것도 안 보인다 */
 function LoginStatus() {
   const auth = useAuth();
-  if (auth.status === "signedIn") {
-    return auth.preview ? <p className="text-sm text-muted">미리보기</p> : null;
-  }
-  return <p className="text-sm text-muted">게스트</p>;
+  return auth.status === "signedIn" && auth.preview ? <p className="text-sm text-muted">미리보기</p> : null;
 }
+
+/** 캐릭터를 누를 때마다 키 소리(설정의 켜짐/꺼짐·음량을 따른다. 꺼져 있으면 playKeySound 가 아무것도 안 한다) */
+const tapSound = () => {
+  prepareSound();
+  playKeySound();
+};
 
 /** 큰 캐릭터 + (데스크톱) 떠다니는 키캡 소품. 둥실거림은 모바일에서도, 패럴랙스는 마우스에서만 */
 function CharacterStage({ characterId, label }: { characterId: CharacterId; label: string }) {
@@ -84,7 +89,14 @@ function CharacterStage({ characterId, label }: { characterId: CharacterId; labe
         <path d="M14 8.4c11-1 25-1.2 38-.8 10 .2 21 .4 32-.2" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" opacity=".6" />
       </svg>
       <div data-depth="10" className="parallax-layer absolute inset-0">
-        <LivingCharacter id={characterId} alt={`내 캐릭터 ${label}`} priority sizes="(min-width: 1024px) 256px, 96px" />
+        <LivingCharacter
+          id={characterId}
+          alt={`내 캐릭터 ${label}`}
+          tapLabel={`내 캐릭터 ${label} 누르기`}
+          onTap={tapSound}
+          priority
+          sizes="(min-width: 1024px) 256px, 96px"
+        />
       </div>
     </div>
   );

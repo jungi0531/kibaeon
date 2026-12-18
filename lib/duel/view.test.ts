@@ -4,14 +4,14 @@ import { COUNTDOWN_MS, FINISH_GRACE_MS, RECONNECT_GRACE_MS, type PresenceMeta } 
 import {
   buildStartEvent,
   inviteUrl,
+  isTypingScreen,
   lobbyHint,
   lobbySeats,
   matchResultRow,
   meFirst,
-  rematchControl,
   playClock,
   playClockKey,
-  resultHeadline,
+  roomNicknames,
   secondsLeft,
 } from "./view";
 
@@ -44,16 +44,6 @@ describe("secondsLeft", () => {
   });
 });
 
-describe("resultHeadline", () => {
-  it("승·패·무·부전승·결과 없음", () => {
-    expect(resultHeadline({ kind: "win", winnerId: "me", byForfeit: false }, "me")).toBe("이겼어요!");
-    expect(resultHeadline({ kind: "win", winnerId: "me", byForfeit: true }, "me")).toBe("상대가 나갔어요 — 부전승이에요");
-    expect(resultHeadline({ kind: "win", winnerId: "you", byForfeit: false }, "me")).toBe("아쉽게 졌어요");
-    expect(resultHeadline({ kind: "draw" }, "me")).toBe("비겼어요!");
-    expect(resultHeadline({ kind: "none" }, "me")).toBe("경기가 끝났어요");
-  });
-});
-
 describe("meFirst", () => {
   it("내가 먼저, 원본은 그대로", () => {
     const roster = [
@@ -62,33 +52,6 @@ describe("meFirst", () => {
     ];
     expect(meFirst(roster, "me").map((r) => r.playerId)).toEqual(["me", "x"]);
     expect(roster[0].playerId).toBe("x");
-  });
-});
-
-describe("rematchControl", () => {
-  const finished = () => run(playing(), finishOf(A.playerId, 5000), finishOf(B.playerId, 6000));
-
-  it("처음: 다시 하기", () => {
-    expect(rematchControl(finished())).toEqual({ label: "다시 하기", disabled: false, hint: "" });
-  });
-
-  it("내가 누름: 기다리는 중", () => {
-    const s = run(finished(), { type: "event", event: { type: "rematch", playerId: A.playerId, round: 0 }, now: 0 });
-    expect(rematchControl(s)).toEqual({ label: "상대를 기다리는 중…", disabled: true, hint: "둘 다 누르면 대기실로 돌아가요." });
-  });
-
-  it("상대가 누름: 상대가 원해요", () => {
-    const s = run(finished(), { type: "event", event: { type: "rematch", playerId: B.playerId, round: 0 }, now: 0 });
-    expect(rematchControl(s)).toEqual({
-      label: "다시 하기 (상대가 원해요)",
-      disabled: false,
-      hint: "상대가 한 번 더 하고 싶어 해요.",
-    });
-  });
-
-  it("상대가 나감: 대기실로", () => {
-    const s = run(finished(), presence([A]));
-    expect(rematchControl(s)).toEqual({ label: "대기실로", disabled: false, hint: "상대가 방을 나갔어요." });
   });
 });
 
@@ -118,13 +81,14 @@ describe("lobbySeats / lobbyHint", () => {
 });
 
 describe("buildStartEvent", () => {
-  it("startAt = 지금 + 카운트다운, 직전 문장 제외", () => {
-    const e = buildStartEvent({ meId: "me", round: 2, lastSentenceId: 1, now: 1000, rng: () => 0 });
+  it("startAt = 지금 + 카운트다운, 쓴 문장 제외", () => {
+    const e = buildStartEvent({ meId: "me", round: 2, usedSentenceIds: [1], now: 1000, rng: () => 0 });
     expect(e).toEqual({ type: "start", playerId: "me", round: 2, sentenceId: 2, startAt: 1000 + COUNTDOWN_MS });
+    expect(buildStartEvent({ meId: "me", round: 2, usedSentenceIds: [1, 2, 3], now: 0, rng: () => 0 }).sentenceId).toBe(4);
   });
 
-  it("직전 문장이 없으면 전체에서 고른다", () => {
-    expect(buildStartEvent({ meId: "me", round: 0, lastSentenceId: undefined, now: 0, rng: () => 0 }).sentenceId).toBe(1);
+  it("쓴 문장이 없으면 전체에서 고른다", () => {
+    expect(buildStartEvent({ meId: "me", round: 0, usedSentenceIds: [], now: 0, rng: () => 0 }).sentenceId).toBe(1);
   });
 });
 
@@ -146,7 +110,7 @@ describe("matchResultRow", () => {
   it("미완주·경기 중에는 null", () => {
     expect(matchResultRow(playing(), "K7P2QX", "가나")).toBeNull();
     const s = run(playing(), finishOf(B.playerId, 6000), { type: "tick", now: 10_000 + FINISH_GRACE_MS });
-    expect(s.phase).toBe("finished");
+    expect(s.phase).toBe("between");
     expect(matchResultRow(s, "K7P2QX", "가나")).toBeNull();
   });
 
@@ -217,5 +181,45 @@ describe("playClock / playClockKey (경기 화면 표시용 시계)", () => {
     const c = counting();
     expect(playClockKey(c, 0, null)).toBe(playClockKey(c, 999, null));
     expect(playClockKey(c, 999, null)).not.toBe(playClockKey(c, 1_001, null));
+  });
+});
+
+describe("방 안 같은 닉네임 구분(표시용)", () => {
+  const A2: PresenceMeta = { ...A, nickname: "철수" };
+  const B2: PresenceMeta = { ...B, nickname: " 철수 " };
+
+  it("대기실 자리: 먼저 들어온 사람은 그대로, 나중 사람은 (2) — 누가 보든 같다", () => {
+    const fromA = lobbySeats(run(createDuelState(A.playerId), presence([B2, A2])));
+    const fromB = lobbySeats(run(createDuelState(B.playerId), presence([A2, B2])));
+    expect(fromA.map((s) => s?.nickname)).toEqual(["철수", " 철수 (2)"]);
+    expect(fromB.map((s) => s?.nickname)).toEqual(["철수", " 철수 (2)"]);
+  });
+  it("경기 중·결과: roomNicknames 가 명단 기준으로 같은 이름을 준다", () => {
+    const s = run(
+      createDuelState(B.playerId),
+      presence([A2, B2]),
+      { type: "event", event: { type: "start", playerId: A.playerId, round: 0, sentenceId: 1, startAt: 3000 }, now: 0 },
+    );
+    const names = roomNicknames(s);
+    expect(names.get(A.playerId)).toBe("철수");
+    expect(names.get(B.playerId)).toBe(" 철수 (2)");
+  });
+  it("겹치지 않으면 그대로", () => {
+    const names = roomNicknames(run(createDuelState(A.playerId), presence([A, B])));
+    expect(names.get(A.playerId)).toBe("가나");
+    expect(names.get(B.playerId)).toBe("다라");
+  });
+});
+
+describe("isTypingScreen: 타자 화면(모바일에서 머리말을 접어 입력창을 키보드 위에 둔다)", () => {
+  it("카운트다운·경기 중만 true", () => {
+    expect(isTypingScreen("countdown")).toBe(true);
+    expect(isTypingScreen("playing")).toBe(true);
+  });
+
+  it("대기실·판 사이·결과는 false(머리말을 그대로 보인다)", () => {
+    expect(isTypingScreen("lobby")).toBe(false);
+    expect(isTypingScreen("between")).toBe(false);
+    expect(isTypingScreen("finished")).toBe(false);
   });
 });

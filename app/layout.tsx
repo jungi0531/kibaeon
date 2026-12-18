@@ -1,8 +1,11 @@
 import type { Metadata, Viewport } from "next";
+import { Analytics } from "@vercel/analytics/next";
 import { Gaegu, Nanum_Gothic_Coding, Noto_Sans_KR } from "next/font/google";
 import { NicknameGuard } from "@/components/nickname-guard";
 import { KeycapSound } from "@/components/paper/keycap-sound";
+import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/site/site";
 import "./globals.css";
 
 /*
@@ -14,8 +17,18 @@ const body = Noto_Sans_KR({ subsets: ["latin"], preload: false, display: "swap",
 const code = Nanum_Gothic_Coding({ weight: ["400", "700"], subsets: ["latin"], preload: false, display: "swap", variable: "--font-code" });
 
 export const metadata: Metadata = {
-  title: "키배온",
-  description: "친구와 1:1 실시간 한글 타자 대결",
+  metadataBase: new URL(SITE_URL),
+  title: { default: SITE_TITLE, template: `%s · ${SITE_NAME}` },
+  description: SITE_DESCRIPTION,
+  openGraph: {
+    type: "website",
+    locale: "ko_KR",
+    siteName: SITE_NAME,
+    url: SITE_URL,
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {
@@ -35,6 +48,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <KeycapSound />
         <SiteHeader />
         {children}
+        <SiteFooter />
+        <Analytics />
       </body>
     </html>
   );

@@ -3,8 +3,8 @@ import { SketchPanel } from "@/components/paper/sketch-panel";
 import { titleClass } from "@/components/ui";
 
 /**
- * 마이룸의 한 칸. 손글씨 제목 + 손그림 패널.
- * 꾸미기(옷 입히기)·사운드팩 같은 칸이 늘어나면 이 틀로 하나씩 더한다.
+ * 내 정보(/me) 페이지의 한 칸. 손글씨 제목 + 손그림 패널.
+ * 꾸미기(옷 입히기) 같은 칸이 늘어나면 이 틀로 하나씩 더한다.
  */
 export function MyRoomSection({
   id,
