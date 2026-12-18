@@ -13,42 +13,37 @@ import {
 } from "./words";
 
 describe("배터리 쟁탈전 단어 모음", () => {
-  it("4종(일상·사자성어·CS·IT·시사·경제)이 정의돼 있다", () => {
-    expect(BATTERY_WORD_PACKS.map((p) => p.id)).toEqual(["daily", "idiom", "cs", "economy"]);
-    expect(BATTERY_WORD_PACKS.map((p) => p.label)).toEqual(["일상", "사자성어", "CS·IT", "시사·경제"]);
+  it("2종(일상·사자성어)이 정의돼 있다", () => {
+    expect(BATTERY_WORD_PACKS.map((p) => p.id)).toEqual(["daily", "idiom"]);
+    expect(BATTERY_WORD_PACKS.map((p) => p.label)).toEqual(["일상", "사자성어"]);
     expect(BATTERY_WORDS.length).toBe(210);
-    for (const pack of BATTERY_WORD_PACKS.slice(1)) {
-      expect(pack.words.length, pack.id).toBeGreaterThanOrEqual(80);
-      expect(pack.words.length, pack.id).toBeLessThanOrEqual(100);
-    }
+    expect(BATTERY_WORD_PACKS[1].words.length).toBeGreaterThanOrEqual(250);
+    expect(BATTERY_WORD_PACKS[1].words.length).toBeLessThanOrEqual(300);
   });
 
-  it("일상은 2~3글자, 사자성어는 4글자, CS·IT·시사·경제는 2~4글자", () => {
+  it("일상은 2~3글자, 사자성어는 4글자", () => {
     for (const pack of BATTERY_WORD_PACKS) {
       for (const word of pack.words) {
         const length = Array.from(word).length;
         if (pack.id === "daily") {
           expect(length, word).toBeGreaterThanOrEqual(2);
           expect(length, word).toBeLessThanOrEqual(3);
-        } else if (pack.id === "idiom") {
-          expect(length, word).toBe(4);
         } else {
-          expect(length, word).toBeGreaterThanOrEqual(2);
-          expect(length, word).toBeLessThanOrEqual(4);
+          expect(length, word).toBe(4);
         }
       }
     }
   });
 
-  it("4개 팩 전체가 완성형 한글만(공백·자모·영문·숫자 없음)", () => {
+  it("2개 팩 전체가 완성형 한글만(공백·자모·영문·숫자 없음)", () => {
     for (const word of ALL_BATTERY_WORDS) expect(Array.from(word).every(isHangulSyllable), word).toBe(true);
   });
 
-  it("4개 팩 합집합에 중복 없음", () => {
+  it("2개 팩 합집합에 중복 없음", () => {
     expect(new Set(ALL_BATTERY_WORDS).size).toBe(ALL_BATTERY_WORDS.length);
   });
 
-  it("4개 팩 합집합에서 어떤 단어도 다른 단어의 앞부분이 아니다(복수 선택해도 정확 일치 제출 안전)", () => {
+  it("2개 팩 합집합에서 어떤 단어도 다른 단어의 앞부분이 아니다(복수 선택해도 정확 일치 제출 안전)", () => {
     for (const a of ALL_BATTERY_WORDS) {
       for (const b of ALL_BATTERY_WORDS) if (a !== b) expect(b.startsWith(a), `${a} → ${b}`).toBe(false);
     }
@@ -57,7 +52,7 @@ describe("배터리 쟁탈전 단어 모음", () => {
   it("getBatteryWordPool: 선택한 팩 합집합, 빈 배열이면 daily 폴백", () => {
     expect(getBatteryWordPool([])).toEqual(BATTERY_WORDS);
     expect(getBatteryWordPool(["idiom"]).length).toBe(BATTERY_WORD_PACKS[1].words.length);
-    expect(getBatteryWordPool(["idiom", "cs"]).length).toBe(BATTERY_WORD_PACKS[1].words.length + BATTERY_WORD_PACKS[2].words.length);
+    expect(getBatteryWordPool(["idiom", "daily"]).length).toBe(BATTERY_WORDS.length + BATTERY_WORD_PACKS[1].words.length);
   });
 
   it("toggleBatteryWordPack: 복수 선택 가능, 마지막 1개는 해제되지 않는다", () => {
@@ -68,15 +63,19 @@ describe("배터리 쟁탈전 단어 모음", () => {
   });
 
   it("normalizeBatteryWordPacks / URL 파라미터 직렬화·파싱", () => {
-    expect(normalizeBatteryWordPacks(["cs", "daily", "cs"])).toEqual(["daily", "cs"]);
+    expect(normalizeBatteryWordPacks(["idiom", "daily", "idiom"])).toEqual(["daily", "idiom"]);
+    expect(normalizeBatteryWordPacks(["cs", "economy"])).toEqual(["daily"]);
+    expect(normalizeBatteryWordPacks(["cs", "idiom", "economy"])).toEqual(["idiom"]);
     expect(normalizeBatteryWordPacks(["unknown"])).toEqual(["daily"]);
     expect(serializeWordPacksParam(["daily"])).toBeNull();
-    expect(serializeWordPacksParam(["cs", "idiom"])).toBe("idiom,cs");
-    expect(parseWordPacksParam("idiom,cs")).toEqual(["idiom", "cs"]);
+    expect(serializeWordPacksParam(["idiom", "daily"])).toBe("daily,idiom");
+    expect(parseWordPacksParam("idiom,cs")).toEqual(["idiom"]);
+    expect(parseWordPacksParam("cs,economy")).toEqual(["daily"]);
+    expect(parseWordPacksParam(["idiom", "economy"])).toEqual(["idiom"]);
     expect(parseWordPacksParam(null)).toEqual(["daily"]);
   });
 
-  it("isBatteryWord: 4개 팩 전체 합집합에 대해 true", () => {
+  it("isBatteryWord: 2개 팩 전체 합집합에 대해 true", () => {
     for (const pack of BATTERY_WORD_PACKS) {
       expect(isBatteryWord(pack.words[0]), pack.id).toBe(true);
     }

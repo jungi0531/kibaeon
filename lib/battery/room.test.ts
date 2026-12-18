@@ -370,10 +370,10 @@ describe("intent 받기(아레나 연출용)", () => {
 describe("buildBatteryStart 단어 모음 유지", () => {
   it("첫 판은 initialWordPacks, 리매치에서는 직전 판의 wordPacks 를 유지한다", () => {
     const s = withMembers(A.playerId, [A, B]);
-    const ev1 = buildBatteryStart(s, 1000, () => 0.2, ["idiom", "economy"]);
-    expect(ev1.snapshot.wordPacks).toEqual(["idiom", "economy"]);
+    const ev1 = buildBatteryStart(s, 1000, () => 0.2, ["daily", "idiom"]);
+    expect(ev1.snapshot.wordPacks).toEqual(["daily", "idiom"]);
     const s2 = batteryRoomReducer(s, { type: "event", event: ev1, now: 1000 });
     const ev2 = buildBatteryStart(s2, 5000, () => 0.7);
-    expect(ev2.snapshot.wordPacks).toEqual(["idiom", "economy"]);
+    expect(ev2.snapshot.wordPacks).toEqual(["daily", "idiom"]);
   });
 });

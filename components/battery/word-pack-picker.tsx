@@ -19,7 +19,7 @@ export function WordPackPicker({
       <legend className="mb-2 text-sm font-semibold">
         단어 모음 <span className="ml-1 text-xs font-normal text-muted">복수 선택</span>
       </legend>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2">
         {BATTERY_WORD_PACKS.map((pack) => {
           const checked = value.includes(pack.id);
           return (

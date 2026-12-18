@@ -173,11 +173,13 @@ describe("이벤트 검증(parseBatteryEvent)", () => {
 
 describe("wordPacks 직렬화·폴백", () => {
   it("wordPacks 를 그대로 살리고, 없거나 이상하면 ['daily'] 폴백", () => {
-    const g = createBatteryGame({ game: 1, hostId: A, startAt: 1000, roster: [{ playerId: A, nickname: "철수", character: "mieum" }, { playerId: B, nickname: "영희", character: "ieung" }], rng: () => 0, wordPacks: ["idiom", "cs"] });
-    expect(parseBatteryGame(g)?.wordPacks).toEqual(["idiom", "cs"]);
+    const g = createBatteryGame({ game: 1, hostId: A, startAt: 1000, roster: [{ playerId: A, nickname: "철수", character: "mieum" }, { playerId: B, nickname: "영희", character: "ieung" }], rng: () => 0, wordPacks: ["idiom"] });
+    expect(parseBatteryGame(g)?.wordPacks).toEqual(["idiom"]);
     const legacy = { ...g } as Record<string, unknown>;
     delete legacy.wordPacks;
     expect(parseBatteryGame(legacy)?.wordPacks).toEqual(["daily"]);
     expect(parseBatteryGame({ ...g, wordPacks: ["nope"] })?.wordPacks).toEqual(["daily"]);
+    expect(parseBatteryGame({ ...g, wordPacks: ["cs", "economy"] })?.wordPacks).toEqual(["daily"]);
+    expect(parseBatteryGame({ ...g, wordPacks: ["economy", "idiom", "cs"] })?.wordPacks).toEqual(["idiom"]);
   });
 });
