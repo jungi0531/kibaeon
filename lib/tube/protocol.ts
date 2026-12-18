@@ -57,6 +57,7 @@ const parsePlayer = (v: unknown): TubePlayer | null => {
     attackWord: v.attackWord,
     healWord: v.healWord,
     eliminatedAt: v.eliminatedAt,
+    left: v.left === true,
     attacks: v.attacks,
     heals: v.heals,
   };

@@ -8,6 +8,7 @@ import { TubePlay } from "./play";
 import { TubeResult } from "./result";
 import type { TubeRoom } from "./use-tube-room";
 import { TubeWaiting } from "./waiting-room";
+import { WaterScene } from "./water-scene";
 
 const member = (playerId: string, nickname: string, joinedAt: number): PresenceMeta => ({ playerId, nickname, ready: false, joinedAt, round: 1 });
 const A = member("aaaa-0001", "철수", 1);
@@ -101,6 +102,31 @@ describe("경기 화면(모바일 배치)", () => {
     const html = renderToStaticMarkup(<TubePlay room={roomOf(B.playerId, makeGame())} now={START - 2_000} />);
     expect(html).toContain("시작까지 2초");
     expect(html).toContain("곧 시작해요");
+  });
+});
+
+describe("경기 화면(데스크톱 물 장면)", () => {
+  const scene = (g: TubeGame, countdown: number | null) =>
+    renderToStaticMarkup(
+      <WaterScene game={g} meId={B.playerId} names={new Map()} hits={{}} matchOf={() => null} countdown={countdown} />,
+    );
+
+  it("카운트다운은 장면 위쪽 가운데 배지(캐릭터 위를 덮는 전체 오버레이가 아님), 스크린리더 안내 유지", () => {
+    const html = scene(makeGame(), 2);
+    const badge = html.match(/<[^>]*data-testid="tube-start-countdown"[^>]*>/)?.[0] ?? "";
+    expect(badge).toContain('role="status"');
+    expect(badge).not.toContain("inset-0");
+    expect(badge).toContain("top-");
+    expect(html).toContain(">2<");
+    expect(scene(makeGame(), null)).not.toContain("tube-start-countdown");
+  });
+
+  it("캐릭터는 112px, 튜브는 칸 수만큼 층층이(탈락자는 0개)", () => {
+    let g = makeGame();
+    g = { ...g, players: g.players.map((p, i) => (i === 0 ? { ...p, tubes: 7 } : i === 2 ? { ...p, tubes: 0, eliminatedAt: START + 1, attackWord: null, healWord: null } : p)) };
+    const html = scene(g, null);
+    expect(html).toContain("w-[112px]");
+    expect(count(html, 'data-testid="tube-ring"')).toBe(7 + 4);
   });
 });
 

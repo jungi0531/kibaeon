@@ -69,6 +69,17 @@ describe("튜브 화면 계산", () => {
       [2, "다", 0, false, "최다 공격", true],
       [3, "나", 0, false, null, false],
     ]);
+    expect(rows.every((r) => r.left === false)).toBe(true);
+  });
+
+  it("결과표: 나가서 탈락한 사람은 left 로 표시", () => {
+    let g = make(["가", "나"]);
+    g = set(g, 1, { tubes: 0, eliminatedAt: 20_000, left: true });
+    g = { ...g, winnerId: "p0-000000", endReason: "survival", endedAt: 20_000 };
+    expect(resultRows(g, "p0-000000").map((r) => [r.name, r.left])).toEqual([
+      ["가", false],
+      ["나", true],
+    ]);
   });
 });
 

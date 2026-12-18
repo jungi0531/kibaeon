@@ -39,6 +39,8 @@ export interface TubePlayer extends RosterEntry {
   healWord: string | null;
   /** 탈락 시각(방장 시계). 살아 있으면 null */
   eliminatedAt: number | null;
+  /** 경기 중 나가서(접속 끊김) 탈락했는지. 순위에서 다른 탈락자보다 아래 */
+  left: boolean;
   /** 공격 성공 수 */
   attacks: number;
   /** 회복 성공 수 */
@@ -149,6 +151,7 @@ export const createTubeGame = ({
       attackWord: take(),
       healWord: take(),
       eliminatedAt: null,
+      left: false,
       attacks: 0,
       heals: 0,
     }),
@@ -162,8 +165,9 @@ export const createTubeGame = ({
 /** 생존자 사이 순서: 튜브 많은 순 → 공격 많은 순 → 입장 순 */
 const byStanding = (a: TubePlayer, b: TubePlayer): number => b.tubes - a.tubes || b.attacks - a.attacks || a.order - b.order;
 
-/** 탈락자 사이 순서: 늦게 탈락한 순 → 공격 많은 순 → 입장 순 */
+/** 탈락자 사이 순서: 이탈 탈락은 맨 아래 → 늦게 탈락한 순 → 공격 많은 순 → 입장 순 */
 const byElimination = (a: TubePlayer, b: TubePlayer): number =>
+  Number(a.left) - Number(b.left) ||
   (b.eliminatedAt ?? 0) - (a.eliminatedAt ?? 0) || b.attacks - a.attacks || a.order - b.order;
 
 const end = (g: TubeGame, at: number, reason: EndReason, winnerId: string | null): TubeGame => ({
@@ -204,6 +208,26 @@ export const advanceGame = (g: TubeGame, now: number): TubeGame => {
     next = end(next, g.startAt + GAME_LIMIT_MS, "timeout", best?.playerId ?? null);
   }
   return next === g ? g : { ...next, version: g.version + 1 };
+};
+
+// ---------------------------------------------------------------------------
+// 이탈
+
+/**
+ * 방장: 경기 중 나간 참가자들을 탈락시킨다(단어 제거, 이탈 표시). 밀린 침몰을 먼저 적용하고 생존자 수를 확인한다.
+ * 방장 본인·이미 탈락한 사람·모르는 사람은 무시. 바뀐 게 없으면 같은 객체
+ */
+export const dropLeavers = (g: TubeGame, leaverIds: readonly string[], at: number): TubeGame => {
+  if (g.endedAt !== null) return g;
+  const current = advanceGame(g, at);
+  if (current.endedAt !== null) return current;
+  const drop = (p: TubePlayer): boolean => isAlive(p) && p.playerId !== g.hostId && leaverIds.includes(p.playerId);
+  if (!current.players.some(drop)) return current;
+  const players = current.players.map((p) =>
+    drop(p) ? { ...p, tubes: 0, eliminatedAt: at, left: true, attackWord: null, healWord: null } : p,
+  );
+  const next = checkSurvival({ ...current, players }, at);
+  return { ...next, version: current.version + 1 };
 };
 
 // ---------------------------------------------------------------------------

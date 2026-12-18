@@ -5,7 +5,7 @@ import type { CharacterId } from "@/lib/characters";
 import type { Guest } from "@/lib/duel/identity";
 import type { ConnectionStatus, LocalPresence } from "@/lib/realtime";
 import { joinTubeChannel, type TubeChannel } from "@/lib/realtime/tube";
-import { advanceGame, type TubeGame } from "@/lib/tube/engine";
+import { advanceGame, dropLeavers, type TubeGame } from "@/lib/tube/engine";
 import type { TubeEvent } from "@/lib/tube/protocol";
 import {
   acceptsSnapshot,
@@ -17,9 +17,11 @@ import {
   pendingTubeStart,
   resolveClaim,
   shouldAcceptRematch,
+  stepLeavers,
   stepTubeStartResend,
   tubeRoomReducer,
   tubeRoomStatus,
+  type LeaverWatch,
   type PendingTubeStart,
 } from "@/lib/tube/room";
 
@@ -41,23 +43,30 @@ export function useTubeRoom(code: string, guest: Guest, character: CharacterId) 
   /** 지금까지 받은(또는 내가 만든) 가장 새 판 상태. 방장은 이걸 기준으로 도착 순서대로 판정한다 */
   const gameRef = useRef<TubeGame | null>(null);
   const pendingStartRef = useRef<PendingTubeStart | null>(null);
+  /** 방장: 경기 중 presence 에서 사라진 참가자와 그 시각 */
+  const leaverWatchRef = useRef<LeaverWatch | null>(null);
 
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
 
-  /** 이벤트를 상태에 반영(판 상태는 gameRef 에도 바로) */
+  // 받은 판 상태는 리듀서가 (방장이 보낸 것인지) 검증한 뒤에만 gameRef 에 반영한다
+  useEffect(() => {
+    if (state.game && acceptsSnapshot(gameRef.current, state.game)) gameRef.current = state.game;
+  }, [state.game]);
+
+  /** 받은 이벤트를 상태에 반영 */
   const apply = useCallback((event: TubeEvent) => {
-    if ((event.type === "start" || event.type === "state") && acceptsSnapshot(gameRef.current, event.snapshot)) {
-      gameRef.current = event.snapshot;
-    }
     dispatch({ type: "event", event, now: Date.now() });
   }, []);
 
-  /** 보내고 내 상태에도 바로 반영(broadcast 는 나에게 돌아오지 않는다) */
+  /** 보내고 내 상태에도 바로 반영(broadcast 는 나에게 돌아오지 않는다). 내가 만든 판 상태는 gameRef 에도 바로 */
   const send = useCallback(
     (event: TubeEvent) => {
       roomRef.current?.send(event);
+      if ((event.type === "start" || event.type === "state") && acceptsSnapshot(gameRef.current, event.snapshot)) {
+        gameRef.current = event.snapshot;
+      }
       apply(event);
     },
     [apply],
@@ -101,6 +110,7 @@ export function useTubeRoom(code: string, guest: Guest, character: CharacterId) 
       roomRef.current = null;
       gameRef.current = null;
       pendingStartRef.current = null;
+      leaverWatchRef.current = null;
       void room.leave();
     };
   }, [code, me, guest.nickname]);
@@ -148,18 +158,31 @@ export function useTubeRoom(code: string, guest: Guest, character: CharacterId) 
     if (fresh.some((id) => id !== me) && game && host) roomRef.current?.send({ type: "state", playerId: me, game: game.game, sentAt: Date.now(), snapshot: game });
   }, [state.members, host, me]);
 
-  // 방장: 자연 침몰·시간 제한 적용, start 다시 보내기
+  // 경기 중 오래 사라졌던 방장이 돌아오면 지금 상태를 다시 받는다
+  const hostLeftRef = useRef<number | null>(null);
+  useEffect(() => {
+    const was = hostLeftRef.current;
+    hostLeftRef.current = state.hostLeftGame;
+    if (was !== null && state.hostLeftGame === null) {
+      roomRef.current?.send({ type: "sync", playerId: me, game: gameRef.current?.game ?? 0 });
+    }
+  }, [state.hostLeftGame, me]);
+
+  // 방장: 자연 침몰·시간 제한·나간 참가자 탈락 적용, start 다시 보내기
   const hostingActive = state.game !== null && state.game.hostId === me && state.game.endedAt === null;
   useEffect(() => {
     if (!hostingActive) {
       pendingStartRef.current = null;
+      leaverWatchRef.current = null;
       return;
     }
     const timer = window.setInterval(() => {
       const now = Date.now();
       const game = gameRef.current;
       if (game && game.hostId === me) {
-        const next = advanceGame(game, now);
+        const leave = stepLeavers({ ...stateRef.current, game }, leaverWatchRef.current, now);
+        leaverWatchRef.current = leave.watch;
+        const next = leave.leavers.length > 0 ? dropLeavers(game, leave.leavers, now) : advanceGame(game, now);
         if (next !== game) publish(next);
       }
       const step = stepTubeStartResend({ ...stateRef.current, game: gameRef.current }, pendingStartRef.current, now);

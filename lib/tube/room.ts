@@ -5,6 +5,9 @@
  * - 정원 4명: 5번째부터는 "가득 참".
  * - 판 상태는 판 번호가 크거나, 같은 판에서 버전이 오른 것만 받는다(오래된 state·중복 start 무시).
  * - 방장 교대는 경기 중에는 하지 않는다: 방장이 presence 에서 HOST_GONE_GRACE_MS 넘게 사라지면 종료 안내.
+ *   그 판이 끝나기 전에 방장이 다시 나타나면 안내를 풀고 이어서 한다(sync 로 최신 상태를 다시 받는다).
+ * - start/state/late 는 지금 방장(hostOfRoom)이 보낸 것만 받는다(다른 참가자가 가짜 판을 끼워 넣지 못하게).
+ * - 일반 참가자가 경기 중 PLAYER_GONE_GRACE_MS 넘게 사라지면 방장이 이탈 탈락시킨다(stepLeavers → engine.dropLeavers).
  */
 import { DEFAULT_CHARACTER } from "@/lib/characters";
 import type { PresenceMeta } from "@/lib/duel/protocol";
@@ -26,6 +29,8 @@ import type { TubeEvent } from "./protocol";
 /** 방장이 이만큼 사라져 있으면 경기를 끝난 것으로 본다(잠깐의 재연결은 기다린다) */
 export const HOST_GONE_GRACE_MS = 5_000;
 /** "한 발 늦었어요!" 를 보여 주는 시간 */
+/** 일반 참가자가 이만큼 사라져 있으면 방장이 이탈 탈락시킨다 */
+export const PLAYER_GONE_GRACE_MS = 5_000;
 export const LATE_SHOW_MS = 1_500;
 export const TUBE_START_RESEND_INTERVAL_MS = 1_000;
 export const TUBE_START_RESEND_MAX = 15;
@@ -148,8 +153,21 @@ export const newMemberIds = (prevIds: readonly string[], members: readonly Prese
 export const acceptsSnapshot = (cur: TubeGame | null, next: TubeGame): boolean =>
   !cur || next.game > cur.game || (next.game === cur.game && next.version > cur.version);
 
-/** 경기 중 방장이 보이는지 살피고, 오래 안 보이면 종료로 표시 */
+/** 방장이 나가서 끝났다고 본 판의 방장이 (판이 끝나기 전에) 다시 보이는지 */
+const hostCameBack = (s: TubeRoomState): boolean => {
+  const g = s.game;
+  return (
+    g !== null &&
+    s.hostLeftGame === g.game &&
+    g.endedAt === null &&
+    g.hostId !== s.meId &&
+    s.members.some((m) => m.playerId === g.hostId)
+  );
+};
+
+/** 경기 중 방장이 보이는지 살피고, 오래 안 보이면 종료로 표시. 다시 보이면 표시를 푼다 */
 const watchHost = (s: TubeRoomState, now: number): TubeRoomState => {
+  if (hostCameBack(s)) return { ...s, hostLeftGame: null, hostAbsentSince: null };
   const g = activeGame(s);
   if (!g || g.hostId === s.meId) return s.hostAbsentSince === null ? s : { ...s, hostAbsentSince: null };
   const present = s.members.some((m) => m.playerId === g.hostId);
@@ -159,14 +177,24 @@ const watchHost = (s: TubeRoomState, now: number): TubeRoomState => {
   return since === s.hostAbsentSince ? s : { ...s, hostAbsentSince: since };
 };
 
+/** start/state/late 를 보낸 사람이 지금 방장인지(presence 가 비어 있으면 아직 모른다 → 받지 않는다) */
+export const fromRoomHost = (s: TubeRoomState, event: TubeEvent): boolean => {
+  const host = hostOfRoom(s);
+  return host !== null && event.playerId === host;
+};
+
+/** 받을 판 상태인지: 방장이 보냈고, 더 새 상태 */
+export const acceptsTubeSnapshot = (s: TubeRoomState, event: Extract<TubeEvent, { type: "start" | "state" }>): boolean =>
+  fromRoomHost(s, event) && acceptsSnapshot(s.game, event.snapshot);
+
 const onEvent = (s: TubeRoomState, event: TubeEvent, now: number): TubeRoomState => {
   switch (event.type) {
     case "start":
     case "state":
-      if (!acceptsSnapshot(s.game, event.snapshot)) return s;
+      if (!acceptsTubeSnapshot(s, event)) return s;
       return watchHost({ ...s, game: event.snapshot, clockOffset: now - event.sentAt, hostAbsentSince: null }, now);
     case "late":
-      return event.to === s.meId ? { ...s, late: { word: event.word, at: now } } : s;
+      return event.to === s.meId && fromRoomHost(s, event) ? { ...s, late: { word: event.word, at: now } } : s;
     default:
       return s;
   }
@@ -240,4 +268,37 @@ export const resolveClaim = (
   const r = applyClaim(g, claim, now, rng);
   if (r.ok) return { kind: "state", game: r.game };
   return { kind: r.reason === "late" ? "late" : "ignore" };
+};
+
+// ---------------------------------------------------------------------------
+// 방장: 나간 참가자 살피기
+
+export interface LeaverWatch {
+  game: number;
+  /** playerId → presence 에서 처음 사라진 시각(내 시계) */
+  since: Readonly<Record<string, number>>;
+}
+
+/**
+ * 방장: 진행 중인 내 판에서 살아 있는 일반 참가자가 presence 에서 PLAYER_GONE_GRACE_MS 넘게 사라졌는지.
+ * 돌아오면 다시 처음부터 센다. 방장 본인·탈락자는 보지 않는다. 판이 끝났거나 방장이 아니면 watch 를 비운다
+ */
+export const stepLeavers = (
+  s: TubeRoomState,
+  watch: LeaverWatch | null,
+  now: number,
+): { watch: LeaverWatch | null; leavers: string[] } => {
+  const g = s.game;
+  if (!g || g.endedAt !== null || g.hostId !== s.meId) return { watch: null, leavers: [] };
+  const prev = watch && watch.game === g.game ? watch.since : {};
+  const present = new Set(s.members.map((m) => m.playerId));
+  const since: Record<string, number> = {};
+  const leavers: string[] = [];
+  for (const p of g.players) {
+    if (p.playerId === g.hostId || !isAlive(p) || present.has(p.playerId)) continue;
+    const from = prev[p.playerId] ?? now;
+    since[p.playerId] = from;
+    if (now - from >= PLAYER_GONE_GRACE_MS) leavers.push(p.playerId);
+  }
+  return { watch: { game: g.game, since }, leavers };
 };

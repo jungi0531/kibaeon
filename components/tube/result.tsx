@@ -44,7 +44,7 @@ export function TubeResult({ room, game }: { room: TubeRoom; game: TubeGame }) {
               {row.title && <span className="text-xs text-muted lg:text-sm">{row.title}</span>}
             </span>
             <span className="text-right font-sans text-plain-sm font-semibold tabular-nums lg:text-plain-base">
-              {row.alive ? `튜브 ${row.tubes}칸` : "풍덩"}
+              {row.alive ? `튜브 ${row.tubes}칸` : row.left ? "나갔어요" : "풍덩"}
             </span>
           </SketchPanel>
         ))}

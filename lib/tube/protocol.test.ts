@@ -108,6 +108,16 @@ describe("parseTubeGame", () => {
     expect(parseTubeGame(wire({ ...g, endReason: "whatever" }))).toBeNull();
   });
 
+  it("이탈 표시(left)는 true 만 true, 없거나 이상하면 false", () => {
+    const g = game();
+    const withLeft = (left: unknown) => wire({ ...g, players: [{ ...g.players[0], left }, g.players[1]] });
+    expect(parseTubeGame(withLeft(true))?.players[0].left).toBe(true);
+    expect(parseTubeGame(withLeft("yes"))?.players[0].left).toBe(false);
+    const { left: _drop, ...noLeft } = g.players[0];
+    void _drop;
+    expect(parseTubeGame(wire({ ...g, players: [noLeft, g.players[1]] }))?.players[0].left).toBe(false);
+  });
+
   it("닉네임의 제어·서식 문자는 지우고, 모르는 캐릭터는 기본 캐릭터로", () => {
     const g = game();
     const parsed = parseTubeGame(wire({ ...g, players: [{ ...g.players[0], nickname: "방\u202e장", character: "zzz" }, g.players[1]] }));

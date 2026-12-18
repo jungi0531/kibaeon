@@ -5,6 +5,7 @@ import type { TubeEvent } from "./protocol";
 import {
   HOST_GONE_GRACE_MS,
   LATE_SHOW_MS,
+  PLAYER_GONE_GRACE_MS,
   TUBE_START_RESEND_MAX,
   buildTubeStart,
   canStartTube,
@@ -19,6 +20,7 @@ import {
   shouldAcceptRematch,
   showLate,
   sinkCountdown,
+  stepLeavers,
   stepTubeStartResend,
   tubePhase,
   tubeRoomReducer,
@@ -83,8 +85,11 @@ describe("방 인원·방장", () => {
   });
 
   it("경기 중에는 그 판의 방장이 방장(presence 순서와 상관없이)", () => {
-    let s = withMembers(B.playerId, [A, B]);
+    const early = member(B.playerId, 5);
+    let s = withMembers(B.playerId, [A, early]);
     s = tubeRoomReducer(s, { type: "event", event: stateEvent(gameOf(B.playerId, [B.playerId, A.playerId])), now: 1 });
+    // B 가 재접속해 presence 순서가 뒤로 밀려도 판의 방장은 그대로
+    s = tubeRoomReducer(s, { type: "presence", members: [A, B], now: 2 });
     expect(hostOfRoom(s)).toBe(B.playerId);
   });
 
@@ -171,15 +176,41 @@ describe("화면 단계(tubePhase)", () => {
     expect(tubePhase(s, 12_000)).toBe("watching");
   });
 
-  it("경기 중 방장이 presence 에서 잠깐 사라지는 건 기다리고, 오래 사라지면 종료 안내(계속 유지)", () => {
+  it("경기 중 방장이 presence 에서 잠깐 사라지는 건 기다리고, 오래 사라지면 종료 안내", () => {
     let s = joined(B.playerId);
     s = tubeRoomReducer(s, { type: "presence", members: [B], now: 20_000 });
     s = tubeRoomReducer(s, { type: "tick", now: 20_000 + HOST_GONE_GRACE_MS - 1 });
     expect(tubePhase(s, 20_000 + HOST_GONE_GRACE_MS - 1)).toBe("playing");
     s = tubeRoomReducer(s, { type: "tick", now: 20_000 + HOST_GONE_GRACE_MS });
     expect(tubePhase(s, 20_000 + HOST_GONE_GRACE_MS)).toBe("hostLeft");
-    s = tubeRoomReducer(s, { type: "presence", members: [A, B], now: 30_000 });
-    expect(tubePhase(s, 30_000)).toBe("hostLeft");
+    s = tubeRoomReducer(s, { type: "tick", now: 29_000 });
+    expect(tubePhase(s, 29_000)).toBe("hostLeft");
+  });
+
+  it("오래 사라졌던 방장이 다시 나타나면 종료 안내를 풀고 이어서 한다", () => {
+    let s = joined(B.playerId);
+    s = tubeRoomReducer(s, { type: "presence", members: [B], now: 20_000 });
+    s = tubeRoomReducer(s, { type: "tick", now: 20_000 + HOST_GONE_GRACE_MS });
+    expect(s.hostLeftGame).toBe(1);
+    // 재접속하면 joinedAt 이 바뀌어 presence 순서가 뒤로 갈 수 있다
+    s = tubeRoomReducer(s, { type: "presence", members: [B, member(A.playerId, 99)], now: 30_000 });
+    expect(s.hostLeftGame).toBeNull();
+    expect(tubePhase(s, 30_000)).toBe("playing");
+    expect(hostOfRoom(s)).toBe(A.playerId);
+    // 돌아온 방장의 state 는 받는다
+    s = tubeRoomReducer(s, { type: "event", event: stateEvent({ ...g, version: 7 }), now: 30_100 });
+    expect(s.game?.version).toBe(7);
+  });
+
+  it("방장이 돌아와도 판이 이미 끝났거나 다른 판이면 영향 없음", () => {
+    let s = joined(B.playerId);
+    s = tubeRoomReducer(s, { type: "presence", members: [B], now: 20_000 });
+    s = tubeRoomReducer(s, { type: "tick", now: 20_000 + HOST_GONE_GRACE_MS });
+    const other = { ...s, hostLeftGame: 99 };
+    const back = tubeRoomReducer(other, { type: "presence", members: [A, B], now: 30_000 });
+    expect(back.hostLeftGame).toBe(99);
+    const endedGame = { ...s, game: { ...g, endedAt: 15_000 } };
+    expect(tubeRoomReducer(endedGame, { type: "presence", members: [A, B], now: 30_000 }).hostLeftGame).toBe(1);
   });
 
   it("방장이 금방 돌아오면 이어서 한다", () => {
@@ -197,6 +228,125 @@ describe("화면 단계(tubePhase)", () => {
     s = tubeRoomReducer(s, { type: "tick", now: 40_000 });
     expect(tubePhase(s, 40_000)).toBe("finished");
     expect(isRoomHost(s)).toBe(true);
+  });
+});
+
+describe("방장만 판 상태를 보낼 수 있다", () => {
+  it("방장이 아닌 사람의 가짜 start 는 버린다", () => {
+    const fake = gameOf(B.playerId, [B.playerId, C.playerId]);
+    const s = withMembers(C.playerId, [A, B, C]);
+    const after = tubeRoomReducer(s, { type: "event", event: { type: "start", playerId: B.playerId, game: 1, sentAt: 0, snapshot: fake }, now: 1 });
+    expect(after.game).toBeNull();
+  });
+
+  it("경기 중 그 판 방장이 아닌 사람의 state 는 버린다(새 판 번호여도)", () => {
+    let s = withMembers(C.playerId, [A, B, C]);
+    const real = gameOf(A.playerId, [A.playerId, C.playerId]);
+    s = tubeRoomReducer(s, { type: "event", event: stateEvent(real), now: 1 });
+    const fake = { ...gameOf(B.playerId, [B.playerId, C.playerId]), version: 50 };
+    s = tubeRoomReducer(s, { type: "event", event: stateEvent(fake), now: 2 });
+    expect(s.game?.hostId).toBe(A.playerId);
+    const fakeNext = gameOf(B.playerId, [B.playerId, C.playerId], 20_000, 2);
+    s = tubeRoomReducer(s, { type: "event", event: stateEvent(fakeNext), now: 3 });
+    expect(s.game?.game).toBe(1);
+  });
+
+  it("presence 가 아직 비어 있으면(막 들어옴) 받지 않는다 → sync 로 다시 받는다", () => {
+    const g = gameOf(A.playerId, [A.playerId, B.playerId]);
+    let s = createTubeRoomState(C.playerId);
+    s = tubeRoomReducer(s, { type: "event", event: stateEvent(g), now: 1 });
+    expect(s.game).toBeNull();
+    s = tubeRoomReducer(s, { type: "presence", members: [A, B, C], now: 2 });
+    s = tubeRoomReducer(s, { type: "event", event: stateEvent(g), now: 3 });
+    expect(s.game?.game).toBe(1);
+  });
+
+  it("대기실에서 방장이 바뀌면 새 방장의 start 를 받는다", () => {
+    let s = withMembers(C.playerId, [A, B, C]);
+    s = tubeRoomReducer(s, { type: "presence", members: [B, C], now: 1 });
+    const g = gameOf(B.playerId, [B.playerId, C.playerId]);
+    s = tubeRoomReducer(s, { type: "event", event: { type: "start", playerId: B.playerId, game: 1, sentAt: 0, snapshot: g }, now: 2 });
+    expect(s.game?.hostId).toBe(B.playerId);
+  });
+
+  it("끝난 판 뒤 새 판은 지금 방장(presence 맨 앞)이 보낸 것만", () => {
+    let s = withMembers(C.playerId, [A, B, C]);
+    const ended = { ...gameOf(A.playerId, [A.playerId, C.playerId]), version: 3, endedAt: 30_000, endReason: "survival" as const, winnerId: A.playerId };
+    s = tubeRoomReducer(s, { type: "event", event: stateEvent(ended), now: 1 });
+    const byB = gameOf(B.playerId, [B.playerId, C.playerId], 40_000, 2);
+    expect(tubeRoomReducer(s, { type: "event", event: stateEvent(byB), now: 2 }).game?.game).toBe(1);
+    const byA = gameOf(A.playerId, [A.playerId, C.playerId], 40_000, 2);
+    expect(tubeRoomReducer(s, { type: "event", event: stateEvent(byA), now: 2 }).game?.game).toBe(2);
+  });
+
+  it("방장이 오래 사라져 끝난 판 뒤, 새 방장의 새 판은 받는다", () => {
+    let s = withMembers(C.playerId, [A, B, C]);
+    s = tubeRoomReducer(s, { type: "event", event: stateEvent(gameOf(A.playerId, [A.playerId, B.playerId, C.playerId])), now: 1 });
+    s = tubeRoomReducer(s, { type: "presence", members: [B, C], now: 20_000 });
+    s = tubeRoomReducer(s, { type: "tick", now: 20_000 + HOST_GONE_GRACE_MS });
+    expect(s.hostLeftGame).toBe(1);
+    const next = gameOf(B.playerId, [B.playerId, C.playerId], 40_000, 2);
+    s = tubeRoomReducer(s, { type: "event", event: { type: "start", playerId: B.playerId, game: 2, sentAt: 0, snapshot: next }, now: 30_000 });
+    expect(s.game?.game).toBe(2);
+  });
+
+  it("late 도 방장이 보낸 것만", () => {
+    const s = withMembers(B.playerId, [A, B, C]);
+    const fake = tubeRoomReducer(s, { type: "event", event: { type: "late", playerId: C.playerId, game: 1, to: B.playerId, word: "사과" }, now: 1 });
+    expect(fake.late).toBeNull();
+  });
+});
+
+describe("나간 참가자 살피기(stepLeavers, 방장)", () => {
+  const g = gameOf(A.playerId, [A.playerId, B.playerId, C.playerId], 10_000);
+  const hostState = (members: PresenceMeta[], game: TubeGame = g): TubeRoomState => ({ ...withMembers(A.playerId, members), game });
+
+  it("5초 넘게 사라진 사람만 나간 사람(경계: 5초 정각부터)", () => {
+    const s = hostState([A, C]);
+    let step = stepLeavers(s, null, 20_000);
+    expect(step.leavers).toEqual([]);
+    step = stepLeavers(s, step.watch, 20_000 + PLAYER_GONE_GRACE_MS - 1);
+    expect(step.leavers).toEqual([]);
+    step = stepLeavers(s, step.watch, 20_000 + PLAYER_GONE_GRACE_MS);
+    expect(step.leavers).toEqual([B.playerId]);
+  });
+
+  it("5초 안에 돌아오면 나간 게 아니다(다시 사라지면 처음부터 센다)", () => {
+    let step = stepLeavers(hostState([A, C]), null, 20_000);
+    step = stepLeavers(hostState([A, B, C]), step.watch, 23_000);
+    expect(step.leavers).toEqual([]);
+    step = stepLeavers(hostState([A, C]), step.watch, 24_000);
+    step = stepLeavers(hostState([A, C]), step.watch, 20_000 + PLAYER_GONE_GRACE_MS + 1);
+    expect(step.leavers).toEqual([]);
+    step = stepLeavers(hostState([A, C]), step.watch, 24_000 + PLAYER_GONE_GRACE_MS);
+    expect(step.leavers).toEqual([B.playerId]);
+  });
+
+  it("이미 탈락한 사람은 무시", () => {
+    const out = { ...g, players: g.players.map((p) => (p.playerId === B.playerId ? { ...p, tubes: 0, eliminatedAt: 1, attackWord: null, healWord: null } : p)) };
+    let step = stepLeavers(hostState([A, C], out), null, 20_000);
+    step = stepLeavers(hostState([A, C], out), step.watch, 20_000 + PLAYER_GONE_GRACE_MS);
+    expect(step.leavers).toEqual([]);
+  });
+
+  it("방장 본인은 제외, 방장이 아니면 아무것도 하지 않는다", () => {
+    const self = { ...hostState([B, C]), members: [B, C] };
+    let step = stepLeavers(self, null, 20_000);
+    step = stepLeavers(self, step.watch, 20_000 + PLAYER_GONE_GRACE_MS);
+    expect(step.leavers).toEqual([]);
+    const guest: TubeRoomState = { ...withMembers(C.playerId, [C]), game: g };
+    let other = stepLeavers(guest, null, 20_000);
+    other = stepLeavers(guest, other.watch, 20_000 + PLAYER_GONE_GRACE_MS);
+    expect(other).toEqual({ watch: null, leavers: [] });
+  });
+
+  it("판이 끝났거나 새 판이면 처음부터", () => {
+    let step = stepLeavers(hostState([A, C]), null, 20_000);
+    const ended = hostState([A, C], { ...g, endedAt: 21_000 });
+    expect(stepLeavers(ended, step.watch, 30_000)).toEqual({ watch: null, leavers: [] });
+    const next = hostState([A, C], { ...g, game: 2 });
+    step = stepLeavers(next, step.watch, 20_000 + PLAYER_GONE_GRACE_MS);
+    expect(step.leavers).toEqual([]);
   });
 });
 

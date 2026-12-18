@@ -46,3 +46,19 @@ export const exactTarget = (input: string, words: readonly string[]): string | n
 /** 제출할 단어: 조합이 끝났고(조합 중이면 절대 안 됨) 보이는 단어와 정확히 같을 때만 */
 export const submitTarget = (input: string, composing: boolean, words: readonly string[]): string | null =>
   composing ? null : exactTarget(input, words);
+
+/**
+ * keydown 의 Enter 로 제출할지. 조합 중(브라우저의 isComposing, keyCode 229, composition 이벤트로 기억한 상태 중 하나라도)이면
+ * IME 가 마지막 글자를 확정하게 두고 제출하지 않는다(확정되면 compositionend 에서 다시 판정)
+ */
+export const enterSubmits = ({
+  key,
+  nativeComposing,
+  keyCode,
+  composing,
+}: {
+  key: string;
+  nativeComposing: boolean;
+  keyCode: number;
+  composing: boolean;
+}): boolean => key === "Enter" && !nativeComposing && keyCode !== 229 && !composing;

@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { countJamo } from "@/lib/hangul";
 import { playKeySound, prepareSound } from "@/lib/sound";
-import { submitTarget } from "@/lib/tube/match";
+import { enterSubmits, submitTarget } from "@/lib/tube/match";
 
 export function useWordInput(words: readonly string[], onSubmit: (word: string) => void, disabled: boolean) {
   const [value, setValue] = useState("");
@@ -74,9 +74,14 @@ export function useWordInput(words: readonly string[], onSubmit: (word: string) 
       handleValue(e.target.value, isComposing);
     },
     onKeyDown: (e) => {
-      if (e.key !== "Enter") return;
-      // 조합 중 Enter 는 IME 가 글자를 확정하게 둔다(확정되면 compositionend 에서 다시 판정)
-      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+      // 조합 중 Enter 는 IME 가 글자를 확정하게 둔다(확정되면 compositionend 에서 다시 판정). onChange 처럼 composingRef 도 본다
+      const submit = enterSubmits({
+        key: e.key,
+        nativeComposing: e.nativeEvent.isComposing,
+        keyCode: e.keyCode,
+        composing: composingRef.current,
+      });
+      if (!submit) return;
       e.preventDefault();
       trySubmit(e.currentTarget.value, false);
     },

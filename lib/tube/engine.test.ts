@@ -8,6 +8,7 @@ import {
   applyClaim,
   boardWords,
   createTubeGame,
+  dropLeavers,
   nextSinkInfo,
   pickWord,
   playerOf,
@@ -347,5 +348,68 @@ describe("순위(rankPlayers)", () => {
   it("경기 중에도 계산할 수 있다(승자 없음)", () => {
     const g = make(2);
     expect(rankPlayers(g).map((pl) => pl.playerId)).toEqual(["player-a", "player-b"]);
+  });
+});
+
+describe("이탈 탈락(dropLeavers)", () => {
+  const at = START + 5_000;
+
+  it("나간 사람은 탈락: 0칸, 공격·회복 단어가 사라지고 이탈로 표시, 버전 +1", () => {
+    const g = make(3);
+    const after = dropLeavers(g, ["player-b"], at);
+    const b = p(after, "b");
+    expect(b.eliminatedAt).toBe(at);
+    expect(b.tubes).toBe(0);
+    expect(b.attackWord).toBeNull();
+    expect(b.healWord).toBeNull();
+    expect(b.left).toBe(true);
+    expect(after.version).toBe(g.version + 1);
+    expect(after.endedAt).toBeNull(); // 아직 둘 남음
+    expect(allWords(after)).toHaveLength(4);
+  });
+
+  it("생존자가 1명 남으면 그 사람이 즉시 승리", () => {
+    const after = dropLeavers(make(2), ["player-b"], at);
+    expect(after.winnerId).toBe("player-a");
+    expect(after.endReason).toBe("survival");
+    expect(after.endedAt).toBe(at);
+  });
+
+  it("남은 사람이 0명이면 승자 없이 끝난다", () => {
+    let g = make(3);
+    g = patch(g, "a", { tubes: 0, eliminatedAt: START + 1_000, attackWord: null, healWord: null });
+    const after = dropLeavers(g, ["player-b", "player-c"], at);
+    expect(after.winnerId).toBeNull();
+    expect(after.endReason).toBe("wipeout");
+    expect(after.endedAt).toBe(at);
+  });
+
+  it("방장·이미 탈락한 사람·모르는 사람은 무시(바뀐 게 없으면 같은 객체)", () => {
+    let g = make(3);
+    g = patch(g, "c", { tubes: 0, eliminatedAt: START + 1_000, attackWord: null, healWord: null });
+    expect(dropLeavers(g, ["player-a", "player-c", "player-z"], at)).toBe(g);
+    expect(p(dropLeavers(g, ["player-c"], at), "c").eliminatedAt).toBe(START + 1_000);
+    expect(dropLeavers(g, [], at)).toBe(g);
+  });
+
+  it("끝난 판은 바꾸지 않는다", () => {
+    const g = { ...make(2), endedAt: START + 1 };
+    expect(dropLeavers(g, ["player-b"], at)).toBe(g);
+  });
+
+  it("밀린 침몰을 먼저 적용한다", () => {
+    const after = dropLeavers(make(3), ["player-b"], START + 12_500);
+    expect(after.sinks).toBe(1);
+    expect(p(after, "a").tubes).toBe(START_TUBES - 1);
+    expect(p(after, "b").eliminatedAt).toBe(START + 12_500);
+  });
+
+  it("순위: 이탈 탈락은 다른 탈락자보다 아래", () => {
+    let g = make(4);
+    g = patch(g, "a", { tubes: 0, eliminatedAt: START + 10_000 });
+    g = dropLeavers(g, ["player-b"], START + 11_000);
+    g = patch(g, "c", { tubes: 0, eliminatedAt: START + 20_000 });
+    g = { ...g, winnerId: "player-d", endedAt: START + 20_000, endReason: "survival" };
+    expect(rankPlayers(g).map((pl) => pl.playerId)).toEqual(["player-d", "player-c", "player-a", "player-b"]);
   });
 });

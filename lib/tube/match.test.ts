@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exactTarget, matchWord, submitTarget } from "./match";
+import { enterSubmits, exactTarget, matchWord, submitTarget } from "./match";
 
 describe("입력 ↔ 카드 단어 일치(로컬 하이라이트)", () => {
   it("빈 입력은 아무것도 일치하지 않는다", () => {
@@ -52,5 +52,23 @@ describe("제출 판정(submitTarget)", () => {
     expect(submitTarget("사과", false, ["사과", "포도"])).toBe("사과");
     expect(submitTarget("사", false, ["사과"])).toBeNull();
     expect(submitTarget("수박", false, ["사과"])).toBeNull();
+  });
+});
+
+describe("Enter 제출 여부(enterSubmits)", () => {
+  const base = { key: "Enter", nativeComposing: false, keyCode: 13, composing: false };
+
+  it("조합이 끝난 상태의 Enter 만 제출", () => {
+    expect(enterSubmits(base)).toBe(true);
+  });
+
+  it("Enter 가 아니면 제출하지 않는다", () => {
+    expect(enterSubmits({ ...base, key: " " })).toBe(false);
+  });
+
+  it("조합 중(isComposing·keyCode 229·composition 이벤트로 기억한 상태)이면 무시", () => {
+    expect(enterSubmits({ ...base, nativeComposing: true })).toBe(false);
+    expect(enterSubmits({ ...base, keyCode: 229 })).toBe(false);
+    expect(enterSubmits({ ...base, composing: true })).toBe(false);
   });
 });

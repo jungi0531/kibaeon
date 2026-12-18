@@ -46,6 +46,8 @@ export interface ResultRow {
   character: CharacterId;
   tubes: number;
   alive: boolean;
+  /** 경기 중 나가서 탈락 */
+  left: boolean;
   title: string | null;
   isMe: boolean;
 }
@@ -60,6 +62,7 @@ export const resultRows = (g: TubeGame, meId: string): ResultRow[] => {
     character: p.character,
     tubes: p.tubes,
     alive: isAlive(p),
+    left: p.left,
     title: titles.get(p.playerId) ?? null,
     isMe: p.playerId === meId,
   }));
