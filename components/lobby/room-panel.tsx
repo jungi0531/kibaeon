@@ -4,7 +4,9 @@ import Image from "next/image";
 import { useState } from "react";
 import { CodeJoinForm, CreateRoomForm } from "@/components/duel/room-entry";
 import { BoltIcon, CrownIcon, HourglassIcon, PeopleIcon } from "@/components/paper/icons";
+import { joinPathFor, ModePicker, type RoomMode } from "./mode-picker";
 import { Keycap, KeycapLink } from "@/components/paper/keycap";
+import { BatteryCreateForm } from "@/components/battery/battery-entry";
 import { DrawnKeycap } from "@/components/paper/drawn-keycap";
 import { SketchPanel, SketchRule } from "@/components/paper/sketch-panel";
 import { titleClass } from "@/components/ui";
@@ -15,14 +17,15 @@ import { useLobbyEntries } from "./use-lobby-entries";
 
 type Sheet = "create" | "code" | null;
 
-/** 로비 오른쪽: 방 만들기·코드로 입장·혼자 연습 키캡 + 열린 방 목록 */
+/** 로비 오른쪽: 멀티플레이 키캡(방 만들기·방 참가) + 열린 방 목록. 방 만들기·방 참가 안에서 맞대결/배터리 쟁탈전을 고른다 */
 export function RoomPanel() {
   const [sheet, setSheet] = useState<Sheet>(null);
+  const [mode, setMode] = useState<RoomMode>("duel");
   const toggle = (next: Exclude<Sheet, null>) => setSheet((cur) => (cur === next ? null : next));
 
   return (
     <SketchPanel aria-labelledby="room-list-title" className="flex flex-col gap-4 p-4 lg:min-h-[36rem] lg:gap-6 lg:p-8">
-      <div className="grid grid-cols-3 gap-2 lg:gap-4">
+      <div className="grid grid-cols-2 gap-2 lg:gap-4">
         <Keycap
           variant="primary"
           aria-expanded={sheet === "create"}
@@ -40,29 +43,30 @@ export function RoomPanel() {
           onClick={() => toggle("code")}
           className="px-1 text-sm whitespace-nowrap lg:min-h-16 lg:text-2xl"
         >
-          코드로 입장
+          방 참가
         </Keycap>
-        <KeycapLink href="/practice" className="px-1 text-sm whitespace-nowrap lg:min-h-16 lg:text-2xl">
-          혼자 연습
-        </KeycapLink>
       </div>
 
       <div id="lobby-sheet">
         {sheet && (
           <SketchPanel tone="soft" className="flex flex-col gap-3 p-4 [--sketch-fill:var(--color-bg)] lg:p-6">
             <div className="flex items-center justify-between gap-2">
-              <h3 className={`${titleClass} text-2xl`}>{sheet === "create" ? "방 만들기" : "코드로 입장"}</h3>
+              <h3 className={`${titleClass} text-2xl`}>{sheet === "create" ? "방 만들기" : "방 참가"}</h3>
               <Keycap size="sm" onClick={() => setSheet(null)} className="min-w-16 pt-3">
                 닫기
               </Keycap>
             </div>
+            <ModePicker value={mode} onChange={setMode} name={`lobby-${sheet}-mode`} />
             {sheet === "create" ? (
               <>
                 <p className="text-sm text-muted">방을 만들고 초대 링크를 친구에게 보내요. 회원가입은 필요 없어요.</p>
-                <CreateRoomForm />
+                {mode === "duel" ? <CreateRoomForm /> : <BatteryCreateForm />}
               </>
             ) : (
-              <CodeJoinForm autoFocus />
+              <>
+                <p className="text-sm text-muted">친구에게 받은 방 코드로 들어가요. 초대 링크로 들어오면 모드는 자동으로 정해져요.</p>
+                <CodeJoinForm autoFocus pathFor={(code) => joinPathFor(mode, code)} />
+              </>
             )}
           </SketchPanel>
         )}

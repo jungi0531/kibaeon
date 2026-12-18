@@ -1,5 +1,5 @@
 /**
- * 대결 상태 머신. 한 번의 대결 = 시리즈(lib/duel/series.ts, 3판 2선승).
+ * 대결 상태 머신. 한 번의 대결 = 시리즈(lib/duel/series.ts, 5판 3선승).
  *   lobby → countdown → playing → between(판 결과) → countdown → … → finished(시리즈 결과)
  *   finished → (둘 다 다시 하기) → countdown(새 시리즈) / (대기실로) → lobby
  * 순수 리듀서: 실시간 어댑터에서 온 presence·이벤트와 시간(tick)을 넣으면 다음 상태를 돌려준다.

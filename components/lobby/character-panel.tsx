@@ -45,9 +45,14 @@ export function CharacterPanel() {
             {name}
           </p>
           <LoginStatus />
-          <KeycapLink href={withPreview("/me", preview)} size="sm" className="mt-1 w-fit">
-            내 정보
-          </KeycapLink>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <KeycapLink href={withPreview("/me", preview)} size="sm">
+              내 정보
+            </KeycapLink>
+            <KeycapLink href="/practice" size="sm" data-testid="lobby-practice">
+              혼자 연습
+            </KeycapLink>
+          </div>
           {/* 모바일: 이름 옆에 작은 기록 */}
           <StatGrid stats={stats} className="mt-1 lg:hidden" />
         </div>

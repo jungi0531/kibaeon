@@ -117,10 +117,10 @@ describe("fitText (재서 맞추기)", () => {
 });
 
 describe("buildCardModel", () => {
-  it("제목·3판 2선승·점수(나 먼저)·주소", () => {
+  it("제목·5판 3선승·점수(나 먼저)·주소", () => {
     const m = model();
     expect(m.title).toBe("키배온");
-    expect(m.caption).toBe("맞대결 · 3판 2선승");
+    expect(m.caption).toBe("맞대결 · 5판 3선승");
     expect(m.score).toBe("2 : 1");
     expect(m.footer).toBe("kibaeon.com");
   });

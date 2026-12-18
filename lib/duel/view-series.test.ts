@@ -93,7 +93,7 @@ describe("roundBanner (판 사이 화면)", () => {
 describe("seriesHeadline (시리즈 결과 제목)", () => {
   it("이김·짐은 점수와 함께", () => {
     expect(seriesHeadline(seriesWonByA())).toBe(`${ROUNDS_TO_WIN} : 0으로 이겼어요!`);
-    expect(seriesHeadline(seriesWonByA(B.playerId))).toBe(`0 : ${ROUNDS_TO_WIN}로 아쉽게 졌어요`);
+    expect(seriesHeadline(seriesWonByA(B.playerId))).toBe(`0 : ${ROUNDS_TO_WIN}으로 아쉽게 졌어요`);
   });
 
   it("부전승", () => {
@@ -103,6 +103,7 @@ describe("seriesHeadline (시리즈 결과 제목)", () => {
 });
 
 describe("rematchControl (재대결 단계)", () => {
+  const LAST = ROUNDS_TO_WIN - 1;
   const at = (s: DuelState) => rematchControl(s);
 
   it("처음: 다시 하기", () => {
@@ -110,27 +111,27 @@ describe("rematchControl (재대결 단계)", () => {
   });
 
   it("내가 누름: 기다리는 중", () => {
-    expect(at(run(seriesWonByA(), ev({ type: "rematch", playerId: A.playerId, round: 1 }, 100))))
+    expect(at(run(seriesWonByA(), ev({ type: "rematch", playerId: A.playerId, round: LAST }, 100))))
       .toMatchObject({ status: "waiting", label: "상대를 기다리는 중…", disabled: true });
   });
 
   it("상대가 누름: 상대가 원해요", () => {
-    expect(at(run(seriesWonByA(), ev({ type: "rematch", playerId: B.playerId, round: 1 }))))
+    expect(at(run(seriesWonByA(), ev({ type: "rematch", playerId: B.playerId, round: LAST }))))
       .toMatchObject({ status: "opponentWants", label: "다시 하기 (상대가 원해요)", disabled: false, action: "rematch" });
   });
 
   it("둘 다 누름: 곧 시작", () => {
-    const s = run(seriesWonByA(), ev({ type: "rematch", playerId: B.playerId, round: 1 }), ev({ type: "rematch", playerId: A.playerId, round: 1 }));
+    const s = run(seriesWonByA(), ev({ type: "rematch", playerId: B.playerId, round: LAST }), ev({ type: "rematch", playerId: A.playerId, round: LAST }));
     expect(at(s)).toMatchObject({ status: "starting", disabled: true });
   });
 
   it("시간 초과: 대기실로", () => {
-    const s = run(seriesWonByA(), ev({ type: "rematch", playerId: A.playerId, round: 1 }, 100), { type: "tick", now: 100 + REMATCH_TIMEOUT_MS });
+    const s = run(seriesWonByA(), ev({ type: "rematch", playerId: A.playerId, round: LAST }, 100), { type: "tick", now: 100 + REMATCH_TIMEOUT_MS });
     expect(at(s)).toMatchObject({ status: "timedOut", label: "대기실로", disabled: false, action: "lobby" });
   });
 
   it("상대가 나감: 기다리던 중이어도 바로 알림, 대기실로", () => {
-    const s = run(seriesWonByA(), ev({ type: "rematch", playerId: A.playerId, round: 1 }), presence([A], 500));
+    const s = run(seriesWonByA(), ev({ type: "rematch", playerId: A.playerId, round: LAST }), presence([A], 500));
     expect(at(s)).toEqual({ status: "opponentLeft", label: "대기실로", disabled: false, action: "lobby", hint: "상대가 방을 나갔어요." });
   });
 });
@@ -142,7 +143,7 @@ describe("sentencesToAvoid (호스트가 문장을 고를 때 뺄 것)", () => {
   });
 
   it("재대결 때도 지난 시리즈 문장은 빼서 바로 겹치지 않게", () => {
-    expect(sentencesToAvoid(seriesWonByA())).toEqual([3, 11]);
+    expect(sentencesToAvoid(seriesWonByA())).toEqual([3, ...Array.from({ length: ROUNDS_TO_WIN - 1 }, (_, i) => 11 + i)]);
   });
 
   it("대기실에서는 없음", () => {
