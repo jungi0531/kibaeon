@@ -4,6 +4,7 @@ import { getSoundSettings } from "./settings";
 export type { SoundPack } from "./types";
 export { OFF, SOUND_PACKS, getSoundPack } from "./packs";
 export * from "./settings";
+export { playQuizRevealSound, type QuizRevealSoundKind } from "./quiz-sfx";
 
 /** 현재 설정된 팩으로 키 소리 재생 */
 export const playKeySound = (): void => {

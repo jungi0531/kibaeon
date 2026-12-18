@@ -7,6 +7,7 @@ import { BoltIcon, CrownIcon, HourglassIcon, PeopleIcon } from "@/components/pap
 import { joinPathFor, ModePicker, type RoomMode } from "./mode-picker";
 import { Keycap, KeycapLink } from "@/components/paper/keycap";
 import { BatteryCreateForm } from "@/components/battery/battery-entry";
+import { QuizCreateForm } from "@/components/quiz/quiz-entry";
 import { DrawnKeycap } from "@/components/paper/drawn-keycap";
 import { SketchPanel, SketchRule } from "@/components/paper/sketch-panel";
 import { titleClass } from "@/components/ui";
@@ -60,7 +61,7 @@ export function RoomPanel() {
             {sheet === "create" ? (
               <>
                 <p className="text-sm text-muted">방을 만들고 초대 링크를 친구에게 보내요. 회원가입은 필요 없어요.</p>
-                {mode === "duel" ? <CreateRoomForm /> : <BatteryCreateForm />}
+                {mode === "duel" ? <CreateRoomForm /> : mode === "battery" ? <BatteryCreateForm /> : <QuizCreateForm />}
               </>
             ) : (
               <>

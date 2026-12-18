@@ -287,3 +287,15 @@ describe("잠든 동안에도 소리가 나게 (HTMLAudio 예비)", () => {
     expect(fb.plays.length).toBe(30);
   });
 });
+
+describe("공유 AudioContext", () => {
+  it("팩의 context() 는 키 소리와 같은 컨텍스트를 돌려준다(다른 효과음이 함께 쓴다)", async () => {
+    const { ctx } = fakeContext();
+    const createContext = vi.fn(() => ctx as unknown as AudioContext);
+    const pack = createSamplePack({ id: "t", label: "t", url: "/s.wav" }, { createContext, fetchBytes: async () => new ArrayBuffer(8) });
+    await pack.preload?.();
+    expect(pack.context?.()).toBe(ctx);
+    expect(pack.context?.()).toBe(ctx);
+    expect(createContext).toHaveBeenCalledTimes(1);
+  });
+});

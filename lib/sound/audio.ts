@@ -273,6 +273,7 @@ export const createSamplePack = (options: { id: string; label: string; url: stri
     label: options.label,
     preload,
     unlock,
+    context: getContext,
     prepare: async () => {
       unlock();
     },
