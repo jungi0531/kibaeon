@@ -1,7 +1,28 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// 방 만들기 폼은 useRouter 를 쓴다. 정적 렌더에는 앱 라우터가 없으므로 가짜로 바꾼다
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
 import { NicknameForm } from "@/components/duel/nickname-form";
-import { RoomPanel } from "./room-panel";
+import { GUEST_INTRO, MEMBER_INTRO } from "@/lib/lobby/create-card";
+import { LobbyCreateBody, RoomPanel } from "./room-panel";
+
+describe("로비 방 만들기 시트 본문", () => {
+  it("안내 문구를 받아 그리고, 세 모드 폼을 겹침 스택에 모두 둔다(고른 모드만 보임)", () => {
+    const html = renderToStaticMarkup(<LobbyCreateBody mode="quiz" intro={MEMBER_INTRO} />);
+    expect(html).toContain(MEMBER_INTRO);
+    expect(html).not.toContain("회원가입");
+    expect(html).toContain("data-create-stack");
+    for (const m of ["duel", "battery", "quiz"]) expect(html).toContain(`data-create-frame="${m}"`);
+    const visible = (html.match(/<div[^>]*data-mode-layer[^>]*>/g) ?? []).filter((t) => !t.includes("invisible"));
+    expect(visible).toHaveLength(1);
+    expect(visible[0]).toContain('data-mode-layer="quiz"');
+  });
+
+  it("게스트 안내 문구는 회원가입이 필요 없다고 알린다", () => {
+    expect(renderToStaticMarkup(<LobbyCreateBody mode="duel" intro={GUEST_INTRO} />)).toContain("회원가입은 필요 없어요");
+  });
+});
 
 describe("로비 방 패널", () => {
   const html = renderToStaticMarkup(<RoomPanel />);

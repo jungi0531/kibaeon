@@ -3,18 +3,16 @@
 /**
  * 단어 퀴즈전 방 만들기·코드로 들어가기(/quiz 및 로비 시트).
  */
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { NicknameForm } from "@/components/duel/nickname-form";
 import { useGuest } from "@/components/duel/use-guest";
-import { Keycap, KeycapLink } from "@/components/paper/keycap";
+import { Keycap } from "@/components/paper/keycap";
+import { CreateRoomFrame } from "@/components/room-create/create-frame";
 import { textFieldBase } from "@/components/ui";
 import { useAuth } from "@/components/use-auth";
-import { needsNicknameSetup, signedInProfile } from "@/lib/auth/state";
-import { welcomeHref } from "@/lib/auth/welcome";
 import { saveNickname } from "@/lib/duel/guest-store";
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode, ROOM_CODE_LENGTH } from "@/lib/duel/room-code";
+import { createIdentity } from "@/lib/lobby/create-card";
 import { DEFAULT_QUIZ_COUNT, serializeQuizCountParam, type QuizQuestionCount } from "@/lib/quiz/config";
 import { rememberCreatedRoom } from "@/lib/realtime/created-room-store";
 import { QuizCountPicker } from "./quiz-count-picker";
@@ -29,56 +27,22 @@ function useCreateQuizRoom(count: QuizQuestionCount) {
   };
 }
 
-export function QuizCreateForm() {
+/** 퀴즈 방 만들기. showProfileNickname: 로그인 닉네임·바꾸기 줄(로비는 왼쪽 프로필 카드가 있어 끈다) */
+export function QuizCreateForm({ showProfileNickname = true }: { showProfileNickname?: boolean }) {
   const auth = useAuth();
   const guest = useGuest();
   const [count, setCount] = useState<QuizQuestionCount>(DEFAULT_QUIZ_COUNT);
   const create = useCreateQuizRoom(count);
 
-  if (auth.status === "loading" || guest === undefined) {
-    return (
-      <Keycap variant="primary" size="lg" disabled className="w-full">
-        불러오는 중…
-      </Keycap>
-    );
-  }
-
-  if (needsNicknameSetup(auth)) {
-    return (
-      <KeycapLink href={welcomeHref("/quiz")} variant="primary" size="lg" className="w-full">
-        닉네임 정하고 퀴즈 방 만들기
-      </KeycapLink>
-    );
-  }
-
-  const profile = signedInProfile(auth);
-  const fixedNickname = profile?.nickname ?? null;
-
   return (
-    <div className="flex flex-col gap-3">
-      <QuizCountPicker value={count} onChange={setCount} />
-      {fixedNickname ? (
-        <div className="flex flex-col gap-2">
-          <p className="text-sm text-muted">
-            <span className="font-semibold text-fg">{fixedNickname}</span> 이름으로 사자성어 퀴즈 방을 만들어요.{" "}
-            <Link href="/me" className="underline hover:text-fg">
-              바꾸기
-            </Link>
-          </p>
-          <Keycap variant="primary" size="lg" data-testid="quiz-create-submit" onClick={() => create(fixedNickname)} className="w-full">
-            퀴즈 방 만들기
-          </Keycap>
-        </div>
-      ) : (
-        <NicknameForm
-          key={guest?.nickname ?? ""}
-          initial={guest?.nickname ?? ""}
-          submitLabel="퀴즈 방 만들기"
-          testId="quiz-create"
-          onSubmit={create}
-        />
-      )}
-    </div>
+    <CreateRoomFrame
+      mode="quiz"
+      identity={createIdentity(auth, guest)}
+      options={<QuizCountPicker value={count} onChange={setCount} />}
+      showProfileNickname={showProfileNickname}
+      preview={auth.status === "signedIn" && auth.preview}
+      onCreate={create}
+    />
   );
 }
 

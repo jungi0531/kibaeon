@@ -1,20 +1,18 @@
 "use client";
 
 /** 방 만들기·코드로 입장: 로비("/")와 /duel 이 같이 쓴다 */
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Keycap, KeycapLink } from "@/components/paper/keycap";
+import { Keycap } from "@/components/paper/keycap";
+import { CreateRoomFrame } from "@/components/room-create/create-frame";
 import { textFieldBase } from "@/components/ui";
 import { useAuth } from "@/components/use-auth";
-import { withPreview } from "@/lib/auth/preview";
-import { welcomeHref } from "@/lib/auth/welcome";
 import { saveNickname } from "@/lib/duel/guest-store";
 import { recordRoom } from "@/lib/duel/records";
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode, ROOM_CODE_LENGTH } from "@/lib/duel/room-code";
+import { createIdentity } from "@/lib/lobby/create-card";
 import { rememberLobbyPublic } from "@/lib/lobby/public-store";
 import { rememberCreatedRoom } from "@/lib/realtime/created-room-store";
-import { NicknameForm } from "./nickname-form";
 import { useGuest } from "./use-guest";
 
 /** 방 만들기 흐름: 닉네임 저장 → 코드 생성 → 기록 → (공개 여부는 이 탭에만) → 방으로 */
@@ -32,67 +30,39 @@ export function useCreateRoom() {
 
 function PublicCheckbox({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className="flex cursor-pointer items-start gap-2.5 text-sm select-none">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer rounded-sm border-2 border-fg accent-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
-      />
-      <span className="flex flex-col">
-        <span>로비에 공개</span>
-        <span className="text-xs text-muted">켜 두면 처음 화면의 방 목록에 보여요. 끄면 초대 링크로만 들어와요.</span>
-      </span>
-    </label>
+    <fieldset className="min-w-0">
+      <legend className="mb-2 text-sm font-semibold">공개 설정</legend>
+      <label className="flex cursor-pointer items-start gap-2.5 text-sm select-none">
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+          className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer rounded-sm border-2 border-fg accent-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+        />
+        <span className="flex flex-col">
+          <span>로비에 공개</span>
+          <span className="text-xs text-muted">켜 두면 처음 화면의 방 목록에 보여요. 끄면 초대 링크로만 들어와요.</span>
+        </span>
+      </label>
+    </fieldset>
   );
 }
 
-export function CreateRoomForm() {
+/** 맞대결 방 만들기. showProfileNickname: 로그인 닉네임·바꾸기 줄(로비는 왼쪽 프로필 카드가 있어 끈다) */
+export function CreateRoomForm({ showProfileNickname = true }: { showProfileNickname?: boolean }) {
   const guest = useGuest();
   const auth = useAuth();
   const createRoom = useCreateRoom();
   const [open, setOpen] = useState(true);
-  const checkbox = <PublicCheckbox checked={open} onChange={setOpen} />;
-
-  if (guest === undefined || auth.status === "loading") return <p className="text-sm text-muted">불러오는 중…</p>;
-
-  if (auth.status === "signedIn" && auth.nickname === null) {
-    // 로그인했는데 닉네임이 없으면 먼저 정한다(구글 이름을 대신 쓰지 않는다)
-    return (
-      <div className="flex flex-col gap-3">
-        <p className="text-sm">방을 만들기 전에 다른 사람에게 보일 닉네임을 정해요.</p>
-        <KeycapLink href={welcomeHref("/duel")} variant="primary" size="lg" className="w-full">
-          닉네임 정하기
-        </KeycapLink>
-      </div>
-    );
-  }
-
-  if (auth.status === "signedIn" && auth.nickname !== null) {
-    const nickname = auth.nickname;
-    return (
-      <div className="flex flex-col gap-3">
-        <p className="text-sm">
-          <span className="font-semibold">{nickname}</span> 닉네임으로 대결해요.{" "}
-          <Link href={withPreview("/me", auth.preview)} className="text-muted underline underline-offset-4 hover:text-fg">
-            바꾸기
-          </Link>
-        </p>
-        {checkbox}
-        <Keycap variant="primary" size="lg" onClick={() => createRoom(nickname, open)} className="w-full">
-          방 만들기
-        </Keycap>
-      </div>
-    );
-  }
 
   return (
-    <NicknameForm
-      key={guest?.nickname ?? ""}
-      initial={guest?.nickname ?? ""}
-      submitLabel="방 만들기"
-      beforeSubmit={checkbox}
-      onSubmit={(nickname) => createRoom(nickname, open)}
+    <CreateRoomFrame
+      mode="duel"
+      identity={createIdentity(auth, guest)}
+      options={<PublicCheckbox checked={open} onChange={setOpen} />}
+      showProfileNickname={showProfileNickname}
+      preview={auth.status === "signedIn" && auth.preview}
+      onCreate={(nickname) => createRoom(nickname, open)}
     />
   );
 }
