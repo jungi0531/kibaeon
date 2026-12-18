@@ -274,6 +274,15 @@ type PresenceMeta = {
 - supabase-js의 `channel(topic)`은 같은 topic이 남아 있으면 그 채널을 돌려주므로, 한 탭에서는 lobby 채널 하나를 나눠 쓰고 마지막 사용처가 떠난 뒤 잠시(5초) 뒤에 지운다(로비 → 방 이동 시 재사용).
 - 데모 모드: `BroadcastChannel('kibaeon:lobby')` + heartbeat(방 데모와 같은 방식).
 
+### 튜브 대전 (2~4명, 채널 `tube:{code}`, DB 없음)
+
+- `/tube` → `/tube/{code}`. Realtime presence + broadcast(`event: "tube"`)만 쓴다. DB 쓰기·로비 방 목록 게시 없음. 데모 모드는 `BroadcastChannel('kibaeon:tube:{code}')`(`lib/realtime/tube.ts`).
+- presence 는 대결과 같은 모양, `round` = 받은 판 번호(방장은 이걸로 start 를 받았는지 안다).
+- 규칙(`lib/tube/engine.ts`): 시작 4칸, 8칸 구조 승리, 0칸 탈락, 최후 1인 승리. 12초마다(60초 뒤 8초마다) 전원 -1, 2분이면 튜브가 가장 많은 생존자 승리.
+- 이벤트(`lib/tube/protocol.ts`): `start`·`state`(방장 → 모두, 판 전체 + 버전), `claim`(단어를 끝냈을 때만), `late`(그 사람에게만), `sync`(상태 요청), `rematch`(다시 하기 요청). 글자 단위 진행률은 보내지 않는다.
+- 판정은 방장 클라이언트만: claim 을 도착 순서대로 `applyClaim` → `state`. 침몰도 방장이 시간 기준으로 적용한다. 받는 쪽은 판 번호가 크거나 버전이 오른 state 만 받는다(`lib/tube/room.ts`).
+- 방장 교대는 경기 중엔 없다: 방장이 5초 넘게 presence 에서 사라지면 "방장이 나가서 대결이 종료됐어요". 대기실·결과 화면에서는 다음으로 먼저 온 사람이 방장.
+
 ## 5. 게스트 신원
 
 - 닉네임을 처음 저장할 때 `crypto.randomUUID()`로 `playerId`를 만든다. 보안 컨텍스트가 아니라 `randomUUID`가 없으면 `getRandomValues`로 만든다.

@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useState } from "react";
 import { CodeJoinForm, CreateRoomForm } from "@/components/duel/room-entry";
-import { BoltIcon, CrownIcon, HourglassIcon, PeopleIcon } from "@/components/paper/icons";
+import { BoltIcon, CrownIcon, HourglassIcon, PeopleIcon, WaveIcon } from "@/components/paper/icons";
 import { Keycap, KeycapLink } from "@/components/paper/keycap";
 import { DrawnKeycap } from "@/components/paper/drawn-keycap";
 import { SketchPanel, SketchRule } from "@/components/paper/sketch-panel";
@@ -46,6 +46,10 @@ export function RoomPanel() {
           혼자 연습
         </KeycapLink>
       </div>
+      <KeycapLink href="/tube" data-testid="lobby-tube" className="-mt-1 w-full gap-2 text-sm whitespace-nowrap lg:-mt-2 lg:min-h-14 lg:text-xl">
+        <WaveIcon className="h-5 w-5 lg:h-6 lg:w-6" />
+        튜브 대전 (2~4명)
+      </KeycapLink>
 
       <div id="lobby-sheet">
         {sheet && (
