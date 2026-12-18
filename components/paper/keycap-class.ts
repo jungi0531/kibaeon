@@ -11,3 +11,19 @@ const sizeClass: Record<KeycapSize, string> = {
 
 export const keycapClass = (variant: KeycapVariant = "default", size: KeycapSize = "md", extra = "") =>
   ["keycap", variant === "primary" ? "keycap-primary" : "", sizeClass[size], extra].filter(Boolean).join(" ");
+
+/**
+ * 소리 없는 키캡: 모양은 .keycap 과 같지만 루트 KeycapSound 가 소리를 내지 않는다(.silentkey).
+ * 설정 창 타건음 고르기처럼 버튼이 직접 "고른 팩" 소리를 내야 할 때 쓴다(이전 팩 소리·두 번 울림 방지).
+ * .keycap:focus-visible 규칙이 걸리지 않으므로 포커스 표시를 클래스로 붙인다.
+ */
+export const silentKeycapClass = (variant: KeycapVariant = "default", size: KeycapSize = "md", extra = "") =>
+  [
+    "silentkey",
+    variant === "primary" ? "silentkey-primary" : "",
+    sizeClass[size],
+    "focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-fg",
+    extra,
+  ]
+    .filter(Boolean)
+    .join(" ");

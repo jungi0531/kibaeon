@@ -37,10 +37,9 @@ describe("설정 창", () => {
     expect(labelled).toBeTruthy();
     expect(html).toMatch(new RegExp(`id="${labelled}"[^>]*>설정<`));
   });
-  it("소리 칸: 켜짐/꺼짐 버튼과 음량 슬라이더(5 단위)", () => {
+  it("소리 칸: 팩 고르기(끄기 포함)와 음량 슬라이더(5 단위)", () => {
     expect(html).toContain(">소리<");
     expect(html).toMatch(/aria-pressed="(true|false)"/);
-    expect(html).toMatch(/소리 (<!-- -->)?(켜짐|꺼짐)/);
     expect(html).toContain("음량");
     expect(html).toMatch(/<input[^>]*type="range"[^>]*step="5"/);
   });
@@ -66,6 +65,55 @@ describe("설정 창", () => {
   it("내 정보 링크와 닫기 버튼", () => {
     expect(html).toMatch(/<a[^>]*href="\/me"[^>]*>[\s\S]*?내 정보/);
     expect(html).toContain("닫기");
+  });
+  it("타건음 팩 6종 + 끄기를 고르는 버튼 묶음(눌림 상태 표시)", () => {
+    const group = html.match(/<div[^>]*role="group"[^>]*aria-label="타건음"[^>]*>[\s\S]*?<\/div>/)?.[0] ?? "";
+    expect(group).not.toBe("");
+    const chips = group.match(/<button[^>]*>[\s\S]*?<\/button>/g) ?? [];
+    expect(chips.map((c) => c.replace(/<[^>]+>/g, "").trim())).toEqual([
+      "레트로",
+      "구름",
+      "나무",
+      "물방울",
+      "조약돌",
+      "연필",
+      "끄기",
+    ]);
+    for (const c of chips) {
+      expect(c).toMatch(/type="button"/);
+      expect(c).toMatch(/aria-pressed="(true|false)"/);
+      expect(c).toContain("focus-visible:outline");
+    }
+    // 서버 렌더 기본값은 레트로, 나머지는 눌리지 않음
+    expect(chips.map((c) => c.match(/aria-pressed="(true|false)"/)?.[1])).toEqual([
+      "true",
+      "false",
+      "false",
+      "false",
+      "false",
+      "false",
+      "false",
+    ]);
+    // 모바일 3열 그리드, 끄기는 한 줄 전체
+    expect(group).toMatch(/class="[^"]*\bgrid-cols-3\b/);
+    expect(chips[6]).toMatch(/class="[^"]*\bcol-span-3\b/);
+  });
+  it("미리듣기 버튼은 소리가 켜져 있으면(기본 레트로) 누를 수 있다", () => {
+    const preview = html.match(/<button[^>]*>(?:(?!<\/button>)[\s\S])*미리듣기[\s\S]*?<\/button>/)?.[0] ?? "";
+    expect(preview).toMatch(/type="button"/);
+    expect(preview).not.toMatch(/\sdisabled=""/);
+  });
+  it("팩 버튼·미리듣기 버튼은 키캡 소리 처리기(.keycap)와 겹치지 않는다(이전 팩 소리·두 번 울림 방지)", () => {
+    const group = html.match(/<div[^>]*role="group"[^>]*aria-label="타건음"[^>]*>[\s\S]*?<\/div>/)?.[0] ?? "";
+    expect(group).not.toMatch(/class="[^"]*\bkeycap\b/);
+    const preview = html.match(/<button[^>]*>(?:(?!<\/button>)[\s\S])*미리듣기[\s\S]*?<\/button>/)?.[0] ?? "";
+    expect(preview).not.toBe("");
+    expect(preview).not.toMatch(/class="[^"]*\bkeycap\b/);
+    expect(preview).toContain("focus-visible:outline");
+  });
+  it("금지 문구·효과를 쓰지 않는다", () => {
+    expect(html).not.toContain("1:1");
+    expect(html).not.toMatch(/backdrop-blur|gradient|shadow-glow|drop-shadow/);
   });
   it("미리보기면 내 정보 링크에 ?preview=1 을 붙인다", () => {
     const p = renderToStaticMarkup(<SettingsDialog id="s" preview onRequestClose={noop} />);

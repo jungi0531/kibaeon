@@ -4,6 +4,7 @@ import { getSoundSettings } from "./settings";
 export type { SoundPack } from "./types";
 export { OFF, SOUND_PACKS, getSoundPack } from "./packs";
 export * from "./settings";
+export { canPreviewPack, soundPackOptions, withSoundPack, type SoundPackOption } from "./pack-options";
 export { playQuizRevealSound, type QuizRevealSoundKind } from "./quiz-sfx";
 export { playCountdownSound } from "./countdown-sfx";
 export {
@@ -27,6 +28,18 @@ export {
 export const playKeySound = (): void => {
   const { pack, volume } = getSoundSettings();
   getSoundPack(pack)?.play(volume);
+};
+
+/**
+ * 설정 창 미리듣기: 지정한 팩 소리를 현재 음량으로 정확히 한 번 낸다.
+ * 저장소에서 다시 읽지 않고 id 로 바로 고르므로, 방금 고른 팩 소리가 난다(이전 팩 소리 없음).
+ */
+export const previewSoundPack = (id: string): void => {
+  const pack = getSoundPack(id);
+  if (!pack) return;
+  const { volume } = getSoundSettings();
+  void pack.prepare?.();
+  pack.play(volume);
 };
 
 /** 사용자 제스처 시점에 호출해 AudioContext 생성·샘플 로드 */

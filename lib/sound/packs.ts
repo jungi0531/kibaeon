@@ -1,10 +1,16 @@
 import { createSamplePack } from "./audio";
+import { createBrowserSynthDeps, createSynthPack } from "./synth-pack";
+import { SYNTH_PACK_IDS, SYNTH_PRESETS } from "./synth-presets";
 import type { SoundPack } from "./types";
 
-/** 사용 가능한 사운드팩. 새 팩은 여기에 추가한다. */
-export const SOUND_PACKS = [
+/** 합성 팩 5종이 함께 쓰는 AudioContext 매니저·보이스 풀(컨텍스트 하나, 동시 보이스 MAX_VOICES) */
+const synthDeps = createBrowserSynthDeps();
+
+/** 사용 가능한 사운드팩(설정 창 순서). 첫 번째가 기본값. 새 팩은 여기에 추가한다. */
+export const SOUND_PACKS: readonly SoundPack[] = [
   createSamplePack({ id: "retro", label: "레트로", url: "/sounds/retro/vintage_keyboard_sound.wav" }),
-] as const satisfies readonly SoundPack[];
+  ...SYNTH_PACK_IDS.map((id) => createSynthPack(SYNTH_PRESETS[id], synthDeps)),
+];
 
 export const OFF = "off";
 
