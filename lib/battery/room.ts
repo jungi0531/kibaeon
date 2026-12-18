@@ -13,6 +13,7 @@
  */
 import { DEFAULT_CHARACTER } from "@/lib/characters";
 import type { PresenceMeta } from "@/lib/duel/protocol";
+import { pickRandomBatteryMap } from "./maps";
 import {
   COUNTDOWN_MS,
   MAX_PLAYERS,
@@ -265,7 +266,9 @@ export type BatteryStartEvent = Extract<BatteryEvent, { type: "start" }>;
 /** 새 판 start. 지난 판 번호 + 1, 먼저 온 4명, 카운트다운 뒤 시작 */
 export const buildBatteryStart = (s: BatteryRoomState, now: number, rng: Rng): BatteryStartEvent => {
   const game = (s.game?.game ?? 0) + 1;
-  const snapshot = createBatteryGame({ game, hostId: s.meId, startAt: now + COUNTDOWN_MS, roster: rosterOf(s), rng });
+  // 맵은 단어를 고르기 전에 한 번 뽑아, 리매치면 직전 맵을 뺀다
+  const mapId = pickRandomBatteryMap(s.game?.mapId, rng);
+  const snapshot = createBatteryGame({ game, hostId: s.meId, startAt: now + COUNTDOWN_MS, roster: rosterOf(s), rng, mapId });
   return { type: "start", playerId: s.meId, game, sentAt: now, snapshot };
 };
 

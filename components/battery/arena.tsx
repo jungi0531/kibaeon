@@ -27,6 +27,7 @@ import {
   type Size,
 } from "@/lib/battery/arena";
 import type { BatteryGame, BatteryPlayer } from "@/lib/battery/engine";
+import { batteryMapOf } from "@/lib/battery/maps";
 import type { WordMatch } from "@/lib/battery/match";
 import { ArenaActor } from "./arena-actor";
 import { FloorSlots, MySeatLabel, NO_DELTA, OpponentSeatLabel } from "./arena-labels";
@@ -88,9 +89,11 @@ export function Arena({
       ref={ref}
       data-testid="battery-arena"
       data-viewport={viewport}
+      data-map={batteryMapOf(game.mapId).id}
       aria-label="경기장"
       className="relative h-[244px] w-full shrink-0 lg:h-[clamp(380px,63dvh,600px)]"
     >
+      <ArenaMap mapId={game.mapId} />
       <ArenaFloor size={size} layout={layout} hasMe={me !== null} aimFrom={me ? layout.me : null} aimTo={aimTo} />
       <FloorSlots slots={game.slots} points={layout.slots} matchOf={matchOf} />
 
@@ -146,7 +149,30 @@ export function Arena({
   );
 }
 
-/** 바닥(z-0): 손그림 점선 원형 링 두 겹, 좌석 그림자, 조준선 */
+/** 배경(z-0 아래): 판의 맵 이미지. 패널 모서리 둥글기에 맞춰 자르고, 이미지가 오기 전에는 맵의 바탕색 */
+function ArenaMap({ mapId }: { mapId: BatteryGame["mapId"] | undefined }) {
+  const map = batteryMapOf(mapId);
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 -z-[1] overflow-hidden rounded-[inherit]"
+      style={{ backgroundColor: map.fallbackBg }}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element -- 정적 public 이미지, 장식용 배경 */}
+      <img
+        src={map.imageSrc}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        decoding="async"
+        data-testid="battery-map"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover select-none"
+      />
+    </div>
+  );
+}
+
+/** 바닥(z-0): 좌석 그림자, 캐릭터 → 목표 점선 조준선 */
 function ArenaFloor({
   size,
   layout,
@@ -167,20 +193,6 @@ function ArenaFloor({
   const a = aimFrom && aimTo ? { from: P(aimFrom), to: P(aimTo) } : null;
   return (
     <svg aria-hidden focusable="false" className="pointer-events-none absolute inset-0 z-0 h-full w-full" viewBox={`0 0 ${w} ${h}`}>
-      <ellipse cx={w / 2} cy={h * 0.52} rx={w * 0.46} ry={h * 0.42} fill="none" stroke="var(--color-border)" strokeWidth="2" strokeDasharray="7 6" strokeLinecap="round" />
-      <ellipse
-        cx={w / 2 + 2}
-        cy={h * 0.52 - 1.5}
-        rx={w * 0.455}
-        ry={h * 0.415}
-        fill="none"
-        stroke="var(--color-muted)"
-        strokeWidth="1"
-        strokeDasharray="3 9"
-        opacity="0.5"
-        transform={`rotate(-1.2 ${w / 2} ${h / 2})`}
-      />
-      <ellipse cx={w / 2} cy={h * 0.52} rx={w * 0.2} ry={h * 0.16} fill="none" stroke="var(--color-border)" strokeWidth="1.5" strokeDasharray="2 6" strokeLinecap="round" />
       {seatsPx.map((p, i) => (
         <ellipse key={i} cx={p.x} cy={p.y + r * 0.85} rx={r * 0.85} ry={r * 0.28} fill="var(--color-border)" opacity="0.45" />
       ))}

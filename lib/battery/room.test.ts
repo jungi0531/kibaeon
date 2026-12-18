@@ -267,6 +267,20 @@ describe("시작·다시 보내기·다시 하기", () => {
     expect(e.snapshot.players).toHaveLength(4);
     expect(e.snapshot.hostId).toBe(A.playerId);
   });
+  it("buildBatteryStart: 첫 판은 6종 중 랜덤 맵, 리매치는 직전 맵을 빼고 고른다", () => {
+    const s = withMembers(A.playerId, [A, B]);
+    const first = buildBatteryStart(s, 0, () => 0.5);
+    expect(first.snapshot.mapId).toBe("workshop");
+    const ended = { ...first.snapshot, endedAt: 1, winnerId: A.playerId, endReason: "full" as const };
+    const again = buildBatteryStart({ ...s, game: ended }, 0, () => 0.5);
+    expect(again.game).toBe(2);
+    // workshop 을 뺀 [desk, grid, cafe, picnic, board] 중 0.5 → cafe
+    expect(again.snapshot.mapId).toBe("cafe");
+    for (let i = 0; i < 30; i++) {
+      const next = buildBatteryStart({ ...s, game: ended }, 0, () => i / 30);
+      expect(next.snapshot.mapId).not.toBe("workshop");
+    }
+  });
   it("start 는 받지 못한 참가자가 있는 동안 1초 간격으로 최대 15번", () => {
     let s = withMembers(A.playerId, [A, B]);
     const e = buildBatteryStart(s, 0, zero);

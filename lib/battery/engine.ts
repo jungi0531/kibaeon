@@ -15,6 +15,7 @@
  */
 import type { CharacterId } from "@/lib/characters";
 import { toJamo } from "@/lib/hangul";
+import type { BatteryMapId } from "./maps";
 import { BATTERY_WORDS } from "./words";
 
 export const START_BATTERY = 5;
@@ -101,6 +102,8 @@ export interface ActionRecord {
 export interface BatteryGame {
   /** 판 번호(같은 방에서 다시 할 때마다 +1) */
   game: number;
+  /** 이 판의 아레나 배경 맵(방장이 시작 때 고른다) */
+  mapId: BatteryMapId;
   hostId: string;
   /** 경기 시작 시각(방장 시계). 방전은 이 시각부터 센다 */
   startAt: number;
@@ -237,12 +240,15 @@ export const createBatteryGame = ({
   startAt,
   roster,
   rng,
+  mapId = "desk",
 }: {
   game: number;
   hostId: string;
   startAt: number;
   roster: readonly RosterEntry[];
   rng: Rng;
+  /** 아레나 배경 맵. 없으면 기본 맵(desk) */
+  mapId?: BatteryMapId;
 }): BatteryGame => {
   const used = new Set<string>();
   const initials = new Set<string>();
@@ -270,6 +276,7 @@ export const createBatteryGame = ({
   return {
     game,
     hostId,
+    mapId,
     startAt,
     version: 0,
     drains: 0,

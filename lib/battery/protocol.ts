@@ -31,6 +31,7 @@ import {
   type RecentPickup,
   type SlotId,
 } from "./engine";
+import { DEFAULT_BATTERY_MAP, isBatteryMapId } from "./maps";
 import type { IntentTarget } from "./intent";
 import { isBatteryWord } from "./words";
 
@@ -176,6 +177,7 @@ export const parseBatteryGame = (v: unknown): BatteryGame | null => {
   return {
     game: v.game,
     hostId: v.hostId,
+    mapId: isBatteryMapId(v.mapId) ? v.mapId : DEFAULT_BATTERY_MAP,
     startAt: v.startAt,
     version: v.version,
     drains: v.drains,

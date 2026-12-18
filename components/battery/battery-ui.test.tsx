@@ -212,6 +212,24 @@ describe("아레나(게임 무대)", () => {
     expect(new Set(tags.map((t) => attr(t, "data-player")))).toEqual(new Set([A, B, C, D].map((m) => m.playerId)));
   });
 
+  it("아레나 배경은 판의 맵 이미지이고, 가운데 점선 원(타원)은 없다", () => {
+    const g = four();
+    const html = renderToStaticMarkup(<BatteryPlay room={roomOf4(B.playerId, { ...g, mapId: "picnic" })} now={START + 1_000} />);
+    const img = html.match(/<img[^>]*data-testid="battery-map"[^>]*>/)?.[0] ?? "";
+    expect(img).toContain('src="/images/battery/map-picnic.webp"');
+    expect(img).toContain('aria-hidden="true"');
+    expect(img).toContain("object-cover");
+    expect(html).toContain('data-map="picnic"');
+    // 점선 원은 없고, 좌석 그림자(실선 타원)만 남는다
+    expect(html).not.toMatch(/<ellipse[^>]*stroke-dasharray/);
+    expect(html).not.toContain('stroke-dasharray="7 6"');
+    // mapId 가 없는 예전 상태는 기본 맵
+    const legacy: Partial<BatteryGame> = { ...g };
+    delete legacy.mapId;
+    const old = renderToStaticMarkup(<BatteryPlay room={roomOf4(B.playerId, legacy as BatteryGame)} now={START + 1_000} />);
+    expect(old).toContain('src="/images/battery/map-desk.webp"');
+  });
+
   it("4인 모바일 좌표: 나는 (50,84), 상대 3명은 입장 순으로 (18,27)(50,27)(82,27)", () => {
     const html = renderToStaticMarkup(<BatteryPlay room={roomOf4(B.playerId, four())} now={START + 1_000} />);
     const pos = new Map(actorTags(html).map((t) => [attr(t, "data-player"), `${attr(t, "data-x")},${attr(t, "data-y")}`]));

@@ -36,6 +36,16 @@ describe("판 상태 검증(parseBatteryGame)", () => {
     expect(parseBatteryGame(wire(r.game))).toEqual(r.game);
   });
 
+  it("맵(mapId): 있으면 그대로, 없으면(예전 판) desk, 모르는 값도 desk", () => {
+    const g = make();
+    expect(parseBatteryGame(wire({ ...g, mapId: "picnic" }))?.mapId).toBe("picnic");
+    const { mapId: _drop, ...old } = g;
+    void _drop;
+    expect(parseBatteryGame(wire(old))?.mapId).toBe("desk");
+    expect(parseBatteryGame(wire({ ...g, mapId: "castle" }))?.mapId).toBe("desk");
+    expect(parseBatteryGame(wire({ ...g, mapId: 7 }))?.mapId).toBe("desk");
+  });
+
   it("칸 수 범위·인원·단어 목록 밖·중복 단어는 거절", () => {
     const g = make();
     expect(parseBatteryGame({ ...g, players: g.players.map((p) => ({ ...p, battery: 11 })) })).toBeNull();
