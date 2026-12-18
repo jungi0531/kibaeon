@@ -12,13 +12,23 @@ import {
   type PresenceMeta,
 } from "@/lib/duel/protocol";
 import { createEmitter } from "./emitter";
+import { createSupabaseLobby } from "./supabase-lobby";
 import type { ConnectionStatus, RealtimeAdapter, RealtimeRoom } from "./types";
 
 export interface SupabaseAdapterOptions {
   now?: () => number;
   /** 첫 presence 상태가 오지 않을 때 기다리는 최대 시간 */
   settleMs?: number;
+  /** 로비 presence key 생성(기본: 무작위) */
+  lobbyKey?: () => string;
+  /** 로비 채널을 마지막 사용처가 떠난 뒤 지우기까지 기다리는 시간 */
+  lobbyIdleMs?: number;
 }
+
+const randomKey = (): string =>
+  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `lobby-${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
 
 /** presenceState() → 검증된 접속자 목록 */
 export const presenceMembers = (state: Record<string, unknown[]>): PresenceMeta[] =>
@@ -31,8 +41,15 @@ export const createSupabaseAdapter = (supabase: SupabaseClient, options: Supabas
   const now = options.now ?? (() => Date.now());
   const settleMs = options.settleMs ?? 1500;
 
+  const lobby = createSupabaseLobby(supabase, {
+    now,
+    key: options.lobbyKey ?? randomKey,
+    idleMs: options.lobbyIdleMs ?? 5000,
+  });
+
   return {
     mode: "supabase",
+    lobby,
     join(roomCode, initial): RealtimeRoom {
       const presence = createEmitter<PresenceMeta[]>();
       const events = createEmitter<DuelEvent>();

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { buttonClass, textFieldClass } from "@/components/ui";
+import { Keycap } from "@/components/paper/keycap";
+import { textFieldClass } from "@/components/ui";
 import { NICKNAME_MAX, normalizeNickname } from "@/lib/duel/identity";
 
 export function NicknameForm({
@@ -9,11 +10,14 @@ export function NicknameForm({
   submitLabel,
   onSubmit,
   children,
+  beforeSubmit,
 }: {
   initial?: string;
   submitLabel: string;
   onSubmit: (nickname: string) => void;
   children?: ReactNode;
+  /** 제출 버튼 위에 넣을 것(예: 로비 공개 체크박스) */
+  beforeSubmit?: ReactNode;
 }) {
   const [value, setValue] = useState(initial);
   const nickname = normalizeNickname(value);
@@ -27,7 +31,7 @@ export function NicknameForm({
       }}
     >
       <label className="flex flex-col gap-2">
-        <span className="text-sm font-medium">닉네임</span>
+        <span className="text-sm">닉네임</span>
         <input
           value={value}
           onChange={(e) => setValue(e.target.value)}
@@ -38,9 +42,10 @@ export function NicknameForm({
           className={textFieldClass}
         />
       </label>
-      <button type="submit" disabled={!nickname} className={buttonClass("primary")}>
+      {beforeSubmit}
+      <Keycap type="submit" variant="primary" size="lg" disabled={!nickname} className="w-full">
         {submitLabel}
-      </button>
+      </Keycap>
       {children}
     </form>
   );

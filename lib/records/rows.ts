@@ -5,10 +5,12 @@
 import { canSaveRecords, type AuthState } from "@/lib/auth/state";
 import { NICKNAME_MAX } from "@/lib/duel/identity";
 import type { MatchResultRow } from "@/lib/duel/records";
-import { matchResultRow } from "@/lib/duel/view";
-import { outcome, type DuelState } from "@/lib/duel/machine";
+import { lastRound, matchResultRow } from "@/lib/duel/view";
+import type { DuelState } from "@/lib/duel/machine";
+import type { RoundRecord } from "@/lib/duel/series";
 import { isValidRoomCode } from "@/lib/duel/room-code";
 import type { PracticeResult } from "@/lib/practice";
+import { isPlausibleResult } from "./plausible";
 
 export type RecordMode = "practice" | "duel";
 export type RecordOutcome = "win" | "lose" | "draw";
@@ -28,7 +30,7 @@ export interface RecordInsert {
   won: boolean | null;
 }
 
-export const LIMITS = { wpm: 5000, accuracy: 100, timeMs: 3_600_000 } as const;
+export const LIMITS = { wpm: 1200, accuracy: 100, timeMs: 3_600_000 } as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const intIn = (v: unknown, max: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max;
@@ -55,6 +57,7 @@ export const validateRecordInsert = (row: unknown): RecordInsert | null => {
   if (typeof row.nickname !== "string" || row.nickname.length < 1 || Array.from(row.nickname).length > NICKNAME_MAX) return null;
   if (row.sentence_id !== null && !(intIn(row.sentence_id, 100_000) && row.sentence_id > 0)) return null;
   if (!statsShapeOk(row) || !modeShapeOk(row)) return null;
+  if (!isPlausibleResult(typeof row.wpm === "number" ? row.wpm : null, typeof row.time_ms === "number" ? row.time_ms : null)) return null;
   return pickColumns(row);
 };
 
@@ -98,14 +101,15 @@ export const practiceRecordRow = (args: {
     won: null,
   } satisfies RecordInsert);
 
-const myOutcome = (state: DuelState): { outcome: RecordOutcome; byForfeit: boolean } | null => {
-  const result = outcome(state);
-  if (result.kind === "draw") return { outcome: "draw", byForfeit: false };
-  if (result.kind === "none") return null;
-  return result.winnerId === state.meId ? { outcome: "win", byForfeit: result.byForfeit } : { outcome: "lose", byForfeit: false };
+const myOutcome = (round: RoundRecord, meId: string): { outcome: RecordOutcome; byForfeit: boolean } => {
+  if (round.winnerId === null) return { outcome: "draw", byForfeit: false };
+  return round.winnerId === meId ? { outcome: "win", byForfeit: round.byForfeit } : { outcome: "lose", byForfeit: false };
 };
 
-/** 경기가 끝났을 때 내 대결 기록. 못 끝내고 진 경기도 패배로 남긴다 */
+/**
+ * 판이 끝났을 때 내 대결 기록(시리즈의 판마다 한 행, 예전과 같은 모양). 못 끝내고 진 판도 패배로 남긴다.
+ * 시리즈 승패는 아직 저장하지 않는다(docs/plan.md).
+ */
 export const duelRecordRow = (args: {
   state: DuelState;
   roomCode: string;
@@ -113,16 +117,16 @@ export const duelRecordRow = (args: {
   userId: string;
 }): RecordInsert | null => {
   const { state } = args;
-  if (state.phase !== "finished" || !state.roster.some((r) => r.playerId === state.meId)) return null;
-  const mine = myOutcome(state);
-  if (!mine) return null;
-  const stats = state.results[state.meId];
+  const round = lastRound(state);
+  if (!round || !state.roster.some((r) => r.playerId === state.meId)) return null;
+  const mine = myOutcome(round, state.meId);
+  const stats = round.results[state.meId];
   return validateRecordInsert({
     user_id: args.userId,
     mode: "duel",
     nickname: args.nickname,
     room_code: args.roomCode,
-    sentence_id: state.sentenceId,
+    sentence_id: round.sentenceId,
     wpm: stats?.wpm ?? null,
     accuracy: stats?.accuracy ?? null,
     time_ms: stats?.timeMs ?? null,

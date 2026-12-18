@@ -99,6 +99,28 @@ describe("duelRecordRow", () => {
   it("경기 중이면 null", () => {
     expect(duelRecordRow({ state: playing(), roomCode: "K7P2QX", nickname: "가나", userId: USER })).toBeNull();
   });
+
+  it("시리즈의 판마다 그 판의 행(문장·승패), 다음 판이 진행 중이면 null", () => {
+    const one = run(playing(), fin(A.playerId, 5000), fin(B.playerId, 6000));
+    expect(one.phase).toBe("between");
+    const second = run(
+      one,
+      { type: "event", event: { type: "start", playerId: A.playerId, round: 1, sentenceId: 9, startAt: 30_000 }, now: 27_000 },
+      { type: "tick", now: 30_000 },
+    );
+    expect(duelRecordRow({ state: second, roomCode: "K7P2QX", nickname: "가나", userId: USER })).toBeNull();
+    const done = run(
+      second,
+      { type: "event", event: { type: "finish", playerId: B.playerId, round: 1, wpm: 330, accuracy: 97, timeMs: 4000 }, now: 34_000 },
+      { type: "event", event: { type: "finish", playerId: A.playerId, round: 1, wpm: 300, accuracy: 90, timeMs: 4500 }, now: 34_500 },
+    );
+    expect(duelRecordRow({ state: done, roomCode: "K7P2QX", nickname: "가나", userId: USER })).toMatchObject({
+      sentence_id: 9,
+      time_ms: 4500,
+      outcome: "lose",
+      won: false,
+    });
+  });
 });
 
 describe("validateRecordInsert", () => {
@@ -122,8 +144,8 @@ describe("validateRecordInsert", () => {
   });
 
   it("경계값", () => {
-    expect(validateRecordInsert({ ...ok, wpm: 5000, time_ms: 3_600_000, accuracy: 0 })).not.toBeNull();
-    expect(validateRecordInsert({ ...ok, wpm: 5001 })).toBeNull();
+    expect(validateRecordInsert({ ...ok, wpm: 1200, time_ms: 3_600_000, accuracy: 0 })).not.toBeNull();
+    expect(validateRecordInsert({ ...ok, wpm: 1201, time_ms: 3000 })).toBeNull();
     expect(validateRecordInsert({ ...ok, accuracy: 101 })).toBeNull();
     expect(validateRecordInsert({ ...ok, time_ms: -1 })).toBeNull();
     expect(validateRecordInsert({ ...ok, wpm: 1.5 })).toBeNull();
@@ -171,7 +193,7 @@ describe("validateRecordInsert", () => {
 
 describe("duelRowToSave (누구의 기록으로 저장할지)", () => {
   const finished = () => run(playing(), fin(A.playerId, 5000), fin(B.playerId, 6000));
-  const member = { status: "signedIn", userId: USER, email: null, nickname: "가나", preview: false } as const;
+  const member = { status: "signedIn", userId: USER, nickname: "가나", preview: false, profileKnown: true } as const;
 
   it("로그인: 회원 기록(user_id 포함)", () => {
     const out = duelRowToSave({ state: finished(), roomCode: "K7P2QX", nickname: "가나", auth: member });
@@ -193,8 +215,24 @@ describe("duelRowToSave (누구의 기록으로 저장할지)", () => {
     expect(duelRowToSave({ state: finished(), roomCode: "K7P2QX", nickname: "가나", auth: { ...member, preview: true } })).toBeNull();
   });
 
+  it("로그인했지만 닉네임을 안 정했으면 회원 기록도 게스트 기록도 저장하지 않는다", () => {
+    expect(duelRowToSave({ state: finished(), roomCode: "K7P2QX", nickname: "가나", auth: { ...member, nickname: null } })).toBeNull();
+  });
+
   it("경기 중이면 아무것도 저장하지 않는다", () => {
     expect(duelRowToSave({ state: playing(), roomCode: "K7P2QX", nickname: "가나", auth: member })).toBeNull();
     expect(duelRowToSave({ state: playing(), roomCode: "K7P2QX", nickname: "가나", auth: { status: "signedOut" } })).toBeNull();
+  });
+});
+
+describe("비현실적인 결과는 저장하지 않는다", () => {
+  it("1400타/분(2.2초) 연습 결과는 저장 행을 만들지 않는다", () => {
+    expect(practiceRecordRow({ userId: USER, nickname: "가나", sentenceId: 34, result: { wpm: 1400, accuracy: 100, timeMs: 2186 } })).toBeNull();
+  });
+  it("1초보다 짧은 기록은 저장하지 않는다", () => {
+    expect(practiceRecordRow({ userId: USER, nickname: "가나", sentenceId: 3, result: { wpm: 500, accuracy: 100, timeMs: 800 } })).toBeNull();
+  });
+  it("빠른 정상 기록(800타/분)은 저장한다", () => {
+    expect(practiceRecordRow({ userId: USER, nickname: "가나", sentenceId: 3, result: { wpm: 800, accuracy: 100, timeMs: 4000 } })).not.toBeNull();
   });
 });

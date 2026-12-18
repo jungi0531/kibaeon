@@ -32,6 +32,15 @@ export const parseSoundSettings = (raw: string | null): SoundSettings => {
 export const toggledPack = (settings: SoundSettings): string =>
   settings.pack === OFF ? DEFAULT_SOUND_SETTINGS.pack : OFF;
 
+/** 음량 → 0~100 정수(슬라이더 값) */
+export const volumePercent = (settings: SoundSettings): number => Math.round(settings.volume * 100);
+
+/** 슬라이더 값 → 새 설정. 0~100으로 자르고, 숫자가 아니면 그대로 */
+export const withVolumePercent = (settings: SoundSettings, percent: number): SoundSettings => {
+  if (!Number.isFinite(percent)) return settings;
+  return { ...settings, volume: Math.min(100, Math.max(0, percent)) / 100 };
+};
+
 // --- 브라우저 저장소 (useSyncExternalStore 용) ---
 
 const listeners = new Set<() => void>();

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DuelEvent, PresenceMeta } from "@/lib/duel/protocol";
 import { createDemoAdapter, pruneStale } from "./demo";
 import type { RealtimeRoom } from "./types";
@@ -25,13 +25,14 @@ describe("데모 어댑터 (BroadcastChannel)", () => {
   it("두 연결이 서로를 presence 로 보고 이벤트를 주고받는다", async () => {
     const a = join("DEMO01", meta("pa", 1));
     const b = join("DEMO01", meta("pb", 2));
-    await wait(60);
-    expect(a.seen.members.at(-1)).toEqual(["pa", "pb"]);
-    expect(b.seen.members.at(-1)).toEqual(["pa", "pb"]);
+    // 전체 테스트를 병렬로 돌리면 타이머가 늦을 수 있어 고정 대기 대신 조건을 기다린다
+    await vi.waitFor(() => {
+      expect(a.seen.members.at(-1)).toEqual(["pa", "pb"]);
+      expect(b.seen.members.at(-1)).toEqual(["pa", "pb"]);
+    });
 
     a.room.send({ type: "ready", playerId: "pa", round: 0, ready: true });
-    await wait(20);
-    expect(b.seen.events).toEqual([{ type: "ready", playerId: "pa", round: 0, ready: true }]);
+    await vi.waitFor(() => expect(b.seen.events).toEqual([{ type: "ready", playerId: "pa", round: 0, ready: true }]));
     expect(a.seen.events).toEqual([]); // 내가 보낸 건 나에게 오지 않음
   });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { OFF, SOUND_PACKS, getSoundPack } from "./packs";
-import { DEFAULT_SOUND_SETTINGS, getSoundSettings, parseSoundSettings, toggledPack } from "./settings";
+import { DEFAULT_SOUND_SETTINGS, getSoundSettings, parseSoundSettings, toggledPack, volumePercent, withVolumePercent } from "./settings";
 
 describe("사운드팩", () => {
   it("retro 팩이 있고 id·label·play 를 갖는다", () => {
@@ -51,5 +51,30 @@ describe("toggledPack", () => {
   it("켜짐 ↔ 꺼짐", () => {
     expect(toggledPack({ pack: "retro", volume: 0.3 })).toBe(OFF);
     expect(toggledPack({ pack: OFF, volume: 0.3 })).toBe(DEFAULT_SOUND_SETTINGS.pack);
+  });
+});
+
+describe("음량 (설정 창 슬라이더: 0~100%)", () => {
+  const base = { pack: DEFAULT_SOUND_SETTINGS.pack, volume: 0.3 };
+
+  it("설정 → 퍼센트(반올림)", () => {
+    expect(volumePercent(base)).toBe(30);
+    expect(volumePercent({ ...base, volume: 0 })).toBe(0);
+    expect(volumePercent({ ...base, volume: 1 })).toBe(100);
+    expect(volumePercent({ ...base, volume: 0.336 })).toBe(34);
+  });
+
+  it("퍼센트 → 설정(팩은 그대로, 0~100으로 자름)", () => {
+    expect(withVolumePercent(base, 55)).toEqual({ pack: base.pack, volume: 0.55 });
+    expect(withVolumePercent(base, 0)).toEqual({ pack: base.pack, volume: 0 });
+    expect(withVolumePercent(base, 100)).toEqual({ pack: base.pack, volume: 1 });
+    expect(withVolumePercent(base, 150).volume).toBe(1);
+    expect(withVolumePercent(base, -5).volume).toBe(0);
+    expect(withVolumePercent({ pack: OFF, volume: 0.3 }, 70)).toEqual({ pack: OFF, volume: 0.7 });
+  });
+
+  it("숫자가 아니면(빈 슬라이더 값 등) 그대로", () => {
+    expect(withVolumePercent(base, Number.NaN)).toBe(base);
+    expect(withVolumePercent(base, Number.POSITIVE_INFINITY)).toBe(base);
   });
 });

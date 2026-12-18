@@ -10,6 +10,7 @@ import {
   type DuelEvent,
   type PresenceMeta,
 } from "@/lib/duel/protocol";
+import { createDemoLobby } from "./demo-lobby";
 import { createEmitter } from "./emitter";
 import type { ConnectionStatus, LocalPresence, RealtimeAdapter, RealtimeRoom } from "./types";
 
@@ -46,6 +47,7 @@ export const createDemoAdapter = (options: DemoOptions = {}): RealtimeAdapter =>
 
   return {
     mode: "demo",
+    lobby: () => createDemoLobby({ heartbeatMs, timeoutMs, settleMs, now }),
     join(roomCode, initial): RealtimeRoom {
       const channel = new BroadcastChannel(`kibaeon:room:${roomCode}`);
       const presence = createEmitter<PresenceMeta[]>();

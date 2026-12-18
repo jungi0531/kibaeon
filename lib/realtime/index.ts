@@ -3,7 +3,7 @@ import { createDemoAdapter } from "./demo";
 import { createSupabaseAdapter } from "./supabase";
 import type { RealtimeAdapter } from "./types";
 
-export type { ConnectionStatus, LocalPresence, RealtimeAdapter, RealtimeMode, RealtimeRoom } from "./types";
+export type { ConnectionStatus, LobbyChannel, LocalPresence, RealtimeAdapter, RealtimeMode, RealtimeRoom } from "./types";
 
 let adapter: RealtimeAdapter | null = null;
 

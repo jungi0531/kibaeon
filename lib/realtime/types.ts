@@ -1,4 +1,5 @@
 import type { DuelEvent, PresenceMeta } from "@/lib/duel/protocol";
+import type { LobbyEntry } from "@/lib/lobby/listing";
 
 export type RealtimeMode = "supabase" | "demo";
 export type ConnectionStatus = "connecting" | "connected" | "reconnecting" | "closed";
@@ -19,7 +20,17 @@ export interface RealtimeRoom {
   leave: () => Promise<void>;
 }
 
+/** 로비(공개 방 목록) 연결. 방을 만든 사람은 advertise 로 자기 방을 알리고, 누구나 목록을 받는다 */
+export interface LobbyChannel {
+  /** 내 방 알리기(null 이면 내리기). 연결 전에 부르면 연결된 뒤 알린다 */
+  advertise: (entry: LobbyEntry | null) => void;
+  /** 방 목록이 바뀔 때마다(검증·정리·정렬된 값, 내 방 포함) */
+  onEntries: (listener: (entries: LobbyEntry[]) => void) => () => void;
+  leave: () => Promise<void>;
+}
+
 export interface RealtimeAdapter {
   mode: RealtimeMode;
   join: (roomCode: string, me: LocalPresence) => RealtimeRoom;
+  lobby: () => LobbyChannel;
 }

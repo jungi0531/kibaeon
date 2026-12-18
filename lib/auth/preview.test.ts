@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { summarize } from "@/lib/records/stats";
+import { isValidProfileNickname } from "./profile-nickname";
 import { PREVIEW_PROFILE, isPreviewEnabled, previewRecords, withPreview } from "./preview";
 
 describe("isPreviewEnabled (스크린샷용 가짜 로그인)", () => {
@@ -22,8 +23,8 @@ describe("isPreviewEnabled (스크린샷용 가짜 로그인)", () => {
 
 describe("미리보기 데이터", () => {
   it("닉네임 규칙을 지키는 프로필", () => {
-    expect(PREVIEW_PROFILE.nickname.length).toBeGreaterThan(0);
-    expect(PREVIEW_PROFILE.nickname.length).toBeLessThanOrEqual(12);
+    expect(isValidProfileNickname(PREVIEW_PROFILE.nickname)).toBe(true);
+    expect(Object.keys(PREVIEW_PROFILE)).not.toContain("email");
   });
 
   it("20개 이상, 승·패·무·부전승·미완주가 모두 섞여 있다", () => {
