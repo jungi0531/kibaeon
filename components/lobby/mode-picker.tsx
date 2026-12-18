@@ -6,7 +6,7 @@ export type RoomMode = "duel" | "battery";
 
 export const ROOM_MODES: readonly { id: RoomMode; label: string; detail: string }[] = [
   { id: "duel", label: "맞대결", detail: "3판 2선승 · 2명" },
-  { id: "battery", label: "배터리 쟁탈전", detail: "실시간 파티전 · 2~4명" },
+  { id: "battery", label: "배터리 쟁탈전", detail: "파티전 · 2~4명" },
 ];
 
 /** 코드로 참가할 때 모드에 맞는 방 주소 */
@@ -36,7 +36,7 @@ export function ModePicker({
               key={m.id}
               data-testid={`mode-${m.id}`}
               data-checked={checked || undefined}
-              className={`flex cursor-pointer flex-col items-center gap-0.5 rounded-lg border-2 px-2 py-2.5 text-center transition-colors select-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-fg sm:items-start sm:px-3 sm:text-left lg:gap-1 lg:px-4 lg:py-3 ${
+              className={`flex cursor-pointer flex-col items-center gap-0.5 min-w-0 rounded-lg border-2 px-2.5 py-2.5 text-center transition-colors select-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-fg sm:items-start sm:px-3 sm:text-left lg:gap-1 lg:px-4 lg:py-3 ${
                 checked ? "border-fg bg-surface shadow-[0_2px_0_var(--color-fg)]" : "border-border bg-bg/60 text-muted hover:border-muted"
               }`}
             >
@@ -49,7 +49,7 @@ export function ModePicker({
                 className="sr-only"
               />
               <span className="flex items-center gap-1.5">
-                <Icon className={`h-4 w-4 shrink-0 lg:h-5 lg:w-5 ${checked ? "text-accent" : ""}`} />
+                <Icon className={`hidden h-4 w-4 shrink-0 sm:block lg:h-5 lg:w-5 ${checked ? "text-accent" : ""}`} />
                 <span className={`font-hand text-lg leading-tight font-bold whitespace-nowrap lg:text-2xl ${checked ? "text-fg" : ""}`}>{m.label}</span>
                 {/* 고른 표시: 데스크톱은 이름 오른쪽 점, 모바일은 카드 테두리·그림자로만 */}
                 <span
@@ -57,7 +57,7 @@ export function ModePicker({
                   className={`ml-1 hidden h-3.5 w-3.5 rounded-full border-2 sm:inline-block ${checked ? "border-fg bg-accent" : "border-border bg-transparent"}`}
                 />
               </span>
-              <span className="text-xs whitespace-nowrap lg:text-sm">{m.detail}</span>
+              <span className="text-[11px] whitespace-nowrap sm:text-xs lg:text-sm">{m.detail}</span>
             </label>
           );
         })}

@@ -27,3 +27,31 @@ describe("방 모드 선택", () => {
     expect(joinPathFor("battery", "K7P2QX")).toBe("/battery/K7P2QX");
   });
 });
+
+describe("모바일 좁은 화면(360·390px) 모드 카드 여백", () => {
+  const html = renderToStaticMarkup(<ModePicker value="duel" onChange={() => {}} name="t" />);
+  const labels = html.match(/<label[^>]*>/g) ?? [];
+
+  it("배터리 설명은 짧게 '파티전 · 2~4명'", () => {
+    expect(ROOM_MODES[1].detail).toBe("파티전 · 2~4명");
+    expect(html).not.toContain("실시간 파티전");
+  });
+
+  it("카드는 min-w-0, 좌우 여백 px-2.5(sm 이상 px-3)", () => {
+    expect(labels).toHaveLength(2);
+    for (const l of labels) {
+      expect(l).toContain("min-w-0");
+      expect(l).toContain("px-2.5");
+      expect(l).toContain("sm:px-3");
+    }
+  });
+
+  it("설명 문구는 모바일 11px, sm 이상 12px, 한 줄", () => {
+    const details = html.match(/<span class="[^"]*text-\[11px\][^"]*">[^<]*<\/span>/g) ?? [];
+    expect(details).toHaveLength(2);
+    for (const d of details) {
+      expect(d).toContain("sm:text-xs");
+      expect(d).toContain("whitespace-nowrap");
+    }
+  });
+});
