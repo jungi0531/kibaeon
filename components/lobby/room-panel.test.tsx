@@ -6,19 +6,10 @@ import { RoomPanel } from "./room-panel";
 describe("로비 방 패널", () => {
   const html = renderToStaticMarkup(<RoomPanel />);
 
-  it("기존 키캡 세 개(방 만들기·코드로 입장·혼자 연습)는 그대로", () => {
+  it("멀티플레이 키캡 두 개(방 만들기·방 참가)", () => {
     expect(html).toContain("방 만들기");
-    expect(html).toContain("코드로 입장");
-    expect(html).toContain('href="/practice"');
-    expect(html).toMatch(/grid grid-cols-3/);
-  });
-
-  it("배터리 쟁탈전(2~4명) 키캡이 /battery 로 간다(번개 아이콘, 식별자)", () => {
-    const link = html.match(/<a[^>]*data-testid="lobby-battery"[^>]*>[\s\S]*?<\/a>/)?.[0] ?? "";
-    expect(link).toContain('href="/battery"');
-    expect(link).toContain("배터리 쟁탈전 (2~4명)");
-    expect(link).toContain("<svg");
-    expect(link).toContain("w-full");
+    expect(html).toContain("방 참가");
+    expect(html).toMatch(/grid grid-cols-2/);
   });
 });
 

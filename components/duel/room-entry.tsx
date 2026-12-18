@@ -95,7 +95,7 @@ export function CreateRoomForm() {
   );
 }
 
-export function CodeJoinForm({ autoFocus = false }: { autoFocus?: boolean }) {
+export function CodeJoinForm({ autoFocus = false, pathFor = (code) => `/duel/${code}` }: { autoFocus?: boolean; /** 코드 → 방 주소(기본: 맞대결 방) */ pathFor?: (code: string) => string }) {
   const router = useRouter();
   const [code, setCode] = useState("");
   const normalized = normalizeRoomCode(code);
@@ -106,7 +106,7 @@ export function CodeJoinForm({ autoFocus = false }: { autoFocus?: boolean }) {
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (valid) router.push(`/duel/${normalized}`);
+        if (valid) router.push(pathFor(normalized));
       }}
     >
       <label className="flex flex-col gap-2">
