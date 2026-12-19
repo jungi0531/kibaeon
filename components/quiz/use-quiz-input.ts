@@ -45,6 +45,8 @@ export function useQuizInput({
 
   useEffect(() => {
     keyRef.current = inputKey;
+    // 새 단계의 첫 글자가 직전 제출 글의 마지막 글자와 같아도 잔여 commit 으로 삼키지 않게 비운다
+    submittedRef.current = null;
     // 단계 전환 시 포커스 유지(모바일 가상 키보드 닫힘 방지)
     inputRef.current?.focus();
   }, [inputKey]);

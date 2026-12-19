@@ -258,7 +258,7 @@ describe("경기 화면 혼자 판·관전", () => {
 });
 
 import { QuizPackPicker } from "./quiz-pack-picker";
-import { RevealSkipButton } from "./play";
+import { QuizSubmitButton, RevealSkipButton } from "./play";
 import { submitAnswer } from "@/lib/quiz/engine";
 
 describe("사자성어 팩 고르기", () => {
@@ -455,5 +455,16 @@ describe("혼자 판 정답 공개 넘기기·따라 치기", () => {
     expect(skipped).toBe(1);
     expect(el.props["data-testid"]).toBe("quiz-reveal-skip");
     expect(el.props.type).toBe("button");
+  });
+
+  it("제출 버튼도 누를 때 포커스를 뺏지 않는다(모바일 가상 키보드 유지)", () => {
+    const el = QuizSubmitButton();
+    let prevented = 0;
+    const ev = { preventDefault: () => (prevented += 1) };
+    el.props.onPointerDown(ev);
+    el.props.onMouseDown(ev);
+    expect(prevented).toBe(2);
+    expect(el.props["data-testid"]).toBe("quiz-submit");
+    expect(el.props.type).toBe("submit");
   });
 });

@@ -295,15 +295,7 @@ export function QuizPlay({ room, now }: { room: QuizRoom; now: number }) {
             placeholder={inputPlaceholder(inputMode, game.phase)}
             className={textFieldBase + " min-w-0 flex-1 font-sans text-plain-base sm:text-plain-lg"}
           />
-          <Keycap
-            type="submit"
-            variant="primary"
-            size="md"
-            data-testid="quiz-submit"
-            className="shrink-0 px-4 sm:px-6"
-          >
-            제출
-          </Keycap>
+          <QuizSubmitButton />
         </form>
       )}
     </div>
@@ -319,6 +311,23 @@ function inputPlaceholder(mode: QuizInputMode, phase: string): string {
 
 /** 누를 때 기본 동작(포커스 이동)을 막아 입력창 포커스·모바일 가상 키보드를 지킨다 */
 const keepInputFocus = (e: { preventDefault: () => void }) => e.preventDefault();
+
+/** 입력 폼 제출 키캡. 탭해도 입력창 포커스를 지켜 모바일 가상 키보드가 닫히지 않게 한다 */
+export function QuizSubmitButton() {
+  return (
+    <Keycap
+      type="submit"
+      variant="primary"
+      size="md"
+      data-testid="quiz-submit"
+      onPointerDown={keepInputFocus}
+      onMouseDown={keepInputFocus}
+      className="shrink-0 px-4 sm:px-6"
+    >
+      제출
+    </Keycap>
+  );
+}
 
 /**
  * 혼자 판 정답 공개 넘기기 버튼(다음 / 그냥 넘어가기 / 결과 보기).

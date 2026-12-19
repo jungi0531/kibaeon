@@ -366,7 +366,7 @@ const RAW_IDIOMS: readonly RawIdiom[] = [
   { word: "오합지졸", hanja: "烏合之卒", readings: "까마귀 오/합할 합/갈 지/군사 졸", tier: "kbs", meaning: "까마귀 떼처럼 질서 없이 모인 군사나 무리" },
   { word: "중언부언", hanja: "重言復言", readings: "거듭 중/말씀 언/다시 부/말씀 언", tier: "kbs", meaning: "이미 한 말을 자꾸 되풀이함" },
   { word: "파란만장", hanja: "波瀾萬丈", readings: "물결 파/물결 란/일만 만/길이 장", tier: "kbs", meaning: "일의 진행에 변화와 곡절이 몹시 심함" },
-  { word: "망양보뢰", hanja: "亡羊補牢", readings: "잃을 망/양 양/기울 보/우리 뢰", tier: "kbs", meaning: "양을 잃고 우리를 고치듯 일을 그르친 뒤에 뉘우쳐도 소용없음" },
+  { word: "망양보뢰", hanja: "亡羊補牢", readings: "잃을 망/양 양/기울 보/우리 뢰", tier: "kbs", meaning: "양을 잃고 우리를 고쳐도 늦지 않음. 일이 잘못된 뒤에라도 손쓰면 만회할 수 있음" },
   { word: "견강부회", hanja: "牽强附會", readings: "끌 견/강할 강/붙을 부/모일 회", tier: "kbs", meaning: "이치에 맞지 않는 말을 억지로 끌어다 자기 주장에 맞춤" },
   { word: "금의환향", hanja: "錦衣還鄕", readings: "비단 금/옷 의/돌아올 환/고향 향", tier: "basic", meaning: "출세하여 고향에 영광스럽게 돌아옴" },
   { word: "기고만장", hanja: "氣高萬丈", readings: "기운 기/높을 고/일만 만/길이 장", tier: "basic", meaning: "일이 뜻대로 잘될 때 우쭐하여 뽐내는 기세가 대단함" },

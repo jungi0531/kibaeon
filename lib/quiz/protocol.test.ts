@@ -132,8 +132,10 @@ describe("팩·한자·음훈 직렬화", () => {
     expect(parsed.game.questions[0]).toMatchObject({ hanja: "", eumhun: null });
   });
 
-  it("잘못된 팩·음훈 모양·4점 기록은 버리거나 단어로 대신한다", () => {
-    expect(parseQuizEvent({ type: "state", playerId: "p1", game: { ...withRecord, pack: "zzz" } })).toBeNull();
+  it("모르는 팩은 기본 팩으로, 음훈 모양이 틀리면 단어로 대신하고, 4점 기록은 버린다", () => {
+    const unknownPack = parseQuizEvent({ type: "state", playerId: "p1", game: { ...withRecord, pack: "zzz" } });
+    if (!unknownPack || unknownPack.type !== "state") throw new Error("파싱되어야 함");
+    expect(unknownPack.game.pack).toBe("all");
     const badPoints = { ...withRecord, records: [{ ...withRecord.records[0], points: 4 }] };
     expect(parseQuizEvent({ type: "state", playerId: "p1", game: badPoints })).toBeNull();
     const badEumhun = { ...withRecord, questions: [{ ...withRecord.questions[0], eumhun: [{ hun: 1 }] }] };

@@ -122,7 +122,8 @@ const parseQuestion = (v: unknown): QuizQuestion | null => {
   return { index: v.index, word: v.word, meaning: v.meaning, ...parseIdiomDetails(v, v.word) };
 };
 
-const parsePack = (v: unknown): QuizPack | null => (v === undefined ? DEFAULT_QUIZ_PACK : isQuizPack(v) ? v : null);
+/** 팩: 없거나 모르는 값이면 기본 팩(URL 해석 lib/quiz/config 와 같게). 팩 하나 때문에 상태 전체를 버리지 않는다 */
+const parsePack = (v: unknown): QuizPack => (isQuizPack(v) ? v : DEFAULT_QUIZ_PACK);
 
 const parsePlayer = (v: unknown): QuizPlayer | null => {
   if (!isObj(v)) return null;
@@ -177,7 +178,7 @@ const parseGame = (v: unknown): QuizGame | null => {
   const phase = parsePhase(v.phase);
   const mode = parseMode(v.mode);
   const pack = parsePack(v.pack);
-  if (!phase || !mode || !pack) return null;
+  if (!phase || !mode) return null;
   if (
     !isPosInt(v.game) ||
     !isPosInt(v.version) ||

@@ -135,6 +135,12 @@ describe("공용 사자성어·뜻 데이터", () => {
     }
   });
 
+  it("망양보뢰는 '늦지 않음·만회'의 긍정 뜻(사후약방문과 반대)", () => {
+    const meaning = idiomMeaning("망양보뢰");
+    expect(meaning).toMatch(/늦지 않|만회/);
+    expect(meaning).not.toContain("소용없");
+  });
+
   it("단어 중복 없음, 한자 표기 중복 없음", () => {
     expect(new Set(IDIOM_WORDS).size).toBe(IDIOM_WORDS.length);
     expect(new Set(IDIOMS.map((e) => e.hanja)).size).toBe(IDIOMS.length);
