@@ -1,12 +1,13 @@
 "use client";
 
 import { DailyEntryCard } from "@/components/daily/daily-entry-card";
+import { WallEntryCard } from "@/components/wall/wall-entry-card";
 import { CharacterPanel } from "./character-panel";
 import { RoomPanel } from "./room-panel";
 
 /**
- * 온라인 게임 로비: 왼쪽 내 캐릭터 + 오늘의 필사, 오른쪽 방 목록.
- * 모바일은 위아래로: 캐릭터 → 방 → 오늘의 필사(방 만들기·참가가 먼저 보이게). 왼쪽 묶음은 모바일에서 display: contents.
+ * 온라인 게임 로비: 왼쪽 내 캐릭터 + 오늘의 필사 + 벽 뚫기, 오른쪽 방 목록.
+ * 모바일은 위아래로: 캐릭터 → 방 → 오늘의 필사 → 벽 뚫기(방 만들기·참가가 먼저 보이게). 왼쪽 묶음은 모바일에서 display: contents.
  */
 export function LobbyClient() {
   return (
@@ -18,6 +19,9 @@ export function LobbyClient() {
         </div>
         <div className="order-3 lg:order-none">
           <DailyEntryCard />
+        </div>
+        <div className="order-4 lg:order-none">
+          <WallEntryCard />
         </div>
       </div>
       <div className="order-2 min-w-0 lg:order-none">

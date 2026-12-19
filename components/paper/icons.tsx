@@ -206,3 +206,35 @@ export const QuizIcon = (p: P) => (
     <circle cx="12" cy="16.6" r=".8" fill="currentColor" stroke="none" />
   </Icon>
 );
+
+/** 하트(벽 뚫기 목숨). filled 면 속을 칠한다(색은 currentColor) */
+export const HeartIcon = ({ filled, ...p }: P & { filled?: boolean }) => (
+  <Icon {...p}>
+    <path
+      d="M12 19.6c-3.6-2.5-7.9-5.6-8.1-9.6-.1-2.6 1.8-4.6 4.2-4.6 1.7 0 3 .9 3.9 2.4.9-1.5 2.3-2.5 4-2.4 2.4.1 4.2 2.1 4.1 4.7-.2 3.9-4.5 7-8.1 9.5Z"
+      fill={filled ? "currentColor" : "none"}
+    />
+  </Icon>
+);
+
+export const CheckIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M4.6 12.8c1.6 1.4 3 2.9 4.3 4.6 2.9-4.4 6.2-8.3 10.5-11.6" />
+  </Icon>
+);
+
+export const CrossIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M6 6.2c4.1 3.7 8 7.6 11.8 11.7" />
+    <path d="M17.9 5.9c-4.2 3.8-8.1 7.8-11.8 12" />
+  </Icon>
+);
+
+/** 종이 벽 + 가운데 문 */
+export const WallIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M3.4 5.2c5.8-.3 11.5-.2 17.2.1.2 4.6.2 9.2 0 13.8-5.7.2-11.4.2-17.2-.1-.2-4.6-.2-9.2 0-13.8Z" />
+    <path d="M9.6 19.1c-.1-2.9 0-5.6.1-8.2 1.6-.2 3.2-.2 4.8 0 .1 2.7.1 5.4 0 8.1" />
+    <path d="M3.6 10.1c1.8-.1 3.6 0 5.4.1M15.2 10.2c1.8-.1 3.6-.1 5.3 0M7 5.4l-.1 4.6M17 5.5l.1 4.6" />
+  </Icon>
+);

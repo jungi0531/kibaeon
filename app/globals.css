@@ -514,3 +514,136 @@ body {
     rotate: -8deg;
   }
 }
+
+/* ---------------------------------------------------------------- 벽 뚫기(/wall)
+ * 벽의 원근 이동(translate3d + scale)은 rAF 가 인라인 style 로 직접 바꾼다(components/wall/wall-play.tsx).
+ * 여기에는 이벤트 때 한 번씩 도는 연출만 둔다. 움직임 줄이기 설정이면 위쪽 전역 규칙이 애니메이션을 끈다.
+ * - 통과: 히트스톱 50ms 뒤 고른 문이 양쪽으로 찢어지고(문 조각), 양옆 벽면이 120ms 동안 1.0 → 1.35 로 커지며 화면 밖으로.
+ * - 임박(75%+): 문틀이 danger 색, 바닥 그림자가 짙어진다. 번쩍임 없음.
+ */
+.wall-door {
+  border-color: var(--color-fg);
+  transition: border-color 120ms, opacity 120ms;
+}
+[data-imminent="true"] .wall-door {
+  border-color: var(--color-danger);
+}
+.wall-floor-shadow {
+  background-color: color-mix(in srgb, var(--color-fg) 14%, transparent);
+  transition: background-color 160ms;
+}
+[data-imminent="true"] .wall-floor-shadow {
+  background-color: color-mix(in srgb, var(--color-fg) 30%, transparent);
+}
+.wall-flap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  background-color: var(--color-surface);
+  opacity: 0;
+  pointer-events: none;
+}
+.wall-flap-left {
+  left: 0;
+  border-right: 2px dashed var(--color-muted);
+}
+.wall-flap-right {
+  right: 0;
+  border-left: 2px dashed var(--color-muted);
+}
+.wall-torn .wall-flap-left {
+  animation: wall-flap-left 260ms 50ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+.wall-torn .wall-flap-right {
+  animation: wall-flap-right 260ms 50ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+.wall-burst .wall-side-left {
+  transform-origin: 100% 50%;
+  animation: wall-side-left 120ms 50ms ease-in both;
+}
+.wall-burst .wall-side-right {
+  transform-origin: 0% 50%;
+  animation: wall-side-right 120ms 50ms ease-in both;
+}
+.wall-burst .wall-doors {
+  animation: wall-doors-out 170ms 50ms ease-in both;
+}
+.wall-appear {
+  animation: wall-fade-in 160ms ease-out both;
+}
+.wall-skip-hint {
+  animation: wall-fade-in 140ms 480ms ease-out both;
+}
+.wall-pop {
+  animation: wall-pop 520ms ease-out both;
+}
+@keyframes wall-flap-left {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-80%, 22%, 0) scale(0.7);
+  }
+}
+@keyframes wall-flap-right {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(80%, 22%, 0) scale(0.7);
+  }
+}
+@keyframes wall-side-left {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-60%, 0, 0) scale(1.35);
+  }
+}
+@keyframes wall-side-right {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(60%, 0, 0) scale(1.35);
+  }
+}
+@keyframes wall-doors-out {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(1.35);
+  }
+}
+@keyframes wall-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes wall-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.9);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -22px, 0) scale(1);
+  }
+}
