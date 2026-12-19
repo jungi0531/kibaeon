@@ -2,7 +2,7 @@
  * 오늘의 필사 출석 도장 효과음(Web Audio API): 나무 손잡이 고무 도장을 종이에 "쾅!" 찍는 소리.
  * 소리 끄기(OFF)·볼륨 설정과 연동한다.
  *
- * 샘플 우선: public/sounds/stamp/stamp.wav(CC0 자체 제작, 출처 public/sounds/CREDITS.md)를 받아 디코딩해 두고 그것을 낸다.
+ * 샘플 우선: public/sounds/stamp/stamp.wav(CC0 실제 녹음, 출처 public/sounds/CREDITS.md)를 받아 디코딩해 두고 그것을 낸다.
  *   preloadStampSound() 가 페이지를 열 때(preloadSounds), prepareStampSound() 가 필사 카드 제스처 때 미리 받는다. 아직 없거나 실패하면 아래 합성 소리로 폴백한다.
  * - 마지막 글자 타건음에 묻히지 않게 STAMP_DELAY_SEC(60ms) 뒤에 예약한다("사각 → 쾅!").
  * - 출력은 마스터 버스(헤드룸 + 리미터). 재생이 끝나면 노드를 정리한다.
