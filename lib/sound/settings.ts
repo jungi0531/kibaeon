@@ -39,6 +39,13 @@ export const parseLastPack = (raw: string | null): string => (isRealPack(raw) ? 
 export const rememberablePack = (settings: SoundSettings): string | null =>
   isRealPack(settings.pack) ? settings.pack : null;
 
+/**
+ * 저장할 때 기억해 둘 직전 타건음: 새 설정이 실제 팩이면 그 팩, 끄는 중이면 끄기 직전(prev) 팩.
+ * 직전 팩 기억(LAST_PACK_STORAGE_KEY)이 생기기 전부터 쓰던 사람도 껐다 켜면 쓰던 팩으로 돌아오게 한다.
+ */
+export const lastPackToRemember = (prev: SoundSettings, next: SoundSettings): string | null =>
+  rememberablePack(next) ?? rememberablePack(prev);
+
 /** 토글: 꺼져 있으면 직전 타건음(없으면 기본 팩)으로, 켜져 있으면 끔 */
 export const toggledPack = (settings: SoundSettings, lastPack: string = DEFAULT_SOUND_SETTINGS.pack): string =>
   settings.pack === OFF ? parseLastPack(lastPack) : OFF;
@@ -95,8 +102,8 @@ export const getLastSoundPack = (): string =>
   typeof window === "undefined" ? DEFAULT_SOUND_SETTINGS.pack : parseLastPack(readKey(LAST_PACK_STORAGE_KEY));
 
 export const setSoundSettings = (next: SoundSettings): void => {
+  const remember = lastPackToRemember(getSoundSettings(), next);
   writeKey(STORAGE_KEY, JSON.stringify(next));
-  const remember = rememberablePack(next);
   if (remember) writeKey(LAST_PACK_STORAGE_KEY, remember);
   listeners.forEach((listener) => listener());
 };

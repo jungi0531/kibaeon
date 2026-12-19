@@ -6,6 +6,7 @@ import {
   STORAGE_KEY,
   getLastSoundPack,
   getSoundSettings,
+  lastPackToRemember,
   parseLastPack,
   parseSoundSettings,
   rememberablePack,
@@ -96,6 +97,14 @@ describe("직전 타건음 기억", () => {
     expect(rememberablePack({ pack: "laser", volume: 0.5 })).toBeNull();
   });
 
+  it("lastPackToRemember: 새 설정이 실제 팩이면 그 팩, 끄는 중이면 끄기 직전 팩", () => {
+    expect(lastPackToRemember({ pack: "retro", volume: 0.3 }, { pack: "wood", volume: 0.3 })).toBe("wood");
+    expect(lastPackToRemember({ pack: "cloud", volume: 0.3 }, { pack: OFF, volume: 0.3 })).toBe("cloud");
+    expect(lastPackToRemember({ pack: OFF, volume: 0.3 }, { pack: OFF, volume: 0.3 })).toBeNull();
+    expect(lastPackToRemember({ pack: OFF, volume: 0.3 }, { pack: "water", volume: 0.3 })).toBe("water");
+    expect(lastPackToRemember({ pack: "laser", volume: 0.3 }, { pack: OFF, volume: 0.3 })).toBeNull();
+  });
+
   it("toggleSoundSettings: 음량은 그대로 두고 팩만 끄고 켠다", () => {
     expect(toggleSoundSettings({ pack: "pebble", volume: 0.4 }, "pebble")).toEqual({ pack: OFF, volume: 0.4 });
     expect(toggleSoundSettings({ pack: OFF, volume: 0.4 }, "pebble")).toEqual({ pack: "pebble", volume: 0.4 });
@@ -144,6 +153,43 @@ describe("직전 타건음 기억", () => {
       const store = stubStorage();
       store.set(STORAGE_KEY, JSON.stringify({ pack: OFF, volume: 0.2 }));
       expect(toggleSoundSettings(getSoundSettings(), getLastSoundPack())).toEqual({ pack: "retro", volume: 0.2 });
+    });
+
+    it("직전 팩 기억이 없던 옛 사용자(구름으로 저장)가 끄고 다시 켜도 구름으로 돌아온다", () => {
+      const store = stubStorage();
+      store.set(STORAGE_KEY, JSON.stringify({ pack: "cloud", volume: 0.4 }));
+      expect(store.has(LAST_PACK_STORAGE_KEY)).toBe(false);
+      setSoundSettings(toggleSoundSettings(getSoundSettings(), getLastSoundPack()));
+      expect(getSoundSettings()).toEqual({ pack: OFF, volume: 0.4 });
+      expect(store.get(LAST_PACK_STORAGE_KEY)).toBe("cloud");
+      setSoundSettings(toggleSoundSettings(getSoundSettings(), getLastSoundPack()));
+      expect(getSoundSettings()).toEqual({ pack: "cloud", volume: 0.4 });
+    });
+
+    it("이미 직전 팩 기억이 있으면 끄고 켜도 그 팩 그대로", () => {
+      const store = stubStorage();
+      setSoundSettings({ pack: "wood", volume: 0.5 });
+      setSoundSettings(toggleSoundSettings(getSoundSettings(), getLastSoundPack()));
+      expect(store.get(LAST_PACK_STORAGE_KEY)).toBe("wood");
+      setSoundSettings(toggleSoundSettings(getSoundSettings(), getLastSoundPack()));
+      expect(getSoundSettings()).toEqual({ pack: "wood", volume: 0.5 });
+    });
+
+    it("이미 꺼진 상태에서 또 꺼도(off → off) 직전 팩 기억은 그대로", () => {
+      const store = stubStorage();
+      store.set(STORAGE_KEY, JSON.stringify({ pack: OFF, volume: 0.5 }));
+      store.set(LAST_PACK_STORAGE_KEY, "pebble");
+      setSoundSettings({ pack: OFF, volume: 0.5 });
+      expect(store.get(LAST_PACK_STORAGE_KEY)).toBe("pebble");
+      expect(getLastSoundPack()).toBe("pebble");
+    });
+
+    it("꺼진 채 저장된 옛 사용자가 또 꺼도 기억을 새로 만들지 않는다(켜면 레트로)", () => {
+      const store = stubStorage();
+      store.set(STORAGE_KEY, JSON.stringify({ pack: OFF, volume: 0.5 }));
+      setSoundSettings({ pack: OFF, volume: 0.5 });
+      expect(store.has(LAST_PACK_STORAGE_KEY)).toBe(false);
+      expect(getLastSoundPack()).toBe("retro");
     });
 
     it("저장소가 깨진 값이면 레트로", () => {
