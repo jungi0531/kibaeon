@@ -8,9 +8,11 @@
  * - 데스크톱(1440×900): 스크롤 없이 한 화면(무대 높이 clamp).
  * - 연출(돌진·복귀·넉백)은 무대 안 캐릭터에만 건다. 입력창은 절대 흔들거나 잠그거나 다시 만들지 않는다(포커스 유지).
  */
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, type MouseEvent, type PointerEvent } from "react";
 import { SketchPanel } from "@/components/paper/sketch-panel";
+import { useCoarsePointer } from "@/components/use-coarse-pointer";
 import { isAlive, playerOf, type BatteryGame } from "@/lib/battery/engine";
+import { batteryInputLock, batteryInputPlaceholder, tapFocusesInput } from "@/lib/battery/input-lock";
 import { matchWord, type WordMatch } from "@/lib/battery/match";
 import { batteryPhase, drainCountdown, hostNowOf, myTargets, showLate } from "@/lib/battery/room";
 import { batteryNames, lateMessage, opponentsOf, startCountdownSeconds } from "@/lib/battery/view";
@@ -22,6 +24,9 @@ import { Arena } from "./arena";
 import type { BatteryRoom } from "./use-battery-room";
 import { useArena } from "./use-arena";
 import { useWordInput } from "./use-word-input";
+
+/** 탭 포커스를 양보할 상호작용 요소(입력창 자체 포함) */
+const INTERACTIVE = "input, textarea, select, button, a[href], label, [role='button'], [contenteditable='true'], [tabindex]:not([tabindex='-1'])";
 
 export function BatteryPlay({ room, now }: { room: BatteryRoom; now: number }) {
   const game = room.state.game;
@@ -36,7 +41,10 @@ function PlayArea({ room, game, now }: { room: BatteryRoom; game: BatteryGame; n
   const phase = batteryPhase(state, hostNow);
   const me = playerOf(game, meId);
   const out = me !== undefined && !isAlive(me);
-  const canType = phase === "playing" && me !== undefined && isAlive(me);
+  // 입력 잠금(readOnly)과 제출 허용을 나눈다: 카운트다운 중에도 참가자는 입력창을 탭해 iOS 키보드를 미리 열 수 있다
+  const lock = batteryInputLock({ phase, isPlayer: me !== undefined, alive: me !== undefined && isAlive(me) });
+  const canType = lock.canSubmit;
+  const coarse = useCoarsePointer();
   const targets = myTargets(state);
   // 경기 시작 카운트다운 효과음(방전 카운트다운과 별개): 상단 배지와 같은 초, 판 구분은 게임 번호
   const startSeconds = startCountdownSeconds(game, hostNow);
@@ -51,7 +59,7 @@ function PlayArea({ room, game, now }: { room: BatteryRoom; game: BatteryGame; n
     },
     [claim],
   );
-  const { value, inputProps } = useWordInput(targets.words, submit, !canType);
+  const { value, inputProps } = useWordInput(targets.words, submit, lock);
   const arena = useArena({ game, meId, value, targets, canType, intents: state.intents, late: state.late, sendIntent });
   useEffect(() => {
     dashRef.current = arena.dash;
@@ -61,15 +69,30 @@ function PlayArea({ room, game, now }: { room: BatteryRoom; game: BatteryGame; n
   const inputRef = useRef<HTMLInputElement>(null);
   const late = showLate(state, now) ? state.late : null;
 
+  // 데스크톱용: 시작하면 포커스. iOS 는 제스처 밖 focus() 로 키보드를 띄우지 않으니 카운트다운 중 탭(아래 handlePointerDown)이 핵심
   useEffect(() => {
     if (canType) inputRef.current?.focus();
   }, [canType]);
+
+  // 빈 곳 탭 → 사용자 제스처 안에서 동기 focus(iOS 키보드가 열림). 입력창·버튼 위는 기본 동작 그대로
+  const tapFocusedRef = useRef(false);
+  const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    const onInteractive = e.target instanceof Element && e.target.closest(INTERACTIVE) !== null;
+    tapFocusedRef.current = tapFocusesInput({ canFocus: !lock.readOnly, pointerType: e.pointerType, onInteractive });
+    if (tapFocusedRef.current) inputRef.current?.focus({ preventScroll: true });
+  };
+  // 탭 뒤 따라오는 호환 mousedown 이 방금 준 포커스를 body 로 빼앗지 않게(터치 탭에만, 마우스 드래그 선택은 그대로)
+  const handleMouseDown = (e: MouseEvent<HTMLDivElement>) => {
+    if (!tapFocusedRef.current) return;
+    tapFocusedRef.current = false;
+    e.preventDefault();
+  };
 
   const matchOf = (word: string | null): WordMatch | null => (word && canType ? matchWord(value, word) : null);
   const opponents = me ? opponentsOf(game, meId) : [...game.players].sort((a, b) => a.order - b.order);
 
   return (
-    <div className="relative flex flex-col gap-1.5 lg:gap-3">
+    <div className="relative flex flex-col gap-1.5 lg:gap-3" onPointerDown={handlePointerDown} onMouseDown={handleMouseDown}>
       <TopBar game={game} hostNow={hostNow} countdown={phase === "countdown" ? startSeconds : null} />
 
       <Arena
@@ -90,7 +113,7 @@ function PlayArea({ room, game, now }: { room: BatteryRoom; game: BatteryGame; n
           type="text"
           data-testid="battery-input"
           aria-label="단어 입력"
-          placeholder={phase === "countdown" ? "곧 시작해요…" : out ? "방전됐어요. 남은 경기를 지켜봐요" : me ? "단어를 치고 Enter" : "구경 중이에요"}
+          placeholder={batteryInputPlaceholder({ phase, isPlayer: me !== undefined, out, coarse })}
           className="paper-field w-full px-3 py-2 font-sans text-plain-lg font-normal outline-none read-only:bg-bg lg:px-6 lg:py-3 lg:text-plain-2xl"
           {...inputProps}
         />

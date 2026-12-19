@@ -146,14 +146,30 @@ describe("경기 화면", () => {
     expect(html).not.toContain('data-testid="battery-late"');
   });
 
-  it("카운트다운: 상단 바 가운데 배지(전체 덮개 아님), 입력은 막힘", () => {
+  it("카운트다운: 상단 바 가운데 배지(전체 덮개 아님), 참가자 입력창은 열려 있음(iOS 키보드 미리 열기, 제출 차단은 lib 판정)", () => {
     const html = renderToStaticMarkup(<BatteryPlay room={roomOf(B.playerId, makeGame())} now={START - 2_000} />);
     const badge = tagOf(html, "battery-start-countdown");
     expect(badge).toContain('role="status"');
     expect(badge).not.toContain("inset-0");
     expect(badge).toContain("absolute");
     expect(html).toContain("곧 시작해요");
+    const input = tagOf(html, "battery-input");
+    expect(input).not.toMatch(/readOnly|readonly/);
+    expect(input).not.toMatch(/disabled/);
+  });
+
+  it("카운트다운·경기 중 입력창은 같은 요소(key 없음, 같은 자리)라 포커스가 유지됨", () => {
+    const counting = renderToStaticMarkup(<BatteryPlay room={roomOf(B.playerId, makeGame())} now={START - 2_000} />);
+    const playing = renderToStaticMarkup(<BatteryPlay room={roomOf(B.playerId, makeGame())} now={START + 1_000} />);
+    const strip = (tag: string) => tag.replace(/ placeholder="[^"]*"/, "");
+    expect(strip(tagOf(counting, "battery-input"))).toBe(strip(tagOf(playing, "battery-input")));
+  });
+
+  it("관전자(명단에 없음)는 입력창 readOnly", () => {
+    const html = renderToStaticMarkup(<BatteryPlay room={roomOf("zzzz-9999", makeGame())} now={START + 1_000} />);
     expect(tagOf(html, "battery-input")).toMatch(/readOnly=""|readonly=""/);
+    const counting = renderToStaticMarkup(<BatteryPlay room={roomOf("zzzz-9999", makeGame())} now={START - 2_000} />);
+    expect(tagOf(counting, "battery-input")).toMatch(/readOnly=""|readonly=""/);
   });
 
   it("저전력(1~2칸)·방전(0칸) 표시", () => {
