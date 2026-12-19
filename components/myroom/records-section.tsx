@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useEffect, useState, type ReactNode } from "react";
 import { Keycap, KeycapLink } from "@/components/paper/keycap";
-import { SketchRule } from "@/components/paper/sketch-panel";
-import { GoogleIcon } from "@/components/paper/icons";
-import { cellClass, titleClass } from "@/components/ui";
+import { SketchPanel, SketchRule } from "@/components/paper/sketch-panel";
+import { GoogleIcon, PencilIcon } from "@/components/paper/icons";
+import { cellClass, focus, titleClass } from "@/components/ui";
 import { useAuth } from "@/components/use-auth";
-import type { SignedInState } from "@/lib/auth/state";
+import type { AuthState, SignedInState } from "@/lib/auth/state";
 import { signInWithGoogle } from "@/lib/auth/store";
 import { formatSeconds } from "@/lib/practice";
 import { loadMyRecords } from "@/lib/records/load";
@@ -16,33 +17,89 @@ import { MyRoomSection } from "./section";
 
 const RECENT_COUNT = 20;
 
-/** 내 기록: 로그인 → 요약 + 최근 기록, 로그아웃 → 로그인 안내, 데모 → 안내 */
+/** 내 기록 탭: 로그인 상태를 읽어 그리기만 하는 RecordsView 에 넘긴다 */
 export function RecordsSection() {
   const auth = useAuth();
+  return <RecordsView auth={auth} />;
+}
+
+/**
+ * 내 기록: 로그인 → 요약 + 최근 기록, 로그아웃 → 로그인 안내(벽 아님), 데모 → 안내.
+ * 아래에는 오늘의 필사(출석 도장판·필사 보관함)로 가는 길.
+ */
+export function RecordsView({ auth }: { auth: AuthState }) {
   return (
-    <MyRoomSection id="myroom-records" title="내 기록">
-      {auth.status === "disabled" ? (
-        <Notice title="데모 모드에서는 로그인 기능이 없어요">
-          Supabase를 설정하면 구글 로그인으로 연습·대결 기록을 저장할 수 있어요. 연습과 대결은 지금도 그대로 할 수 있어요.
-        </Notice>
-      ) : auth.status === "loading" ? (
-        <p className="text-muted">불러오는 중…</p>
-      ) : auth.status === "signedOut" ? (
-        <div className="flex flex-col items-start gap-2">
-          <Keycap variant="primary" size="lg" onClick={() => void signInWithGoogle("/me")} className="w-full sm:w-fit">
-            <GoogleIcon className="h-4 w-4" />
-            구글로 로그인
-          </Keycap>
-          <p className="text-sm text-muted">로그인하면 기록이 저장돼요.</p>
-        </div>
-      ) : (
-        <SignedInRecords auth={auth} />
-      )}
-    </MyRoomSection>
+    <>
+      <MyRoomSection id="myroom-records" title="내 기록">
+        {auth.status === "disabled" ? (
+          <Notice title="데모 모드에서는 로그인 기능이 없어요">
+            Supabase를 설정하면 구글 로그인으로 연습·대결 기록을 저장할 수 있어요. 연습과 대결은 지금도 그대로 할 수 있어요.
+          </Notice>
+        ) : auth.status === "loading" ? (
+          <p className="text-muted">불러오는 중…</p>
+        ) : auth.status === "signedOut" ? (
+          <SignInInvite />
+        ) : (
+          <SignedInRecords auth={auth} />
+        )}
+      </MyRoomSection>
+      <DailyLink />
+    </>
   );
 }
 
-function Notice({ title, children }: { title: string; children: React.ReactNode }) {
+/** 비로그인 안내: 로그인은 골라서 하는 것이라 연습·대결로 가는 길도 함께 둔다 */
+function SignInInvite() {
+  return (
+    <div className="flex flex-col items-center gap-4 rounded-lg border-2 border-dashed border-border px-4 py-8 text-center lg:py-10">
+      <div className="flex flex-col gap-1">
+        <p className="font-semibold lg:text-lg">로그인하면 전적과 기록을 볼 수 있어요</p>
+        <p className="text-sm text-muted lg:text-base">최고 타수·평균 정확도·대결 전적을 모아서 보여 드려요.</p>
+      </div>
+      <Keycap variant="primary" size="lg" onClick={() => void signInWithGoogle("/me?tab=records")} className="w-full sm:w-fit">
+        <GoogleIcon className="h-4 w-4" />
+        구글로 로그인
+      </Keycap>
+      <p className="text-sm text-muted">
+        로그인하지 않아도{" "}
+        <Link href="/practice" className={inlineLinkClass}>
+          혼자 연습
+        </Link>
+        과{" "}
+        <Link href="/duel" className={inlineLinkClass}>
+          친구와 대결
+        </Link>
+        은 그대로 할 수 있어요.
+      </p>
+    </div>
+  );
+}
+
+const inlineLinkClass = `rounded-sm text-fg underline decoration-border decoration-2 underline-offset-4 hover:decoration-fg ${focus}`;
+
+/** 오늘의 필사로 가는 작은 칸 */
+function DailyLink() {
+  return (
+    <SketchPanel
+      tone="soft"
+      aria-labelledby="myroom-daily"
+      className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 lg:px-8"
+    >
+      <div className="flex flex-col gap-0.5">
+        <h2 id="myroom-daily" className={`${titleClass} text-xl lg:text-2xl`}>
+          오늘의 필사
+        </h2>
+        <p className="text-sm text-muted">출석 도장판과 필사 보관함은 오늘의 필사에서 볼 수 있어요.</p>
+      </div>
+      <KeycapLink href="/daily" size="sm" className="shrink-0 gap-2">
+        <PencilIcon className="h-4 w-4" />
+        오늘의 필사 가기
+      </KeycapLink>
+    </SketchPanel>
+  );
+}
+
+function Notice({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-2">
       <p className="font-semibold">{title}</p>
@@ -80,7 +137,7 @@ function SignedInRecords({ auth }: { auth: SignedInState }) {
 function Summary({ records }: { records: RecordEntry[] }) {
   const s = summarize(records);
   return (
-    <dl className="grid grid-cols-2 gap-2 xl:grid-cols-4 lg:gap-3">
+    <dl className="grid grid-cols-2 gap-2 md:grid-cols-4 lg:gap-3">
       <Stat label="최고 타수" value={s.bestWpm === null ? "—" : `${s.bestWpm}`} unit={s.bestWpm === null ? "" : "타/분"} />
       <Stat label="평균 정확도" value={s.averageAccuracy === null ? "—" : `${s.averageAccuracy}`} unit={s.averageAccuracy === null ? "" : "%"} />
       <Stat label="대결 전적" value={`${s.wins}승 ${s.losses}패`} unit={s.draws ? `${s.draws}무` : ""} />
@@ -94,7 +151,7 @@ function Stat({ label, value, unit }: { label: string; value: string; unit: stri
     <div className={`flex flex-col gap-1 px-4 py-3 lg:px-5 lg:py-4 ${cellClass}`}>
       <dt className="text-xs text-muted lg:text-sm">{label}</dt>
       <dd className="flex flex-wrap items-baseline gap-x-1">
-        <span className="text-xl font-bold whitespace-nowrap tabular-nums lg:text-3xl">{value}</span>
+        <span className="text-xl font-bold whitespace-nowrap tabular-nums lg:text-2xl">{value}</span>
         {unit && <span className="text-xs text-muted lg:text-sm">{unit}</span>}
       </dd>
     </div>

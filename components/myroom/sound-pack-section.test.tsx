@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { DEFAULT_ME_TAB, type MeTabId } from "@/lib/myroom/tabs";
 import { OFF } from "@/lib/sound";
+import { MeView } from "./me-view";
 import { SoundPackPicker, SoundPackSection } from "./sound-pack-section";
 
 const noop = () => {};
@@ -22,11 +24,12 @@ describe("내 정보 타건음 칸", () => {
     expect(html).toContain('aria-labelledby="myroom-sound"');
   });
 
-  it("6종 타건음 3×2 그리드(서버 기본값 레트로만 눌림)", () => {
+  it("6종 타건음: 모바일 3×2, 데스크톱 6열 한 줄(서버 기본값 레트로만 눌림)", () => {
     const chips = chipsOf(html);
     expect(chips.map(textOf)).toEqual(["레트로", "구름", "나무", "물방울", "조약돌", "연필"]);
     expect(chips.map((c) => c.match(/aria-pressed="(true|false)"/)?.[1])).toEqual(["true", "false", "false", "false", "false", "false"]);
     expect(groupOf(html)).toMatch(/class="[^"]*\bgrid-cols-3\b/);
+    expect(groupOf(html)).toMatch(/class="[^"]*\blg:grid-cols-6\b/);
     for (const c of chips) {
       expect(c).toMatch(/type="button"/);
       expect(c).toContain("focus-visible:outline");
@@ -85,21 +88,39 @@ describe("타건음 고르기 화면(상태별)", () => {
 });
 
 describe("내 정보 페이지 배치", () => {
-  const source = readFileSync(join(process.cwd(), "app", "me", "me-client.tsx"), "utf8");
+  const source = readFileSync(join(process.cwd(), "components", "myroom", "me-view.tsx"), "utf8");
+  const tabs = (tab: MeTabId) => renderToStaticMarkup(<MeView tab={tab} onSelect={noop} />);
 
-  it("왼쪽 열에서 캐릭터·닉네임 아래에 타건음 칸을 둔다(기록보다 앞)", () => {
-    const character = source.indexOf("<CharacterSection />");
-    const nickname = source.indexOf("<NicknameSection />");
-    const sound = source.indexOf("<SoundPackSection />");
-    const records = source.indexOf("<RecordsSection />");
-    expect(character).toBeGreaterThan(-1);
-    expect(sound).toBeGreaterThan(nickname);
-    expect(nickname).toBeGreaterThan(character);
-    expect(records).toBeGreaterThan(sound);
+  it("가운데 꾸미기 / 내 기록 두 탭이고, 기본은 꾸미기", () => {
+    const html = tabs(DEFAULT_ME_TAB);
+    expect(DEFAULT_ME_TAB).toBe("customize");
+    expect(html).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>꾸미기</);
+    expect(html).toMatch(/role="tab"[^>]*aria-selected="false"[^>]*>내 기록</);
+  });
+
+  it("꾸미기 탭 안에 캐릭터(닉네임 포함) 다음 타건음 칸", () => {
+    const html = tabs("customize");
+    const panel = html.slice(html.indexOf('id="me-panel-customize"'), html.indexOf('id="me-panel-records"'));
+    expect(panel).toContain('id="myroom-character"');
+    expect(panel).toContain("닉네임 바꾸기");
+    expect(panel).toContain('id="myroom-sound"');
+    expect(panel.indexOf('id="myroom-character"')).toBeLessThan(panel.indexOf('id="myroom-sound"'));
+    expect(panel).not.toContain('id="myroom-records"');
+  });
+
+  it("내 기록 탭 안에 기록 칸", () => {
+    const html = tabs("records");
+    expect(html.slice(html.indexOf('id="me-panel-records"'))).toContain('id="myroom-records"');
+  });
+
+  it("옛 왼쪽 열 배치(CharacterSection·NicknameSection·SoundPackSection 나란히 + 오른쪽 기록)가 없다", () => {
+    expect(source).not.toContain("<NicknameSection />");
+    expect(source).not.toContain("380px");
   });
 
   it("상단 주석이 최신이다(키 소리를 설정 창으로 옮겼다는 옛 설명 없음)", () => {
     expect(source).not.toContain("키 소리는 헤더의");
+    expect(source).not.toContain("왼쪽 줄");
     expect(source).toContain("타건음");
   });
 });
