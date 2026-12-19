@@ -268,4 +268,44 @@ describe("다중 원샷 샘플 팩", () => {
     await expect(pack.preload?.()).resolves.toBeUndefined();
     expect(() => pack.play(1)).not.toThrow();
   });
+
+  it("페이지 로드 때 제스처 없는 resume 이 영원히 pending 이어도, 미리듣기(prepare + play) 때 샘플을 실제로 start 한다(회귀)", async () => {
+    const fake = makeFake("suspended");
+    let gesture = false;
+    fake.ctx.resume = vi.fn(() => {
+      if (!gesture) return new Promise<void>(() => {}); // 크롬·사파리: 제스처 없으면 영원히 pending
+      fake.ctx.state = "running";
+      return Promise.resolve();
+    });
+    const pack = packFor(fake);
+    await pack.preload?.(); // 페이지 로드: 공유 컨텍스트가 만들어지고 디코딩된다
+    pack.unlock?.(); // pageshow·focus: 제스처 없음
+    await flush();
+    expect(fake.ctx.state).toBe("suspended");
+
+    gesture = true; // 사용자가 미리듣기를 누른다
+    void pack.prepare?.();
+    pack.play(1);
+    await flush();
+    expect(fake.ctx.state).toBe("running");
+    expect(fake.samples).toHaveLength(1);
+    expect(fake.samples[0]?.start).toHaveBeenCalledTimes(1);
+  });
+
+  it("pending resume 이후 첫 누름(play 만)도 resume 을 새로 불러 소리를 낸다(회귀)", async () => {
+    const fake = makeFake("suspended");
+    let gesture = false;
+    fake.ctx.resume = vi.fn(() => {
+      if (!gesture) return new Promise<void>(() => {});
+      fake.ctx.state = "running";
+      return Promise.resolve();
+    });
+    const pack = packFor(fake);
+    await pack.preload?.();
+    pack.unlock?.();
+    gesture = true;
+    pack.play(1);
+    await flush();
+    expect(fake.samples).toHaveLength(1);
+  });
 });
