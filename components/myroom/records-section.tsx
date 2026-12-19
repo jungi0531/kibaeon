@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { Keycap, KeycapLink } from "@/components/paper/keycap";
-import { SketchPanel, SketchRule } from "@/components/paper/sketch-panel";
-import { GoogleIcon, PencilIcon } from "@/components/paper/icons";
+import { SketchRule } from "@/components/paper/sketch-panel";
+import { GoogleIcon } from "@/components/paper/icons";
 import { cellClass, focus, titleClass } from "@/components/ui";
 import { useAuth } from "@/components/use-auth";
 import type { AuthState, SignedInState } from "@/lib/auth/state";
@@ -14,6 +14,7 @@ import { loadMyRecords } from "@/lib/records/load";
 import { isPlausibleResult } from "@/lib/records/plausible";
 import { formatRecordDate, modeLabel, resultLabel, summarize, type RecordEntry } from "@/lib/records/stats";
 import { MyRoomSection } from "./section";
+import { TranscriptionCalendarSection } from "./transcription-calendar";
 
 const RECENT_COUNT = 20;
 
@@ -25,7 +26,7 @@ export function RecordsSection() {
 
 /**
  * 내 기록: 로그인 → 요약 + 최근 기록, 로그아웃 → 로그인 안내(벽 아님), 데모 → 안내.
- * 아래에는 오늘의 필사(출석 도장판·필사 보관함)로 가는 길.
+ * 아래에는 필사 달력(오늘의 필사 출석 도장 + 날짜를 누르면 그날 쓴 문장).
  */
 export function RecordsView({ auth }: { auth: AuthState }) {
   return (
@@ -43,7 +44,7 @@ export function RecordsView({ auth }: { auth: AuthState }) {
           <SignedInRecords auth={auth} />
         )}
       </MyRoomSection>
-      <DailyLink />
+      <TranscriptionCalendarSection auth={auth} />
     </>
   );
 }
@@ -76,28 +77,6 @@ function SignInInvite() {
 }
 
 const inlineLinkClass = `rounded-sm text-fg underline decoration-border decoration-2 underline-offset-4 hover:decoration-fg ${focus}`;
-
-/** 오늘의 필사로 가는 작은 칸 */
-function DailyLink() {
-  return (
-    <SketchPanel
-      tone="soft"
-      aria-labelledby="myroom-daily"
-      className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 lg:px-8"
-    >
-      <div className="flex flex-col gap-0.5">
-        <h2 id="myroom-daily" className={`${titleClass} text-xl lg:text-2xl`}>
-          오늘의 필사
-        </h2>
-        <p className="text-sm text-muted">출석 도장판과 필사 보관함은 오늘의 필사에서 볼 수 있어요.</p>
-      </div>
-      <KeycapLink href="/daily" size="sm" className="shrink-0 gap-2">
-        <PencilIcon className="h-4 w-4" />
-        오늘의 필사 가기
-      </KeycapLink>
-    </SketchPanel>
-  );
-}
 
 function Notice({ title, children }: { title: string; children: ReactNode }) {
   return (

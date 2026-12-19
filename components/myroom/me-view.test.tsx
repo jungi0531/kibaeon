@@ -142,12 +142,24 @@ describe("내 기록 탭(로그인 상태별)", () => {
     expect(view({ status: "loading" })).toContain("불러오는 중");
   });
 
-  it("어느 상태든 오늘의 필사(출석 도장판·필사 보관함)로 가는 길이 있다", () => {
+  it("내 기록 아래는 '필사 달력' 섹션(옛 '오늘의 필사 가기' 링크 카드는 없다)", () => {
     for (const status of ["signedOut", "disabled", "loading"] as const) {
       const html = view({ status });
-      expect(html).toContain('href="/daily"');
-      expect(html).toContain("출석 도장판");
+      expect(html).toMatch(/<h2[^>]*id="myroom-calendar"[^>]*>필사 달력<\/h2>/);
+      expect(html.indexOf("myroom-records")).toBeLessThan(html.indexOf("myroom-calendar"));
+      expect(html).not.toContain("오늘의 필사 가기");
+      expect(html).not.toContain("myroom-daily");
     }
+  });
+
+  it("게스트·데모는 필사 달력에서도 오늘의 필사로 가는 길, 게스트 로그인 버튼은 하나뿐", () => {
+    const guest = view({ status: "signedOut" });
+    expect(guest).toContain("로그인하면 필사한 날마다 도장이 찍히고");
+    expect(guest).toContain('href="/daily"');
+    expect(guest.match(/구글로 로그인/g)).toHaveLength(1);
+    const demo = view({ status: "disabled" });
+    expect(demo).toContain("데모 모드에서는 필사 기록이 저장되지 않아요");
+    expect(demo).toContain('href="/daily"');
   });
 });
 
