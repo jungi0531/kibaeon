@@ -133,7 +133,7 @@ function QuizSession({
 function Stage({ code, room, phase, now }: { code: string; room: QuizRoom; phase: QuizRoomPhase; now: number }) {
   const game = room.state.game;
   if (phase === "waiting" || !game) return <QuizWaiting code={code} room={room} />;
-  if (phase === "finished") return <QuizResult room={room} game={game} />;
+  if (phase === "finished") return <QuizResult room={room} game={game} code={code} />;
   if (phase === "hostLeft") {
     return (
       <SketchPanel data-testid="quiz-host-left" className="flex flex-col gap-4 p-6 lg:mx-auto lg:w-full lg:max-w-xl lg:p-10">

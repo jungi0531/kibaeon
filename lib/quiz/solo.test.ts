@@ -1,0 +1,286 @@
+import { describe, expect, it } from "vitest";
+import type { PresenceMeta } from "@/lib/duel/protocol";
+import { QUIZ_MIN_ACTIVE_PLAYERS, QUIZ_MIN_START_PLAYERS } from "./config";
+import {
+  COUNTDOWN_MS,
+  QUESTION_MS,
+  REVEAL_SOLVED_MS,
+  advanceQuizGame,
+  createQuizGame,
+  dropQuizLeavers,
+  isSoloQuizGame,
+  submitAnswer,
+  type QuizGame,
+} from "./engine";
+import { buildQuizStart, canStartQuiz, createQuizRoomState, isQuizSpectator, quizRoomReducer, type QuizRoomState } from "./room";
+import {
+  quizPlayerGridClass,
+  quizSoloHeadline,
+  quizSoloRematchLabel,
+  quizSoloSummary,
+  quizSolvedLabel,
+  quizStartLabel,
+  quizTimeoutLabel,
+  quizWaitingHint,
+} from "./view";
+
+const member = (id: string, joinedAt: number): PresenceMeta => ({
+  playerId: id,
+  nickname: id,
+  ready: false,
+  round: 0,
+  character: "mieum",
+  joinedAt,
+});
+
+const roomWith = (meId: string, ids: readonly string[]): QuizRoomState =>
+  quizRoomReducer(createQuizRoomState(meId), {
+    type: "presence",
+    members: ids.map((id, i) => member(id, i + 1)),
+    now: 100,
+  });
+
+const QUESTIONS = [
+  { index: 0, word: "고진감래", meaning: "고생 끝에 즐거움이 찾아옴" },
+  { index: 1, word: "일석이조", meaning: "한 가지 일로 두 가지 이득" },
+  { index: 2, word: "전화위복", meaning: "재앙이 바뀌어 복이 됨" },
+];
+
+const gameOf = (ids: readonly string[]): QuizGame =>
+  advanceQuizGame(
+    createQuizGame({
+      game: 1,
+      hostId: ids[0],
+      roster: ids.map((id) => ({ id, nickname: id, character: "mieum" })),
+      questions: QUESTIONS,
+      now: 0,
+    }),
+    COUNTDOWN_MS,
+  );
+
+describe("인원 규칙 분리", () => {
+  it("시작 최소 인원은 1명, 경기 중 이탈 종료 기준은 2명", () => {
+    expect(QUIZ_MIN_START_PLAYERS).toBe(1);
+    expect(QUIZ_MIN_ACTIVE_PLAYERS).toBe(2);
+  });
+});
+
+describe("혼자 시작 허용", () => {
+  it("방장 혼자면 시작할 수 있고 시작 이벤트의 로스터는 1명이다", () => {
+    const s = roomWith("a", ["a"]);
+    expect(canStartQuiz(s)).toBe(true);
+    const start = buildQuizStart(s, 1_000, 10, "normal", () => 0.3);
+    expect(start).not.toBeNull();
+    expect(start?.game.players.map((p) => p.id)).toEqual(["a"]);
+    expect(start && isSoloQuizGame(start.game)).toBe(true);
+  });
+
+  it("아무도 없으면(presence 전) 시작할 수 없다", () => {
+    const s = createQuizRoomState("a");
+    expect(canStartQuiz(s)).toBe(false);
+    expect(buildQuizStart(s, 1_000, 10)).toBeNull();
+  });
+
+  it("비방장은 시작할 수 없다", () => {
+    const s = roomWith("b", ["a", "b"]);
+    expect(canStartQuiz(s)).toBe(false);
+    expect(buildQuizStart(s, 1_000, 10)).toBeNull();
+  });
+
+  it("2명 이상이면 기존처럼 시작할 수 있고 혼자 판이 아니다", () => {
+    const s = roomWith("a", ["a", "b"]);
+    expect(canStartQuiz(s)).toBe(true);
+    const start = buildQuizStart(s, 1_000, 10, "normal", () => 0.3);
+    expect(start?.game.players).toHaveLength(2);
+    expect(start && isSoloQuizGame(start.game)).toBe(false);
+  });
+});
+
+describe("시작 버튼 라벨·대기 안내", () => {
+  it("1명이면 '혼자 시작하기', 2명 이상이면 '퀴즈 시작하기'", () => {
+    expect(quizStartLabel(1)).toBe("혼자 시작하기");
+    expect(quizStartLabel(0)).toBe("혼자 시작하기");
+    expect(quizStartLabel(2)).toBe("퀴즈 시작하기");
+    expect(quizStartLabel(4)).toBe("퀴즈 시작하기");
+  });
+
+  it("방장 혼자면 혼자서도 바로 시작할 수 있다고 안내한다", () => {
+    expect(quizWaitingHint(1, true)).toBe("혼자서도 바로 시작할 수 있어요. 친구를 초대하면 함께 할 수 있어요.");
+  });
+
+  it("비방장 1명(방장 정보가 아직 안 온 경우 등)은 기다림 안내", () => {
+    expect(quizWaitingHint(1, false)).toBe("방장이 게임을 시작하길 기다리는 중…");
+  });
+
+  it("0명이면 들어가는 중 안내", () => {
+    expect(quizWaitingHint(0, false)).toBe("방에 들어가는 중…");
+  });
+
+  it("2명 이상은 기존 문구 그대로", () => {
+    expect(quizWaitingHint(2, true)).toBe("모두 모였어요! 시작 버튼을 눌러 게임을 시작해요.");
+    expect(quizWaitingHint(3, false)).toBe("방장이 게임을 시작하길 기다리는 중…");
+  });
+
+  it("어떤 문구에도 '1:1' 류 표현이 없다", () => {
+    const all = [quizStartLabel(1), quizStartLabel(2), quizWaitingHint(1, true), quizWaitingHint(1, false)].join(" ");
+    expect(all).not.toMatch(/1:1|1대1|일대일/);
+  });
+});
+
+describe("이탈 종료 규칙", () => {
+  it("혼자 시작한 판은 이탈 종료 규칙에 걸리지 않는다", () => {
+    const g = gameOf(["a"]);
+    // 방장 자신은 이탈 처리 대상이 아니고, 로스터 밖 id 는 무시된다
+    expect(dropQuizLeavers(g, new Set(["a"]), 5_000)).toBe(g);
+    expect(dropQuizLeavers(g, new Set(["zzz"]), 5_000)).toBe(g);
+    expect(dropQuizLeavers(g, new Set(["a"]), 5_000).phase).toBe("question");
+  });
+
+  it("2명 판에서 1명이 나가면 기존처럼 경기를 끝낸다", () => {
+    const dropped = dropQuizLeavers(gameOf(["a", "b"]), new Set(["b"]), 5_000);
+    expect(dropped.phase).toBe("finished");
+    expect(dropped.endedAt).toBe(5_000);
+  });
+
+  it("3명 판에서 1명이 나가면 2명이 남아 계속한다", () => {
+    const dropped = dropQuizLeavers(gameOf(["a", "b", "c"]), new Set(["c"]), 5_000);
+    expect(dropped.phase).toBe("question");
+    expect(dropped.players.find((p) => p.id === "c")?.left).toBe(true);
+  });
+
+  it("3명 판에서 2명이 한꺼번에 나가면 끝낸다", () => {
+    const dropped = dropQuizLeavers(gameOf(["a", "b", "c"]), new Set(["b", "c"]), 5_000);
+    expect(dropped.phase).toBe("finished");
+  });
+});
+
+describe("혼자 판 템포", () => {
+  it("정답을 맞히면 바로 정답 공개(reveal)로 넘어간다", () => {
+    const g = gameOf(["a"]);
+    const res = submitAnswer(g, { playerId: "a", questionIndex: 0, text: "고진감래" }, g.questionStartedAt + 2_000);
+    expect(res.kind).toBe("correct");
+    if (res.kind !== "correct") return;
+    expect(res.game.phase).toBe("reveal");
+    expect(res.game.revealDurationMs).toBe(REVEAL_SOLVED_MS);
+    expect(res.game.records[0].solvedBy).toBe("a");
+  });
+
+  it("오답은 시간 초과 전까지 계속 시도할 수 있다", () => {
+    let g = gameOf(["a"]);
+    const wrong = submitAnswer(g, { playerId: "a", questionIndex: 0, text: "새옹지마" }, g.questionStartedAt + 1_000);
+    expect(wrong.kind).toBe("wrong");
+    if (wrong.kind !== "wrong") return;
+    g = wrong.game;
+    expect(g.phase).toBe("question");
+    const right = submitAnswer(g, { playerId: "a", questionIndex: 0, text: "고진감래" }, g.questionStartedAt + QUESTION_MS - 1);
+    expect(right.kind).toBe("correct");
+  });
+
+  it("로스터 밖 늦은 입장자의 답은 무시된다(관전)", () => {
+    const g = gameOf(["a"]);
+    expect(submitAnswer(g, { playerId: "late", questionIndex: 0, text: "고진감래" }, g.questionStartedAt + 1_000).kind).toBe(
+      "ignored",
+    );
+  });
+});
+
+describe("늦은 입장자 = 관전자", () => {
+  it("진행 중인 판의 로스터에 없으면 관전자, 있으면 참가자", () => {
+    const g = gameOf(["a"]);
+    const late = { ...roomWith("late", ["a", "late"]), game: g };
+    const host = { ...roomWith("a", ["a", "late"]), game: g };
+    expect(isQuizSpectator(late)).toBe(true);
+    expect(isQuizSpectator(host)).toBe(false);
+  });
+
+  it("게임이 없거나 끝났으면 관전자가 아니다", () => {
+    expect(isQuizSpectator(roomWith("late", ["a", "late"]))).toBe(false);
+    const finished = { ...gameOf(["a"]), phase: "finished" as const };
+    expect(isQuizSpectator({ ...roomWith("late", ["a", "late"]), game: finished })).toBe(false);
+  });
+});
+
+describe("혼자 판 진행 문구", () => {
+  it("정답 공개: 혼자면 '정답!', 여럿이면 '이름 정답!'", () => {
+    expect(quizSolvedLabel("준기", true)).toBe("정답!");
+    expect(quizSolvedLabel("준기", false)).toBe("준기 정답!");
+  });
+
+  it("시간 초과: 혼자면 '시간 초과예요', 여럿이면 '아무도 못 맞혔어요'", () => {
+    expect(quizTimeoutLabel(true)).toBe("시간 초과예요 · 다음 문제로 넘어가요");
+    expect(quizTimeoutLabel(false)).toBe("아무도 못 맞혔어요 · 다음 문제로 넘어가요");
+  });
+
+  it("참가자 스트립: 1명은 1열 가운데, 2·3·4명은 기존 배치", () => {
+    expect(quizPlayerGridClass(1)).toContain("grid-cols-1");
+    expect(quizPlayerGridClass(2)).toBe("grid-cols-2");
+    expect(quizPlayerGridClass(3)).toBe("grid-cols-3");
+    expect(quizPlayerGridClass(4)).toBe("grid-cols-2 sm:grid-cols-4");
+  });
+});
+
+describe("혼자 판 결과 요약", () => {
+  const finishedSolo = (solved: readonly (number | null)[]): QuizGame => {
+    const base = gameOf(["a"]);
+    const records = QUESTIONS.map((q, i) => {
+      const ms = solved[i] ?? null;
+      return {
+        index: q.index,
+        word: q.word,
+        meaning: q.meaning,
+        solvedBy: ms === null ? null : "a",
+        points: ms === null ? (0 as const) : ms < 5_000 ? (2 as const) : (1 as const),
+        elapsedMs: ms,
+        solvedAt: ms,
+      };
+    });
+    const solvedMs = solved.filter((v): v is number => v !== null);
+    return {
+      ...base,
+      phase: "finished",
+      endedAt: 99_000,
+      records,
+      players: base.players.map((p) => ({
+        ...p,
+        score: records.reduce((sum, r) => sum + r.points, 0),
+        noHintCount: records.filter((r) => r.points === 2).length,
+        correctCount: solvedMs.length,
+        totalCorrectElapsedMs: solvedMs.reduce((a, b) => a + b, 0),
+      })),
+    };
+  };
+
+  it("맞힌 개수·점수·노힌트·평균 시간을 기록과 내 정보로 계산한다", () => {
+    const summary = quizSoloSummary(finishedSolo([2_000, 6_000, null]));
+    expect(summary).toEqual({
+      playerId: "a",
+      total: 3,
+      correct: 2,
+      missed: 1,
+      score: 3,
+      noHintCount: 1,
+      avgElapsedMs: 4_000,
+    });
+  });
+
+  it("하나도 못 맞히면 평균 시간은 null", () => {
+    const summary = quizSoloSummary(finishedSolo([null, null, null]));
+    expect(summary?.correct).toBe(0);
+    expect(summary?.avgElapsedMs).toBeNull();
+  });
+
+  it("플레이어가 없으면 null", () => {
+    expect(quizSoloSummary({ ...gameOf(["a"]), players: [] })).toBeNull();
+  });
+
+  it("제목: 일부 정답 / 모두 정답 / 하나도 못 맞힘", () => {
+    expect(quizSoloHeadline({ total: 10, correct: 7 })).toBe("10문제 중 7문제 정답!");
+    expect(quizSoloHeadline({ total: 10, correct: 10 })).toBe("10문제 모두 정답!");
+    expect(quizSoloHeadline({ total: 10, correct: 0 })).toBe("아쉬워요! 다시 도전해 봐요");
+  });
+
+  it("다시 하기 라벨: 지금 대기 인원 1명이면 '다시 도전하기', 친구가 들어왔으면 함께 하기", () => {
+    expect(quizSoloRematchLabel(1)).toBe("다시 도전하기");
+    expect(quizSoloRematchLabel(2)).toBe("친구와 함께 다시 하기");
+  });
+});

@@ -1,9 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
 import { PlayerName } from "@/components/duel/player-name";
-import { CrownIcon, LinkIcon } from "@/components/paper/icons";
+import { CrownIcon } from "@/components/paper/icons";
 import { DrawnKeycap } from "@/components/paper/drawn-keycap";
 import { Keycap } from "@/components/paper/keycap";
 import { SketchPanel } from "@/components/paper/sketch-panel";
@@ -12,11 +11,12 @@ import { DEFAULT_CHARACTER, characterById } from "@/lib/characters";
 import { disambiguateNicknames } from "@/lib/duel/nicknames";
 import { QUIZ_MAX_PLAYERS, type QuizQuestionCount } from "@/lib/quiz/config";
 import { hostOfQuizRoom, seatedQuizMembers } from "@/lib/quiz/room";
-import { quizInviteUrl, quizWaitingHint } from "@/lib/quiz/view";
+import { quizStartLabel, quizWaitingHint } from "@/lib/quiz/view";
+import { CopyInviteButton } from "./copy-invite-button";
 import { QuizCountPicker } from "./quiz-count-picker";
 import type { QuizRoom } from "./use-quiz-room";
 
-/** 대기실: 초대 링크 복사 + 참가자 2~4명 + 문제 수(방장) + 시작 버튼 */
+/** 대기실: 초대 링크 복사 + 참가자 1~4명(혼자서도 시작) + 문제 수(방장) + 시작 버튼 */
 export function QuizWaiting({ code, room }: { code: string; room: QuizRoom }) {
   const { state, canStart, isHost } = room;
   const seats = seatedQuizMembers(state);
@@ -88,7 +88,7 @@ export function QuizWaiting({ code, room }: { code: string; room: QuizRoom }) {
             onClick={() => room.startGame("normal")}
             className="w-full"
           >
-            퀴즈 시작하기
+            {quizStartLabel(seats.length)}
           </Keycap>
         )}
       </SketchPanel>
@@ -97,19 +97,6 @@ export function QuizWaiting({ code, room }: { code: string; room: QuizRoom }) {
 }
 
 function InviteCard({ code, count }: { code: string; count: QuizQuestionCount }) {
-  const [copied, setCopied] = useState(false);
-
-  const copy = async () => {
-    const url = quizInviteUrl(code, typeof window !== "undefined" ? window.location.origin : "", count);
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // 클립보드 미지원 환경 무시
-    }
-  };
-
   return (
     <SketchPanel className="flex flex-col gap-4 p-5 lg:p-8">
       <div>
@@ -121,10 +108,9 @@ function InviteCard({ code, count }: { code: string; count: QuizQuestionCount })
         </div>
       </div>
 
-      <Keycap size="lg" onClick={copy} data-testid="quiz-copy-link" className="w-full gap-2">
-        <LinkIcon className="h-4 w-4" />
-        {copied ? "초대 링크를 복사했어요!" : "초대 링크 복사"}
-      </Keycap>
+      <CopyInviteButton code={code} count={count}>
+        초대 링크 복사
+      </CopyInviteButton>
 
       <div className="rounded-xl border-2 border-border bg-bg/60 p-3.5 text-sm text-muted">
         <p className="font-semibold text-fg">게임 규칙</p>

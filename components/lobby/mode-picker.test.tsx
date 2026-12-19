@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ModePicker, ROOM_MODES, joinPathFor } from "./mode-picker";
 
 describe("방 모드 선택", () => {
-  it("맞대결(5판 3선승·2명), 배터리 쟁탈전(2~4명), 단어 퀴즈전(2~4명)", () => {
+  it("맞대결(5판 3선승·2명), 배터리 쟁탈전(2~4명), 단어 퀴즈전(혼자 또는 2~4명)", () => {
     expect(ROOM_MODES.map((m) => m.id)).toEqual(["duel", "battery", "quiz"]);
     expect(ROOM_MODES[0].label).toBe("맞대결");
     expect(ROOM_MODES[0].detail).toContain("5판 3선승");
@@ -11,7 +11,7 @@ describe("방 모드 선택", () => {
     expect(ROOM_MODES[1].label).toBe("배터리 쟁탈전");
     expect(ROOM_MODES[1].detail).toBe("파티전 · 2~4명");
     expect(ROOM_MODES[2].label).toBe("단어 퀴즈전");
-    expect(ROOM_MODES[2].detail).toBe("파티전 · 2~4명");
+    expect(ROOM_MODES[2].detail).toBe("혼자 또는 2~4명");
     expect(ROOM_MODES[2].subtitle).toBe("뜻 보고 사자성어 맞히기");
     expect(JSON.stringify(ROOM_MODES)).not.toMatch(/1\s*:\s*1|1대1/);
   });
