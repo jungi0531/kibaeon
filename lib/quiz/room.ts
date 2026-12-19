@@ -11,6 +11,8 @@ import {
   QUIZ_MIN_START_PLAYERS,
   WRONG_COOLDOWN_MS,
   WRONG_TTL_MS,
+  DEFAULT_QUIZ_PACK,
+  type QuizPack,
   type QuizQuestionCount,
 } from "./config";
 import {
@@ -55,6 +57,8 @@ export interface QuizRoomState {
   rematchAskedBy: readonly string[];
   /** 대기실에서 방장이 고른 문제 수(방장에게 받기 전이면 null) */
   hostCount: QuizQuestionCount | null;
+  /** 대기실에서 방장이 고른 사자성어 팩(방장에게 받기 전이면 null) */
+  hostPack: QuizPack | null;
 }
 
 export type QuizRoomAction =
@@ -74,6 +78,7 @@ export const createQuizRoomState = (meId: string): QuizRoomState => ({
   hostLeftGame: null,
   rematchAskedBy: [],
   hostCount: null,
+  hostPack: null,
 });
 
 const byArrival = (a: PresenceMeta, b: PresenceMeta): number =>
@@ -273,8 +278,10 @@ export const quizRoomReducer = (state: QuizRoomState, action: QuizRoomAction): Q
   }
 
   if (event.type === "settings") {
-    if (event.playerId !== hostId || state.hostCount === event.count) return state;
-    return { ...state, hostCount: event.count };
+    if (event.playerId !== hostId) return state;
+    const pack = event.pack ?? state.hostPack;
+    if (state.hostCount === event.count && state.hostPack === pack) return state;
+    return { ...state, hostCount: event.count, hostPack: pack };
   }
 
   if (event.type === "rematch") {
@@ -309,6 +316,7 @@ export const buildQuizStart = (
   count: QuizQuestionCount,
   mode: QuizMode = "normal",
   rng: Rng = Math.random,
+  pack: QuizPack = DEFAULT_QUIZ_PACK,
 ): QuizStartEvent | null => {
   if (!isQuizRoomHost(state)) return null;
   const roster = quizRosterOf(state);
@@ -317,13 +325,15 @@ export const buildQuizStart = (
   const nextGameNo = nextQuizGameNumber(state.game?.game ?? null, now);
   let questions;
   let effectiveMode: QuizMode = mode;
+  let effectivePack: QuizPack = pack;
 
   if (mode === "missed" && state.game && canRematchMissed(state.game)) {
     questions = missedQuestionsOf(state.game);
+    effectivePack = state.game.pack;
   } else {
     effectiveMode = "normal";
     const exclude = state.game ? state.game.questions.map((q) => q.word) : state.lastWords;
-    questions = pickQuizQuestions(count, exclude, rng);
+    questions = pickQuizQuestions(count, exclude, rng, pack);
   }
 
   const game = createQuizGame({
@@ -333,6 +343,7 @@ export const buildQuizStart = (
     questions,
     now,
     mode: effectiveMode,
+    pack: effectivePack,
   });
   return { type: "start", playerId: state.meId, game, sentAt: now };
 };

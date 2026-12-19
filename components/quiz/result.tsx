@@ -18,6 +18,7 @@ import {
   quizSoloHeadline,
   quizSoloRematchLabel,
   quizSoloSummary,
+  formatEumhunLine,
   quizWinnerHeadline,
   type QuizSoloSummary,
   type ReviewTab,
@@ -229,7 +230,15 @@ export function QuizResult({ room, game, code }: { room: QuizRoom; game: QuizGam
                   className="flex flex-col gap-1 rounded-xl border-2 border-border bg-bg/60 px-3 py-2.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-hand text-xl leading-tight font-bold text-fg sm:text-2xl">{r.word}</span>
+                    <span className="min-w-0 font-hand text-xl leading-tight font-bold text-fg sm:text-2xl">
+                      {r.word}
+                      {r.hanja ? " " : null}
+                      {r.hanja ? (
+                        <span lang="zh-Hant" className="font-sans text-plain-sm font-semibold text-muted sm:text-plain-base">
+                          ({r.hanja})
+                        </span>
+                      ) : null}
+                    </span>
                     {solverName ? (
                       <span className="shrink-0 rounded-full border border-border bg-surface px-2 py-0.5 font-sans text-plain-xs font-medium text-fg">
                         {soloSummary ? "정답" : solverName}
@@ -241,6 +250,14 @@ export function QuizResult({ room, game, code }: { room: QuizRoom; game: QuizGam
                       </span>
                     )}
                   </div>
+                  {r.eumhun && (
+                    <p
+                      data-testid="quiz-review-eumhun"
+                      className="flex flex-wrap font-sans text-plain-xs leading-snug font-medium text-fg/80 sm:text-plain-sm"
+                    >
+                      {formatEumhunLine(r.eumhun)}
+                    </p>
+                  )}
                   <p className="font-sans text-plain-xs leading-snug text-muted sm:text-plain-sm">{r.meaning}</p>
                 </li>
               );
@@ -330,14 +347,14 @@ function SoloSummaryPanel({
               못 맞힌 문제만 다시 풀기 ({missedCount})
             </Keycap>
           ) : (
-            <CopyInviteButton code={code} count={room.questionCount} testId="quiz-invite-friend">
+            <CopyInviteButton code={code} count={room.questionCount} pack={room.pack} testId="quiz-invite-friend">
               친구 초대해서 대결하기
             </CopyInviteButton>
           )}
         </div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {showMissedRematch && (
-            <CopyInviteButton code={code} count={room.questionCount} size="md" testId="quiz-invite-friend">
+            <CopyInviteButton code={code} count={room.questionCount} pack={room.pack} size="md" testId="quiz-invite-friend">
               친구 초대해서 대결하기
             </CopyInviteButton>
           )}

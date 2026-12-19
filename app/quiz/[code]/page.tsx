@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { isValidRoomCode, normalizeRoomCode } from "@/lib/duel/room-code";
-import { parseQuizCountParam } from "@/lib/quiz/config";
+import { parseQuizCountParam, parseQuizPackParam } from "@/lib/quiz/config";
 import { SITE_NAME } from "@/lib/site/site";
 import { QuizRoomClient } from "./room-client";
 
@@ -22,11 +22,12 @@ export default async function QuizRoomPage({
   searchParams,
 }: {
   params: Promise<{ code: string }>;
-  searchParams: Promise<{ count?: string | string[] }>;
+  searchParams: Promise<{ count?: string | string[]; pack?: string | string[] }>;
 }) {
-  const [{ code }, { count }] = await Promise.all([params, searchParams]);
+  const [{ code }, { count, pack }] = await Promise.all([params, searchParams]);
   const normalized = normalizeRoomCode(decodeURIComponent(code));
   if (!isValidRoomCode(normalized)) notFound();
   const initialCount = parseQuizCountParam(count);
-  return <QuizRoomClient code={normalized} initialCount={initialCount} />;
+  const initialPack = parseQuizPackParam(pack);
+  return <QuizRoomClient code={normalized} initialCount={initialCount} initialPack={initialPack} />;
 }

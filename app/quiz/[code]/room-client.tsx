@@ -17,7 +17,7 @@ import { useDisplayClock } from "@/components/use-display-clock";
 import { needsNicknameSetup, signedInProfile } from "@/lib/auth/state";
 import { saveNickname } from "@/lib/duel/guest-store";
 import { effectiveGuest, type Guest } from "@/lib/duel/identity";
-import { DEFAULT_QUIZ_COUNT, type QuizQuestionCount } from "@/lib/quiz/config";
+import { DEFAULT_QUIZ_COUNT, DEFAULT_QUIZ_PACK, type QuizPack, type QuizQuestionCount } from "@/lib/quiz/config";
 import type { QuizRoomPhase } from "@/lib/quiz/room";
 
 const shell = "mx-auto flex flex-1 w-full max-w-md flex-col gap-4 px-4 pt-3 pb-8 lg:max-w-6xl lg:gap-8 lg:px-8 lg:pt-12";
@@ -26,9 +26,11 @@ const playShell = "mx-auto flex flex-1 w-full max-w-md flex-col gap-2 px-3 pt-2 
 export function QuizRoomClient({
   code,
   initialCount = DEFAULT_QUIZ_COUNT,
+  initialPack = DEFAULT_QUIZ_PACK,
 }: {
   code: string;
   initialCount?: QuizQuestionCount;
+  initialPack?: QuizPack;
 }) {
   const storedGuest = useGuest();
   const auth = useAuth();
@@ -67,7 +69,7 @@ export function QuizRoomClient({
     );
   }
 
-  return <QuizSession code={code} guest={guest} title={title} initialCount={initialCount} />;
+  return <QuizSession code={code} guest={guest} title={title} initialCount={initialCount} initialPack={initialPack} />;
 }
 
 function QuizSession({
@@ -75,13 +77,15 @@ function QuizSession({
   guest,
   title,
   initialCount,
+  initialPack,
 }: {
   code: string;
   guest: Guest;
   title: string;
   initialCount: QuizQuestionCount;
+  initialPack: QuizPack;
 }) {
-  const room = useQuizRoom(code, guest, initialCount);
+  const room = useQuizRoom(code, guest, initialCount, initialPack);
   const { status, phase, connection } = room;
   const active = phase === "playing";
   const now = useDisplayClock(active, (t) => String(Math.floor(t / 100)));

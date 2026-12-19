@@ -23,7 +23,7 @@ const comparePlayers = (a: QuizPlayer, b: QuizPlayer): number => {
   return 0;
 };
 
-/** 순위 계산: 총점 → 노힌트(+2점) 정답 수 → 평균 정답 속도. 모두 같으면 공동 순위 */
+/** 순위 계산: 총점 → 노힌트(+3점) 정답 수 → 평균 정답 속도. 모두 같으면 공동 순위 */
 export const rankQuizPlayers = (players: readonly QuizPlayer[], meId: string): RankedQuizPlayer[] => {
   const indexed = players.map((p, i) => ({ p, i }));
   indexed.sort((a, b) => comparePlayers(a.p, b.p) || a.i - b.i);
@@ -60,7 +60,7 @@ export interface QuizTitleAssignment {
 /**
  * 파티 칭호 계산 (조건 충족 시에만 노출):
  * - 최속 정답: 정답 1개 이상 중 가장 빠른 단일 정답자
- * - 노힌트 장인: 노힌트(+2점) 정답 1개 이상 중 최다
+ * - 노힌트 장인: 노힌트(+3점) 정답 1개 이상 중 최다
  * - 열정 추리왕: 오답 시도 3회 이상 중 최다
  */
 export const computeQuizTitles = (

@@ -3,12 +3,15 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { useCharacter } from "@/components/use-character";
 import type { Guest } from "@/lib/duel/identity";
-import { DEFAULT_QUIZ_COUNT, type QuizQuestionCount } from "@/lib/quiz/config";
+import { DEFAULT_QUIZ_COUNT, DEFAULT_QUIZ_PACK, type QuizPack, type QuizQuestionCount } from "@/lib/quiz/config";
 import {
   advanceQuizGame,
+  advanceReveal,
   dropQuizLeavers,
   nextTransitionDelayMs,
   submitAnswer,
+  submitCopyAnswer,
+  type SubmitCopyResult,
   type QuizGame,
   type QuizMode,
 } from "@/lib/quiz/engine";
@@ -46,8 +49,14 @@ export interface QuizRoom {
   canStart: boolean;
   questionCount: QuizQuestionCount;
   setQuestionCount: (count: QuizQuestionCount) => void;
+  pack: QuizPack;
+  setPack: (pack: QuizPack) => void;
   startGame: (mode?: QuizMode) => void;
   submitGuess: (text: string) => void;
+  /** 혼자 판 정답 공개 넘기기. 화면이 본 문제 번호를 넘겨 두 문제를 건너뛰지 않게 한다 */
+  skipReveal: (expectedQuestionIndex: number) => void;
+  /** 혼자 판 시간 초과 뒤 정답 따라 치기 */
+  submitCopy: (text: string, expectedQuestionIndex: number) => SubmitCopyResult["kind"];
   rematch: (mode?: QuizMode) => void;
 }
 
@@ -55,6 +64,7 @@ export function useQuizRoom(
   code: string,
   guest: Guest,
   initialCount: QuizQuestionCount = DEFAULT_QUIZ_COUNT,
+  initialPack: QuizPack = DEFAULT_QUIZ_PACK,
 ): QuizRoom {
   const me = guest.playerId;
   const character = useCharacter();
@@ -63,13 +73,16 @@ export function useQuizRoom(
   /** 없는 방으로 판정된 방 코드(만든 방이 아닌데 아무도 없었다) */
   const [notFoundCode, setNotFoundCode] = useState<string | null>(null);
   const [localCount, setQuestionCount] = useState<QuizQuestionCount>(initialCount);
+  const [localPack, setPack] = useState<QuizPack>(initialPack);
   const host = isQuizRoomHost(state);
-  // 비방장은 방장이 알려 준 문제 수를 보여준다(받기 전엔 초대 링크의 ?count=)
+  // 비방장은 방장이 알려 준 문제 수·팩을 보여준다(받기 전엔 초대 링크의 ?count= / ?pack=)
   const questionCount = host ? localCount : (state.hostCount ?? localCount);
+  const pack = host ? localPack : (state.hostPack ?? localPack);
 
   const stateRef = useRef(state);
   const gameRef = useRef<QuizGame | null>(state.game);
   const countRef = useRef<QuizQuestionCount>(questionCount);
+  const packRef = useRef<QuizPack>(pack);
   const roomRef = useRef<QuizChannel | null>(null);
   const metaRef = useRef<LocalPresence | null>(null);
   const characterRef = useRef(character);
@@ -83,6 +96,10 @@ export function useQuizRoom(
   useEffect(() => {
     countRef.current = localCount;
   }, [localCount]);
+
+  useEffect(() => {
+    packRef.current = localPack;
+  }, [localPack]);
 
   useEffect(() => {
     characterRef.current = character;
@@ -107,7 +124,14 @@ export function useQuizRoom(
   const startGame = useCallback(
     (mode: QuizMode = "normal") => {
       const now = Date.now();
-      const event = buildQuizStart({ ...stateRef.current, game: gameRef.current }, now, countRef.current, mode);
+      const event = buildQuizStart(
+        { ...stateRef.current, game: gameRef.current },
+        now,
+        countRef.current,
+        mode,
+        Math.random,
+        packRef.current,
+      );
       if (!event) return;
       wrongTrackerRef.current.clear();
       gameRef.current = event.game;
@@ -164,6 +188,27 @@ export function useQuizRoom(
     [me, judgeGuess],
   );
 
+  const skipReveal = useCallback(
+    (expectedQuestionIndex: number) => {
+      const game = gameRef.current;
+      if (!game || game.hostId !== me) return;
+      const next = advanceReveal(game, Date.now(), expectedQuestionIndex);
+      if (next) publish(next);
+    },
+    [me, publish],
+  );
+
+  const submitCopy = useCallback(
+    (text: string, expectedQuestionIndex: number): SubmitCopyResult["kind"] => {
+      const game = gameRef.current;
+      if (!game || game.hostId !== me) return "ignored";
+      const res = submitCopyAnswer(game, { playerId: me, questionIndex: expectedQuestionIndex, text }, Date.now());
+      if (res.kind === "advanced") publish(res.game);
+      return res.kind;
+    },
+    [me, publish],
+  );
+
   const rematch = useCallback(
     (mode: QuizMode = "normal") => {
       const s = stateRef.current;
@@ -198,7 +243,7 @@ export function useQuizRoom(
       if (event.type === "sync") {
         // 버전이 그대로라 이미 받은 사람은 무시하고, 늦게 온 사람·재접속한 사람만 받는다
         if (isQuizRoomHost(stateRef.current)) {
-          room.send({ type: "settings", playerId: me, count: countRef.current });
+          room.send({ type: "settings", playerId: me, count: countRef.current, pack: packRef.current });
         }
         const g = gameRef.current;
         if (g && g.hostId === me) {
@@ -247,16 +292,16 @@ export function useQuizRoom(
     if (!host || !fresh.some((id) => id !== me)) return;
     const room = roomRef.current;
     if (!room) return;
-    room.send({ type: "settings", playerId: me, count: countRef.current });
+    room.send({ type: "settings", playerId: me, count: countRef.current, pack: packRef.current });
     const g = gameRef.current;
     if (g && g.hostId === me) room.send({ type: "state", playerId: me, game: g, sentAt: Date.now() });
   }, [state.members, host, me]);
 
-  // 방장: 대기실에서 문제 수를 바꾸면 모두에게 알린다
+  // 방장: 대기실에서 문제 수·팩을 바꾸면 모두에게 알린다
   useEffect(() => {
     if (!host || status !== "joined") return;
-    roomRef.current?.send({ type: "settings", playerId: me, count: localCount });
-  }, [host, status, localCount, me]);
+    roomRef.current?.send({ type: "settings", playerId: me, count: localCount, pack: localPack });
+  }, [host, status, localCount, localPack, me]);
 
   // 경기 중 오래 사라졌던 방장이 돌아오면 지금 상태를 한 번 다시 받는다
   const hostLeftRef = useRef<number | null>(null);
@@ -272,9 +317,13 @@ export function useQuizRoom(
     if (!game || game.hostId !== me || game.phase === "finished") return;
     const delay = nextTransitionDelayMs(game, Date.now());
     if (delay === null) return;
+    // 예약한 문제 번호·단계: 그새 직접 넘겼으면(번호·단계가 바뀜) 이 타이머는 아무것도 하지 않는다
+    const scheduledIndex = game.questionIndex;
+    const scheduledPhase = game.phase;
     const timer = window.setTimeout(() => {
       const cur = gameRef.current;
       if (!cur || cur.hostId !== me) return;
+      if (cur.questionIndex !== scheduledIndex || cur.phase !== scheduledPhase) return;
       const advanced = advanceQuizGame(cur, Date.now());
       if (advanced !== cur) {
         if (advanced.questionIndex !== cur.questionIndex) wrongTrackerRef.current.clear();
@@ -324,8 +373,12 @@ export function useQuizRoom(
     canStart: canStartQuiz(state),
     questionCount,
     setQuestionCount,
+    pack,
+    setPack,
     startGame,
     submitGuess,
+    skipReveal,
+    submitCopy,
     rematch,
   };
 }

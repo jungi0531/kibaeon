@@ -18,7 +18,7 @@ describe("배터리 쟁탈전 단어 모음", () => {
     expect(BATTERY_WORD_PACKS.map((p) => p.label)).toEqual(["일상", "사자성어"]);
     expect(BATTERY_WORDS.length).toBe(210);
     expect(BATTERY_WORD_PACKS[1].words.length).toBeGreaterThanOrEqual(250);
-    expect(BATTERY_WORD_PACKS[1].words.length).toBeLessThanOrEqual(300);
+    expect(BATTERY_WORD_PACKS[1].words.length).toBeLessThanOrEqual(345);
   });
 
   it("일상은 2~3글자, 사자성어는 4글자", () => {

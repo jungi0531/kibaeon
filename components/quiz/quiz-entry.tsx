@@ -13,17 +13,19 @@ import { useAuth } from "@/components/use-auth";
 import { saveNickname } from "@/lib/duel/guest-store";
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode, ROOM_CODE_LENGTH } from "@/lib/duel/room-code";
 import { createIdentity } from "@/lib/lobby/create-card";
-import { DEFAULT_QUIZ_COUNT, serializeQuizCountParam, type QuizQuestionCount } from "@/lib/quiz/config";
+import { DEFAULT_QUIZ_COUNT, DEFAULT_QUIZ_PACK, type QuizPack, type QuizQuestionCount } from "@/lib/quiz/config";
+import { quizRoomPath } from "@/lib/quiz/view";
 import { rememberCreatedRoom } from "@/lib/realtime/created-room-store";
 import { QuizCountPicker } from "./quiz-count-picker";
+import { QuizPackPicker } from "./quiz-pack-picker";
 
-function useCreateQuizRoom(count: QuizQuestionCount) {
+function useCreateQuizRoom(count: QuizQuestionCount, pack: QuizPack) {
   const router = useRouter();
   return (nickname: string) => {
     saveNickname(nickname);
     const code = generateRoomCode();
     rememberCreatedRoom("quiz", code);
-    router.push("/quiz/" + code + "?count=" + serializeQuizCountParam(count));
+    router.push(quizRoomPath(code, count, pack));
   };
 }
 
@@ -32,13 +34,19 @@ export function QuizCreateForm({ showProfileNickname = true }: { showProfileNick
   const auth = useAuth();
   const guest = useGuest();
   const [count, setCount] = useState<QuizQuestionCount>(DEFAULT_QUIZ_COUNT);
-  const create = useCreateQuizRoom(count);
+  const [pack, setPack] = useState<QuizPack>(DEFAULT_QUIZ_PACK);
+  const create = useCreateQuizRoom(count, pack);
 
   return (
     <CreateRoomFrame
       mode="quiz"
       identity={createIdentity(auth, guest)}
-      options={<QuizCountPicker value={count} onChange={setCount} />}
+      options={
+        <div data-testid="quiz-create-options" className="flex flex-col gap-2.5">
+          <QuizPackPicker value={pack} onChange={setPack} compact />
+          <QuizCountPicker value={count} onChange={setCount} />
+        </div>
+      }
       showProfileNickname={showProfileNickname}
       preview={auth.status === "signedIn" && auth.preview}
       onCreate={create}

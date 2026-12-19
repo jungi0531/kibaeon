@@ -3,8 +3,18 @@
  * 채널 이름: quiz:{code}, 브로드캐스트 이벤트: "quiz" (DB 미사용).
  */
 import { isCharacterId, type CharacterId } from "@/lib/characters";
-import { isQuizQuestionCount, type QuizQuestionCount } from "./config";
-import type { QuizGame, QuizMode, QuizPhase, QuizPlayer, QuizQuestion, QuizQuestionRecord } from "./engine";
+import type { HanjaReading, IdiomReadings } from "@/lib/words/idioms";
+import { DEFAULT_QUIZ_PACK, isQuizPack, isQuizQuestionCount, type QuizPack, type QuizQuestionCount } from "./config";
+import {
+  idiomDetails,
+  type QuizGame,
+  type QuizIdiomDetails,
+  type QuizMode,
+  type QuizPhase,
+  type QuizPlayer,
+  type QuizQuestion,
+  type QuizQuestionRecord,
+} from "./engine";
 
 export const QUIZ_BROADCAST_EVENT = "quiz";
 
@@ -28,11 +38,12 @@ export interface QuizStateEvent {
   sentAt?: number;
 }
 
-/** 대기실: 방장이 고른 문제 수 공유 */
+/** 대기실: 방장이 고른 문제 수·사자성어 팩 공유(팩은 구버전 호환을 위해 선택) */
 export interface QuizSettingsEvent {
   type: "settings";
   playerId: string;
   count: QuizQuestionCount;
+  pack?: QuizPack;
 }
 
 export interface QuizGuessEvent {
@@ -85,11 +96,33 @@ const parsePhase = (v: unknown): QuizPhase | null =>
 
 const parseMode = (v: unknown): QuizMode | null => (v === "normal" || v === "missed" ? v : null);
 
+const isShortStr = (v: unknown, max: number): v is string => typeof v === "string" && v.length > 0 && v.length <= max;
+
+const parseReading = (v: unknown): HanjaReading | null =>
+  isObj(v) && isShortStr(v.hun, 12) && isShortStr(v.eum, 2) ? { hun: v.hun, eum: v.eum } : null;
+
+const parseReadings = (v: unknown): IdiomReadings | null => {
+  if (!Array.isArray(v) || v.length !== 4) return null;
+  const [a, b, c, d] = v.map(parseReading);
+  return a && b && c && d ? [a, b, c, d] : null;
+};
+
+/** 한자·음훈: 실려 온 값이 올바르면 그대로, 없거나 틀리면 단어로 찾아 채운다(구버전 호환) */
+const parseIdiomDetails = (v: Record<string, unknown>, word: string): QuizIdiomDetails => {
+  const hanja = isShortStr(v.hanja, 8) ? v.hanja : null;
+  const eumhun = parseReadings(v.eumhun);
+  if (hanja !== null && eumhun !== null) return { hanja, eumhun };
+  const found = idiomDetails(word);
+  return { hanja: hanja ?? found.hanja, eumhun: eumhun ?? found.eumhun };
+};
+
 const parseQuestion = (v: unknown): QuizQuestion | null => {
   if (!isObj(v)) return null;
   if (!isNonNegInt(v.index) || !isNonEmptyStr(v.word) || !isNonEmptyStr(v.meaning)) return null;
-  return { index: v.index, word: v.word, meaning: v.meaning };
+  return { index: v.index, word: v.word, meaning: v.meaning, ...parseIdiomDetails(v, v.word) };
 };
+
+const parsePack = (v: unknown): QuizPack | null => (v === undefined ? DEFAULT_QUIZ_PACK : isQuizPack(v) ? v : null);
 
 const parsePlayer = (v: unknown): QuizPlayer | null => {
   if (!isObj(v)) return null;
@@ -123,7 +156,7 @@ const parseRecord = (v: unknown): QuizQuestionRecord | null => {
   if (!isNonNegInt(v.index) || !isNonEmptyStr(v.word) || !isNonEmptyStr(v.meaning)) return null;
   const solvedBy = v.solvedBy === null ? null : isNonEmptyStr(v.solvedBy) ? v.solvedBy : undefined;
   if (solvedBy === undefined) return null;
-  if (v.points !== 0 && v.points !== 1 && v.points !== 2) return null;
+  if (v.points !== 0 && v.points !== 1 && v.points !== 2 && v.points !== 3) return null;
   const elapsedMs = v.elapsedMs === null ? null : isFiniteNum(v.elapsedMs) && v.elapsedMs >= 0 ? v.elapsedMs : undefined;
   const solvedAt = v.solvedAt === null ? null : isFiniteNum(v.solvedAt) ? v.solvedAt : undefined;
   if (elapsedMs === undefined || solvedAt === undefined) return null;
@@ -131,6 +164,7 @@ const parseRecord = (v: unknown): QuizQuestionRecord | null => {
     index: v.index,
     word: v.word,
     meaning: v.meaning,
+    ...parseIdiomDetails(v, v.word),
     solvedBy,
     points: v.points,
     elapsedMs,
@@ -142,7 +176,8 @@ const parseGame = (v: unknown): QuizGame | null => {
   if (!isObj(v)) return null;
   const phase = parsePhase(v.phase);
   const mode = parseMode(v.mode);
-  if (!phase || !mode) return null;
+  const pack = parsePack(v.pack);
+  if (!phase || !mode || !pack) return null;
   if (
     !isPosInt(v.game) ||
     !isPosInt(v.version) ||
@@ -183,6 +218,7 @@ const parseGame = (v: unknown): QuizGame | null => {
     version: v.version,
     hostId: v.hostId,
     mode,
+    pack,
     totalQuestions: v.totalQuestions,
     questions,
     players,
@@ -242,7 +278,9 @@ export const parseQuizEvent = (raw: unknown): QuizEvent | null => {
     return { type, playerId };
   }
   if (type === "settings") {
-    return isQuizQuestionCount(raw.count) ? { type, playerId, count: raw.count } : null;
+    if (!isQuizQuestionCount(raw.count)) return null;
+    if (raw.pack === undefined) return { type, playerId, count: raw.count };
+    return isQuizPack(raw.pack) ? { type, playerId, count: raw.count, pack: raw.pack } : null;
   }
   return null;
 };

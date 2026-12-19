@@ -15,7 +15,7 @@ const player = (overrides: Partial<QuizPlayer> & { id: string }): QuizPlayer => 
 });
 
 describe("순위 & 동점 타이브레이커 (총점 → 노힌트 정답 수 → 평균 속도)", () => {
-  it("총점이 같으면 노힌트(+2점) 정답 수가 많은 사람이 앞선다", () => {
+  it("총점이 같으면 노힌트(+3점) 정답 수가 많은 사람이 앞선다", () => {
     const ranked = rankQuizPlayers(
       [
         player({ id: "a", score: 4, noHintCount: 1, correctCount: 3, totalCorrectElapsedMs: 12_000 }),
@@ -60,9 +60,9 @@ describe("파티 칭호 조건", () => {
       player({ id: "b", score: 1, noHintCount: 0, correctCount: 1, totalCorrectElapsedMs: 6_000, wrongCount: 5 }),
     ];
     const records: QuizQuestionRecord[] = [
-      { index: 0, word: "고진감래", meaning: "m", solvedBy: "a", points: 2, elapsedMs: 1_800, solvedAt: 2_800 },
-      { index: 1, word: "일석이조", meaning: "m", solvedBy: "a", points: 2, elapsedMs: 3_200, solvedAt: 6_000 },
-      { index: 2, word: "전화위복", meaning: "m", solvedBy: "b", points: 1, elapsedMs: 6_000, solvedAt: 12_000 },
+      { index: 0, word: "고진감래", meaning: "m", hanja: "", eumhun: null, solvedBy: "a", points: 2, elapsedMs: 1_800, solvedAt: 2_800 },
+      { index: 1, word: "일석이조", meaning: "m", hanja: "", eumhun: null, solvedBy: "a", points: 2, elapsedMs: 3_200, solvedAt: 6_000 },
+      { index: 2, word: "전화위복", meaning: "m", hanja: "", eumhun: null, solvedBy: "b", points: 1, elapsedMs: 6_000, solvedAt: 12_000 },
     ];
     const titles = computeQuizTitles(players, records);
     expect(titles).toEqual([
@@ -92,7 +92,7 @@ describe("공동 우승과 칭호 라벨", () => {
   it("칭호 라벨에는 이모지가 없다", () => {
     const titles = computeQuizTitles(
       [player({ id: "a", noHintCount: 1, score: 2, correctCount: 1, totalCorrectElapsedMs: 1_000, wrongCount: 3 })],
-      [{ index: 0, word: "고진감래", meaning: "m", solvedBy: "a", points: 2, elapsedMs: 1_000, solvedAt: 2_000 }],
+      [{ index: 0, word: "고진감래", meaning: "m", hanja: "", eumhun: null, solvedBy: "a", points: 2, elapsedMs: 1_000, solvedAt: 2_000 }],
     );
     expect(titles).toHaveLength(3);
     for (const t of titles) expect(t.label).toMatch(/^[가-힣 ]+$/);

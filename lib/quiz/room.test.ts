@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PresenceMeta } from "@/lib/duel/protocol";
-import { COUNTDOWN_MS, QUESTION_MS, REVEAL_TIMEOUT_MS, advanceQuizGame } from "./engine";
+import { COUNTDOWN_MS, QUESTION_MS, REVEAL_MULTI_MS, advanceQuizGame } from "./engine";
 import {
   WRONG_COOLDOWN_MS,
   WRONG_TTL_MS,
@@ -70,7 +70,7 @@ describe("퀴즈 방 상태 & 오답 말풍선 방어", () => {
       now: 6_000,
     });
     const toReveal = advanceQuizGame(playing, playing.questionStartedAt + QUESTION_MS);
-    const q1 = advanceQuizGame(toReveal, toReveal.revealStartedAt! + REVEAL_TIMEOUT_MS);
+    const q1 = advanceQuizGame(toReveal, toReveal.revealStartedAt! + REVEAL_MULTI_MS);
     s = quizRoomReducer(s, { type: "event", event: { type: "state", playerId: "p1", game: q1 }, now: 6_100 });
     expect(s.bubbles).toEqual({});
   });
@@ -292,5 +292,41 @@ describe("방장 문제 수 공유(settings)", () => {
     expect(s.hostCount).toBeNull();
     s = quizRoomReducer(s, { type: "event", event: { type: "settings", playerId: "p1", count: 20 }, now: 2 });
     expect(s.hostCount).toBe(20);
+  });
+});
+
+describe("분류 팩 공유·출제", () => {
+  const hostRoom = () =>
+    quizRoomReducer(createQuizRoomState("p1"), {
+      type: "presence",
+      members: [
+        { playerId: "p1", nickname: "준기", ready: false, round: 0, character: "mieum", joinedAt: 1 },
+        { playerId: "p2", nickname: "민수", ready: false, round: 0, character: "ieung", joinedAt: 2 },
+      ],
+      now: 10,
+    });
+
+  it("방장 settings 의 팩을 받고, 팩이 없는 구버전 settings 는 팩을 건드리지 않는다", () => {
+    let s = quizRoomReducer(createQuizRoomState("p2"), {
+      type: "presence",
+      members: [
+        { playerId: "p1", nickname: "준기", ready: false, round: 0, character: "mieum", joinedAt: 1 },
+        { playerId: "p2", nickname: "민수", ready: false, round: 0, character: "ieung", joinedAt: 2 },
+      ],
+      now: 10,
+    });
+    expect(s.hostPack).toBeNull();
+    s = quizRoomReducer(s, { type: "event", event: { type: "settings", playerId: "p1", count: 10, pack: "kbs" }, now: 11 });
+    expect(s.hostPack).toBe("kbs");
+    expect(s.hostCount).toBe(10);
+    s = quizRoomReducer(s, { type: "event", event: { type: "settings", playerId: "p1", count: 20 }, now: 12 });
+    expect(s.hostCount).toBe(20);
+    expect(s.hostPack).toBe("kbs");
+  });
+
+  it("buildQuizStart 는 고른 팩에서 내고 판에 팩을 기록한다", () => {
+    const start = buildQuizStart(hostRoom(), 1_000, 10, "normal", () => 0.4, "basic");
+    expect(start?.game.pack).toBe("basic");
+    expect(start?.game.questions.every((q) => q.hanja.length === 4)).toBe(true);
   });
 });
