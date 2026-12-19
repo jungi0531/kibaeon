@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { COUNTDOWN_MS, QUESTION_MS, advanceQuizGame, createQuizGame, submitAnswer, type QuizGame } from "./engine";
-import { isImeComposingKey, isResidualCommit, quizEnterAction, quizInputKey, quizInputMode } from "./input";
+import {
+  isCountdownInputKey,
+  isImeComposingKey,
+  isResidualCommit,
+  quizEnterAction,
+  quizInputKey,
+  quizInputMode,
+  quizInputPlaceholder,
+  quizInputValue,
+  isStaleCommit,
+} from "./input";
 
 const QS = [
   { word: "고진감래", meaning: "m" },
@@ -37,10 +47,10 @@ describe("입력 모드", () => {
     expect(quizInputMode(advanceQuizGame(multi, multi.questionStartedAt + QUESTION_MS))).toBe("idle");
   });
 
-  it("입력 키는 판·문제·단계(출제/공개)마다 바뀐다", () => {
+  it("입력 키는 판·문제·단계(카운트다운/출제/공개)마다 바뀐다 — 카운트다운 중 친 글자는 첫 문제로 넘어가지 않는다", () => {
     const g = playing(["a"]);
     expect(quizInputKey(g)).toBe("7-0:q");
-    expect(quizInputKey({ ...g, phase: "countdown" })).toBe("7-0:q");
+    expect(quizInputKey({ ...g, phase: "countdown" })).toBe("7-0:c");
     expect(quizInputKey({ ...g, phase: "reveal" })).toBe("7-0:r");
     expect(quizInputKey({ ...g, questionIndex: 1 })).toBe("7-1:q");
   });
@@ -85,5 +95,60 @@ describe("제출 직후 IME 잔여 글자", () => {
     expect(isResidualCommit("고진감래", "감래")).toBe(false);
     expect(isResidualCommit("고진감래", "")).toBe(false);
     expect(isResidualCommit(null, "래")).toBe(false);
+  });
+});
+
+describe("카운트다운 → 첫 문제: 카운트다운 중 친 글자 정리", () => {
+  it("카운트다운 키 판별", () => {
+    expect(isCountdownInputKey("7-0:c")).toBe(true);
+    expect(isCountdownInputKey("7-0:q")).toBe(false);
+    expect(isCountdownInputKey("7-0:r")).toBe(false);
+    expect(isCountdownInputKey(null)).toBe(false);
+  });
+  it("같은 단계 글은 그대로 보임", () => {
+    expect(quizInputValue({ draft: { key: "7-0:q", text: "고진" }, inputKey: "7-0:q", composingKey: null })).toBe("고진");
+  });
+  it("카운트다운 글은 출제가 되면 비움", () => {
+    expect(quizInputValue({ draft: { key: "7-0:c", text: "ㅁㄴ" }, inputKey: "7-0:q", composingKey: null })).toBe("");
+  });
+  it("카운트다운에 시작한 조합이 아직 이어지면 IME 를 깨지 않게 조합이 끝날 때까지 그대로 둠", () => {
+    expect(quizInputValue({ draft: { key: "7-0:c", text: "안" }, inputKey: "7-0:q", composingKey: "7-0:c" })).toBe("안");
+  });
+  it("출제 → 공개 전환은 기존대로 바로 비움(조합 중이어도)", () => {
+    expect(quizInputValue({ draft: { key: "7-0:q", text: "고" }, inputKey: "7-0:r", composingKey: "7-0:q" })).toBe("");
+  });
+  it("조합 키와 글 키가 다르면 비움(순서 뒤바뀜)", () => {
+    expect(quizInputValue({ draft: { key: "6-0:c", text: "안" }, inputKey: "7-0:q", composingKey: "7-0:c" })).toBe("");
+  });
+});
+
+describe("늦게 끝난 이전 단계 조합의 잔여 입력 버리기", () => {
+  it("버릴 게 없으면 그대로", () => {
+    expect(isStaleCommit(null, "가")).toBe(false);
+  });
+  it("한 글자 잔여(출제 → 공개 때 남은 마지막 글자)는 버림", () => {
+    expect(isStaleCommit("고", "고")).toBe(true);
+    expect(isStaleCommit("고진감", "래")).toBe(true);
+  });
+  it("카운트다운 글 전체가 확정되어 다시 들어오면 버림", () => {
+    expect(isStaleCommit("안녕", "안녕")).toBe(true);
+  });
+  it("새로 친 다른 여러 글자는 버리지 않음", () => {
+    expect(isStaleCommit("안녕", "고진")).toBe(false);
+  });
+});
+
+describe("퀴즈 입력창 안내 문구", () => {
+  it("카운트다운: 데스크톱은 곧 시작, 터치 기기는 탭해서 키보드 열기(20자 이하)", () => {
+    expect(quizInputPlaceholder("idle", "countdown", false)).toBe("곧 시작해요…");
+    const coarse = quizInputPlaceholder("idle", "countdown", true);
+    expect(coarse).toBe("탭해서 키보드를 미리 열어 두세요");
+    expect(Array.from(coarse).length).toBeLessThanOrEqual(20);
+  });
+  it("모드별 문구는 기존 그대로", () => {
+    expect(quizInputPlaceholder("answer", "question", true)).toBe("사자성어 4글자 입력 후 Enter");
+    expect(quizInputPlaceholder("copy", "reveal", false)).toBe("정답을 따라 치고 Enter");
+    expect(quizInputPlaceholder("skip", "reveal", false)).toBe("빈 칸에서 Enter 누르면 다음");
+    expect(quizInputPlaceholder("idle", "reveal", true)).toBe("다음 문제 준비 중…");
   });
 });

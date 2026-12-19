@@ -5,8 +5,11 @@ import { SketchPanel } from "@/components/paper/sketch-panel";
 import { SentenceView } from "@/components/sentence-view";
 import { cellClass } from "@/components/ui";
 import { TypingInput, useTypingSession } from "@/components/typing";
+import { useCoarsePointer } from "@/components/use-coarse-pointer";
 import { useCountdownSound } from "@/components/use-countdown-sound";
 import { useDisplayClock } from "@/components/use-display-clock";
+import { useTapFocus } from "@/components/use-tap-focus";
+import { duelInputLock, duelInputPlaceholder } from "@/lib/duel/input-lock";
 import { opponentOf } from "@/lib/duel/machine";
 import { createTypoTracker, raceLanes, trackTypo } from "@/lib/duel/race";
 import { createSlipTracker, feedSlip } from "@/lib/duel/slips";
@@ -64,8 +67,15 @@ function PlayArea({
   const slipRef = useRef(createSlipTracker());
   const { reportSlips } = room;
 
+  // 입력 잠금(readOnly)과 입력 허용을 나눈다: 카운트다운 중에도 입력창을 열어 두어 iOS 에서 미리 탭해 키보드를 띄울 수 있게 하고,
+  // 세션 반영(진행도 전송·오타·슬립·완료)은 경기 시작 뒤부터. 판마다 새로 만들어지는 입력창(key=round)이라 매 판 카운트다운에 해당
+  const counting = state.phase === "countdown";
+  const coarse = useCoarsePointer();
+
   const { session, done, inputProps, view } = useTypingSession(text, {
     startedAt: startAt,
+    // 완주는 훅이 따로 막는다(done). 여기서 false 로 바꾸면 완주한 문장 대신 빈 글이 보인다
+    accepting: duelInputLock({ phase: state.phase, done: false }).accepting,
     onChange: (s, composing) => {
       throttle.push(progressSnapshot(s));
       const typo = trackTypo(typoRef.current, evaluateChars(text, s.value, composing), composing, Date.now());
@@ -82,10 +92,14 @@ function PlayArea({
     },
   });
 
-  const counting = state.phase === "countdown";
+  const lock = duelInputLock({ phase: state.phase, done });
+
+  // 데스크톱용: 시작하면 포커스. iOS 는 제스처 밖 focus() 로 키보드를 띄우지 않으니 카운트다운 중 탭(아래 tap)이 핵심
   useEffect(() => {
     if (!counting) inputRef.current?.focus();
   }, [counting]);
+  // 빈 곳 탭 → 사용자 제스처 안에서 동기 focus(iOS 키보드가 열림). 입력창·버튼 위는 기본 동작 그대로
+  const tap = useTapFocus(inputRef, !lock.readOnly);
 
   const opponent = opponentOf(state);
   const opponentDone = opponent ? !!state.results[opponent.playerId] : false;
@@ -103,7 +117,7 @@ function PlayArea({
   const wpmText = formatLiveWpm(stats);
 
   return (
-    <div className="flex flex-col gap-2.5 lg:gap-6">
+    <div className="flex flex-col gap-2.5 lg:gap-6" onPointerDown={tap.onPointerDown} onMouseDown={tap.onMouseDown}>
       {/* 점수 + 달리기 트랙: 모바일은 위에 얇게(점수 한 줄 + 작은 트랙, 문장·입력창이 키보드 위에 남도록), 데스크톱은 넓게 한 줄 */}
       <SketchPanel as="div" tone="soft" className="flex flex-col gap-1.5 p-2 lg:gap-4 lg:p-6">
         <div className="flex flex-col gap-1.5 lg:flex-row lg:items-center lg:gap-8">
@@ -135,8 +149,9 @@ function PlayArea({
 
         <TypingInput
           ref={inputRef}
-          readOnly={counting || done}
-          placeholder={counting ? "곧 시작해요…" : done ? "완주했어요!" : "위 문장을 따라 쳐 보세요"}
+          data-testid="duel-input"
+          readOnly={lock.readOnly}
+          placeholder={duelInputPlaceholder({ phase: state.phase, done, coarse })}
           className="max-lg:py-2.5"
           {...inputProps}
         />
