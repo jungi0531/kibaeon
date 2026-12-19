@@ -1,5 +1,5 @@
 /**
- * 다중 원샷 샘플 팩: MIT/CC0·자체 제작 WAV 샘플(출처 public/sounds/CREDITS.md) 여러 개를 번갈아 내는 타건음 팩(구름·나무·물방울·조약돌·연필).
+ * 다중 원샷 샘플 팩: CC0 실제 녹음 WAV 샘플(출처 public/sounds/CREDITS.md) 여러 개를 번갈아 내는 타건음 팩(구름·나무·물방울·조약돌·연필).
  *   BufferSource(playbackRate 변주) → 게인(음량 × 팩 레벨 × 게인 변주) → 마스터 버스(헤드룸 + 리미터)
  *
  * - 직전 샘플은 피해서 고르고(pickSampleIndex), 매 타건 미세 피치·게인을 바꾼다(sampleVariation).
