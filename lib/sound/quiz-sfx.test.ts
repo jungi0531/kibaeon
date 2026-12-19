@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { masterOutputOf } from "./master-bus";
 import { OFF } from "./packs";
 import { createQuizSfxPlayer } from "./quiz-sfx";
 
@@ -90,5 +91,47 @@ describe("퀴즈 정답 공개 4연음 효과음", () => {
     play("timeout");
     expect(fake.started).toHaveLength(4);
     expect(fake.started[3].freq).toBeLessThan(550);
+  });
+
+  it("출력은 ctx.destination 이 아니라 마스터 버스로 가고, 음이 끝나면 노드를 끊는다", () => {
+    const destination = { kind: "destination" };
+    const made: { kind: string; to: unknown[]; disconnect: ReturnType<typeof vi.fn>; onended?: (() => void) | null }[] = [];
+    const node = (kind: string) => {
+      const n = {
+        kind,
+        to: [] as unknown[],
+        disconnect: vi.fn(),
+        onended: null as (() => void) | null,
+        connect: (target: unknown) => {
+          n.to.push(target);
+          return target;
+        },
+      };
+      made.push(n);
+      return n;
+    };
+    const param = () => ({ value: 0, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() });
+    const ctx = {
+      state: "running",
+      currentTime: 1,
+      destination,
+      createOscillator: () => ({ ...node("osc"), type: "sine", frequency: param(), start: vi.fn(), stop: vi.fn() }),
+      createGain: () => Object.assign(node("gain"), { gain: param() }),
+    } as unknown as AudioContext;
+    const bus: unknown = masterOutputOf(ctx);
+    const oscs: { onended?: (() => void) | null; disconnect: ReturnType<typeof vi.fn> }[] = [];
+    const realCreate = (ctx as unknown as { createOscillator: () => unknown }).createOscillator;
+    (ctx as unknown as { createOscillator: () => unknown }).createOscillator = () => {
+      const o = realCreate() as { onended?: (() => void) | null; disconnect: ReturnType<typeof vi.fn> };
+      oscs.push(o);
+      return o;
+    };
+    createQuizSfxPlayer({ getContext: () => ctx, getSettings: () => ({ pack: "retro", volume: 0.4 }) })("solved");
+    const others = made.filter((n) => n !== bus);
+    expect(others.some((n) => n.to.includes(bus))).toBe(true);
+    expect(others.some((n) => n.to.includes(destination))).toBe(false);
+    expect(oscs).toHaveLength(4);
+    for (const o of oscs) o.onended?.();
+    for (const o of oscs) expect(o.disconnect).toHaveBeenCalled();
   });
 });

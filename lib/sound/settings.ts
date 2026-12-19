@@ -8,6 +8,8 @@ export interface SoundSettings {
 }
 
 export const STORAGE_KEY = "kibaeon:sound";
+/** 소리를 껐다 켤 때 돌아갈 직전 타건음. 기존 STORAGE_KEY 스키마(pack, volume)는 건드리지 않으려고 따로 둔다 */
+export const LAST_PACK_STORAGE_KEY = "kibaeon:sound:last-pack";
 export const DEFAULT_SOUND_SETTINGS: SoundSettings = { pack: SOUND_PACKS[0].id, volume: 0.3 };
 
 const isKnownPack = (id: unknown): id is string =>
@@ -28,9 +30,24 @@ export const parseSoundSettings = (raw: string | null): SoundSettings => {
   }
 };
 
-/** 토글: 꺼져 있으면 기본 팩으로, 켜져 있으면 끔 */
-export const toggledPack = (settings: SoundSettings): string =>
-  settings.pack === OFF ? DEFAULT_SOUND_SETTINGS.pack : OFF;
+const isRealPack = (id: unknown): id is string => typeof id === "string" && id !== OFF && isKnownPack(id);
+
+/** 저장된 직전 타건음 → 팩 id. 없거나 깨졌거나 off·모르는 팩이면 기본(레트로) */
+export const parseLastPack = (raw: string | null): string => (isRealPack(raw) ? raw : DEFAULT_SOUND_SETTINGS.pack);
+
+/** 기억해 둘 팩: 켜진 실제 팩일 때만 그 id, 아니면 null */
+export const rememberablePack = (settings: SoundSettings): string | null =>
+  isRealPack(settings.pack) ? settings.pack : null;
+
+/** 토글: 꺼져 있으면 직전 타건음(없으면 기본 팩)으로, 켜져 있으면 끔 */
+export const toggledPack = (settings: SoundSettings, lastPack: string = DEFAULT_SOUND_SETTINGS.pack): string =>
+  settings.pack === OFF ? parseLastPack(lastPack) : OFF;
+
+/** 소리 켜기/끄기. 음량은 그대로 */
+export const toggleSoundSettings = (settings: SoundSettings, lastPack?: string): SoundSettings => ({
+  ...settings,
+  pack: toggledPack(settings, lastPack),
+});
 
 /** 음량 → 0~100 정수(슬라이더 값) */
 export const volumePercent = (settings: SoundSettings): number => Math.round(settings.volume * 100);
@@ -46,13 +63,23 @@ export const withVolumePercent = (settings: SoundSettings, percent: number): Sou
 const listeners = new Set<() => void>();
 let cached: { raw: string | null; value: SoundSettings } | null = null;
 
-const readRaw = (): string | null => {
+const readKey = (key: string): string | null => {
   try {
-    return window.localStorage.getItem(STORAGE_KEY);
+    return window.localStorage.getItem(key);
   } catch {
     return null;
   }
 };
+
+const writeKey = (key: string, value: string): void => {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // 저장 불가(사파리 개인정보 보호 모드 등) — 무시
+  }
+};
+
+const readRaw = (): string | null => readKey(STORAGE_KEY);
 
 export const getSoundSettings = (): SoundSettings => {
   if (typeof window === "undefined") return DEFAULT_SOUND_SETTINGS;
@@ -63,12 +90,14 @@ export const getSoundSettings = (): SoundSettings => {
 
 export const getServerSoundSettings = (): SoundSettings => DEFAULT_SOUND_SETTINGS;
 
+/** 소리를 다시 켤 때 돌아갈 직전 타건음 */
+export const getLastSoundPack = (): string =>
+  typeof window === "undefined" ? DEFAULT_SOUND_SETTINGS.pack : parseLastPack(readKey(LAST_PACK_STORAGE_KEY));
+
 export const setSoundSettings = (next: SoundSettings): void => {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // 저장 불가(사파리 개인정보 보호 모드 등) — 무시
-  }
+  writeKey(STORAGE_KEY, JSON.stringify(next));
+  const remember = rememberablePack(next);
+  if (remember) writeKey(LAST_PACK_STORAGE_KEY, remember);
   listeners.forEach((listener) => listener());
 };
 

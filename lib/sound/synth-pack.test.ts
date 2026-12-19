@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { MAX_VOICES } from "./audio";
+import { masterOutputOf } from "./master-bus";
 import { createSharedAudioContext } from "./shared-context";
 import { createSynthPack, type SynthPackDeps } from "./synth-pack";
 import { SYNTH_PRESETS } from "./synth-presets";
@@ -87,7 +88,11 @@ const makeFake = (state = "running") => {
     },
   };
   const all = () => [...oscs, ...gains, ...filters, ...noises];
-  return { ctx, audio: ctx as unknown as AudioContext, oscs, gains, filters, noises, destination, all };
+  const audio = ctx as unknown as AudioContext;
+  // 공유 마스터 버스(오래 사는 노드)는 미리 만들고 타건 노드 목록에서 뺀다
+  const bus = masterOutputOf(audio);
+  gains.length = 0;
+  return { ctx, audio, oscs, gains, filters, noises, destination, bus, all };
 };
 
 const depsFor = (fake: ReturnType<typeof makeFake>, over: Partial<SynthPackDeps> = {}): SynthPackDeps => ({
@@ -130,12 +135,23 @@ describe("합성 타건음 팩(Web Audio)", () => {
     expect(end).toBeGreaterThan(start);
   });
 
+  it("출력은 ctx.destination 이 아니라 마스터 버스(헤드룸 + 리미터)로 간다", () => {
+    const fake = makeFake();
+    const bus: unknown = masterOutputOf(fake.audio);
+    createSynthPack(SYNTH_PRESETS.cloud, depsFor(fake)).play(1);
+    const intoBus = fake.all().filter((n) => n !== bus && n.connect.mock.calls.some((c) => c[0] === bus));
+    expect(intoBus).toHaveLength(1);
+    expect((intoBus[0] as FakeFilter).type).toBe("lowpass");
+    const intoDestination = fake.all().filter((n) => n !== bus && n.connect.mock.calls.some((c) => c[0] === fake.destination));
+    expect(intoDestination).toHaveLength(0);
+  });
+
   it("모든 소리는 마스터 게인 → 마스터 로우패스 하나로만 출력된다", () => {
     const fake = makeFake();
     createSynthPack(SYNTH_PRESETS.cloud, depsFor(fake)).play(1);
-    const intoDestination = fake.all().filter((n) => n.connect.mock.calls.some((c) => c[0] === fake.destination));
-    expect(intoDestination).toHaveLength(1);
-    const lowpass = intoDestination[0] as FakeFilter;
+    const intoBus = fake.all().filter((n) => n.connect.mock.calls.some((c) => c[0] === fake.bus));
+    expect(intoBus).toHaveLength(1);
+    const lowpass = intoBus[0] as FakeFilter;
     expect(lowpass.type).toBe("lowpass");
     expect(Number(lowpass.frequency.setValueAtTime.mock.calls[0][0])).toBeCloseTo(SYNTH_PRESETS.cloud.masterLowpassHz, 3);
   });
@@ -210,7 +226,7 @@ describe("합성 타건음 팩(Web Audio)", () => {
     createSynthPack(SYNTH_PRESETS.wood, depsFor(fake)).play(1);
     const sources = [...fake.oscs, ...fake.noises];
     sources[0].onended?.();
-    expect(fake.filters.find((f) => f.connect.mock.calls.some((c) => c[0] === fake.destination))!.disconnect).not.toHaveBeenCalled();
+    expect(fake.filters.find((f) => f.connect.mock.calls.some((c) => c[0] === fake.bus))!.disconnect).not.toHaveBeenCalled();
     for (const s of sources.slice(1)) s.onended?.();
     for (const n of fake.all()) expect(n.disconnect).toHaveBeenCalled();
   });

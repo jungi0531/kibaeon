@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createCountdownSfxPlayer, type CountdownSfxDeps } from "./countdown-sfx";
+import { masterOutputOf } from "./master-bus";
 import { OFF } from "./packs";
 
 type Param = {
@@ -80,7 +81,11 @@ const makeFakeAudioContext = () => {
       return s;
     },
   };
-  return { ctx, audio: ctx as unknown as AudioContext, oscs, gains, filters, noises, destination };
+  const audio = ctx as unknown as AudioContext;
+  // 공유 마스터 버스(오래 사는 노드)는 미리 만들고 효과음 노드 목록에서 뺀다
+  const bus = masterOutputOf(audio);
+  gains.length = 0;
+  return { ctx, audio, oscs, gains, filters, noises, destination, bus };
 };
 
 const depsFor = (audio: AudioContext | null, settings = { pack: "retro", volume: 0.4 }): CountdownSfxDeps => ({
@@ -193,16 +198,28 @@ describe("카운트다운 효과음", () => {
     for (const s of [...fake.oscs, ...fake.noises]) expect(stopTime(s) - 10).toBeLessThanOrEqual(0.4);
   });
 
+  it("출력은 ctx.destination 이 아니라 마스터 버스(헤드룸 + 리미터)로 간다", () => {
+    const fake = makeFakeAudioContext();
+    const bus: unknown = masterOutputOf(fake.audio);
+    createCountdownSfxPlayer(depsFor(fake.audio))("go");
+    const lowpass = fake.filters.find((f) => f.type === "lowpass");
+    expect(lowpass!.connect).toHaveBeenCalledWith(bus);
+    const direct = [...fake.gains, ...fake.filters, ...fake.oscs, ...fake.noises].filter(
+      (n) => n !== bus && n.connect.mock.calls.some((c) => c[0] === fake.destination),
+    );
+    expect(direct).toHaveLength(0);
+  });
+
   it("모든 소리는 로우패스 필터를 지난 마스터 게인으로 모여 출력된다", () => {
     const fake = makeFakeAudioContext();
     createCountdownSfxPlayer(depsFor(fake.audio))("go");
     const lowpass = fake.filters.find((f) => f.type === "lowpass");
     expect(lowpass).toBeDefined();
-    expect(lowpass!.connect).toHaveBeenCalledWith(fake.destination);
-    const intoDestination = [...fake.gains, ...fake.filters, ...fake.oscs, ...fake.noises].filter((n) =>
-      n.connect.mock.calls.some((c) => c[0] === fake.destination),
+    expect(lowpass!.connect).toHaveBeenCalledWith(fake.bus);
+    const intoBus = [...fake.gains, ...fake.filters, ...fake.oscs, ...fake.noises].filter((n) =>
+      n.connect.mock.calls.some((c) => c[0] === fake.bus),
     );
-    expect(intoDestination).toEqual([lowpass]);
+    expect(intoBus).toEqual([lowpass]);
   });
 
   it("게인 엔벨로프는 0 이 아닌 아주 작은 값에서 시작해 지수 감쇠한다(클릭 노이즈 방지)", () => {

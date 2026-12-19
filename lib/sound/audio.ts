@@ -1,3 +1,4 @@
+import { masterOutputOf } from "./master-bus";
 import type { SoundPack } from "./types";
 
 /**
@@ -10,6 +11,7 @@ import type { SoundPack } from "./types";
  * - 탭으로 돌아오거나(visibilitychange) 컨텍스트 상태가 바뀌면 다시 깨워 본다.
  * - 아주 빨리 눌러 아직 디코딩 전이면, 디코딩이 끝나는 대로 그 누름을 재생한다.
  * - 재생마다 새 BufferSource + GainNode 를 만들고, 동시에 나는 소리 수를 제한한다.
+ * - 출력은 마스터 버스(헤드룸 + 리미터, master-bus)로 보낸다.
  * - Web Audio 가 없으면 미리 받아 둔 <audio> 로 재생한다.
  * - SSR 에서는 아무것도 하지 않는다.
  */
@@ -112,7 +114,7 @@ export const createSamplePack = (options: { id: string; label: string; url: stri
     source.buffer = buffer;
     const gain = ctx.createGain();
     gain.gain.value = volume;
-    source.connect(gain).connect(ctx.destination);
+    source.connect(gain).connect(masterOutputOf(ctx));
     voices.push(source);
     const release = () => {
       const i = voices.indexOf(source);

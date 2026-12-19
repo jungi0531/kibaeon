@@ -299,3 +299,40 @@ describe("공유 AudioContext", () => {
     expect(createContext).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("레트로 샘플 팩 출력", () => {
+  it("재생 노드는 ctx.destination 이 아니라 마스터 버스(헤드룸 + 리미터)로 간다", async () => {
+    const destination = { kind: "destination" };
+    const links: [unknown, unknown][] = [];
+    const node = <T extends object>(extra: T) => {
+      const n = {
+        ...extra,
+        connect: (target: unknown) => {
+          links.push([n, target]);
+          return target;
+        },
+        disconnect: () => {},
+      };
+      return n;
+    };
+    const ctx = {
+      state: "running",
+      destination,
+      decodeAudioData: vi.fn(async () => ({ duration: 0.1 }) as AudioBuffer),
+      createBufferSource: () => node({ buffer: null, onended: null, stop: () => {}, start: () => {} }),
+      createGain: () => node({ gain: { value: 1 } }),
+    };
+    const { masterOutputOf } = await import("./master-bus");
+    const audio = ctx as unknown as AudioContext;
+    const bus = masterOutputOf(audio);
+    const pack = createSamplePack({ id: "t", label: "t", url: "/s.wav" }, {
+      createContext: () => audio,
+      fetchBytes: async () => new ArrayBuffer(8),
+    });
+    await pack.preload?.();
+    pack.play(0.5);
+    const fromOthers = links.filter(([from]) => from !== bus);
+    expect(fromOthers.some(([, to]) => to === bus)).toBe(true);
+    expect(fromOthers.some(([, to]) => to === destination)).toBe(false);
+  });
+});

@@ -30,6 +30,7 @@
  * - 모든 음원은 stop 을 예약하고, 마지막 음원이 끝나면(onended) 이 효과음이 만든 노드를 전부 disconnect 한다.
  * - SSR·Web Audio 미지원·부분 지원 브라우저에서는 예외 없이 조용히 넘어간다.
  */
+import { masterOutputOf } from "./master-bus";
 import { OFF, SOUND_PACKS, getSoundPack } from "./packs";
 import { getSoundSettings, type SoundSettings } from "./settings";
 import type { CountdownCue } from "./countdown-cue";
@@ -209,7 +210,7 @@ const openVoice = (v: Voice, level: number, lowpassHz: number, at: number) => {
   lowpass.frequency.setValueAtTime(lowpassHz, at);
   lowpass.Q.setValueAtTime(0.5, at);
   master.connect(lowpass);
-  lowpass.connect(v.ctx.destination);
+  lowpass.connect(masterOutputOf(v.ctx));
 };
 
 /** 실패한 효과음 정리: 이미 예약한 음원을 멈추고 만든 노드를 전부 끊는다 */
@@ -261,7 +262,7 @@ const render = (ctx: AudioContext, cue: CountdownCue, volume: number) => {
   const isGo = cue === "go";
   const level = Math.min(1, volume) * (isGo ? GO_LEVEL : TICK_LEVEL);
   // bus 는 openVoice 가 마스터 게인으로 바꿔 끼운다(그 전에 실패하면 쓰이지 않는다)
-  const v: Voice = { ctx, bus: ctx.destination, nodes: [], sources: [] };
+  const v: Voice = { ctx, bus: masterOutputOf(ctx), nodes: [], sources: [] };
   try {
     openVoice(v, level, isGo ? GO.lowpassHz : TICK.lowpassHz, t0);
     if (isGo) go(v, t0);

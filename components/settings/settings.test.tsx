@@ -37,11 +37,22 @@ describe("설정 창", () => {
     expect(labelled).toBeTruthy();
     expect(html).toMatch(new RegExp(`id="${labelled}"[^>]*>설정<`));
   });
-  it("소리 칸: 팩 고르기(끄기 포함)와 음량 슬라이더(5 단위)", () => {
+  it("소리 칸: 켜기/끄기 토글과 음량 슬라이더(5 단위)", () => {
     expect(html).toContain(">소리<");
-    expect(html).toMatch(/aria-pressed="(true|false)"/);
+    const toggle = html.match(/<button[^>]*role="switch"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? "";
+    expect(toggle).not.toBe("");
+    expect(toggle).toMatch(/type="button"/);
+    expect(toggle).toMatch(/aria-checked="true"/); // 서버 렌더 기본값은 켜짐(레트로)
+    expect(toggle).toMatch(/aria-labelledby="settings-sound"/);
+    expect(toggle).toContain("켜짐");
+    expect(toggle).toContain("focus-visible:outline");
+    expect(toggle).not.toMatch(/class="[^"]*\bkeycap\b/);
     expect(html).toContain("음량");
     expect(html).toMatch(/<input[^>]*type="range"[^>]*step="5"/);
+    expect(html).toMatch(/>\d+%</);
+  });
+  it("소리 칸 설명은 타건음을 내 정보에서 고른다는 한 줄", () => {
+    expect(html).toContain("타건음 종류는 내 정보에서 바꿀 수 있어요.");
   });
   it("화면 테마 칸: 제목에 이어진 라디오 그룹과 시스템/라이트/다크", () => {
     expect(html).toMatch(/<h3[^>]*id="settings-theme"[^>]*>화면 테마</);
@@ -66,53 +77,17 @@ describe("설정 창", () => {
     expect(html).toMatch(/<a[^>]*href="\/me"[^>]*>[\s\S]*?내 정보/);
     expect(html).toContain("닫기");
   });
-  it("타건음 팩 6종 + 끄기를 고르는 버튼 묶음(눌림 상태 표시)", () => {
-    const group = html.match(/<div[^>]*role="group"[^>]*aria-label="타건음"[^>]*>[\s\S]*?<\/div>/)?.[0] ?? "";
-    expect(group).not.toBe("");
-    const chips = group.match(/<button[^>]*>[\s\S]*?<\/button>/g) ?? [];
-    expect(chips.map((c) => c.replace(/<[^>]+>/g, "").trim())).toEqual([
-      "레트로",
-      "구름",
-      "나무",
-      "물방울",
-      "조약돌",
-      "연필",
-      "끄기",
-    ]);
-    for (const c of chips) {
-      expect(c).toMatch(/type="button"/);
-      expect(c).toMatch(/aria-pressed="(true|false)"/);
-      expect(c).toContain("focus-visible:outline");
-    }
-    // 서버 렌더 기본값은 레트로, 나머지는 눌리지 않음
-    expect(chips.map((c) => c.match(/aria-pressed="(true|false)"/)?.[1])).toEqual([
-      "true",
-      "false",
-      "false",
-      "false",
-      "false",
-      "false",
-      "false",
-    ]);
-    // 모바일 3열 그리드, 끄기는 한 줄 전체
-    expect(group).toMatch(/class="[^"]*\bgrid-cols-3\b/);
-    expect(chips[6]).toMatch(/class="[^"]*\bcol-span-3\b/);
+  it("설정 창에는 타건음 6종 그리드·미리듣기 버튼이 없다(내 정보로 옮김)", () => {
+    expect(html).not.toMatch(/aria-label="타건음"/);
+    expect(html).not.toContain("미리듣기");
+    for (const label of ["레트로", "구름", "나무", "물방울", "조약돌", "연필"]) expect(html).not.toContain(`>${label}<`);
   });
-  it("미리듣기 버튼은 소리가 켜져 있으면(기본 레트로) 누를 수 있다", () => {
-    const preview = html.match(/<button[^>]*>(?:(?!<\/button>)[\s\S])*미리듣기[\s\S]*?<\/button>/)?.[0] ?? "";
-    expect(preview).toMatch(/type="button"/);
-    expect(preview).not.toMatch(/\sdisabled=""/);
-  });
-  it("팩 버튼·미리듣기 버튼은 키캡 소리 처리기(.keycap)와 겹치지 않는다(이전 팩 소리·두 번 울림 방지)", () => {
-    const group = html.match(/<div[^>]*role="group"[^>]*aria-label="타건음"[^>]*>[\s\S]*?<\/div>/)?.[0] ?? "";
-    expect(group).not.toMatch(/class="[^"]*\bkeycap\b/);
-    const preview = html.match(/<button[^>]*>(?:(?!<\/button>)[\s\S])*미리듣기[\s\S]*?<\/button>/)?.[0] ?? "";
-    expect(preview).not.toBe("");
-    expect(preview).not.toMatch(/class="[^"]*\bkeycap\b/);
-    expect(preview).toContain("focus-visible:outline");
+  it("설정 창 칸은 소리·화면 테마 두 개뿐", () => {
+    const headings = (html.match(/<h3[^>]*>[^<]*<\/h3>/g) ?? []).map((h) => h.replace(/<[^>]+>/g, ""));
+    expect(headings).toEqual(["소리", "화면 테마"]);
   });
   it("금지 문구·효과를 쓰지 않는다", () => {
-    expect(html).not.toContain("1:1");
+    expect(html).not.toMatch(/1:1|1대1|일대일/);
     expect(html).not.toMatch(/backdrop-blur|gradient|shadow-glow|drop-shadow/);
   });
   it("미리보기면 내 정보 링크에 ?preview=1 을 붙인다", () => {

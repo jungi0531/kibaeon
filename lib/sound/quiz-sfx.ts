@@ -8,6 +8,7 @@
  * - 컨텍스트가 running 이 아니면 예약하지 않고 건너뛴다(깨우기만 시도).
  *   잠든 컨텍스트에 예약해 두면 깨어날 때 밀린 음이 한꺼번에 울리기 때문이다.
  */
+import { masterOutputOf } from "./master-bus";
 import { OFF, SOUND_PACKS, getSoundPack } from "./packs";
 import { getSoundSettings, type SoundSettings } from "./settings";
 
@@ -36,6 +37,14 @@ const browserDeps = (): QuizSfxDeps => ({
   getSettings: getSoundSettings,
   unlock: () => sharedPack().unlock?.(),
 });
+
+const disconnectQuietly = (node: AudioNode): void => {
+  try {
+    node.disconnect();
+  } catch {
+    // 이미 끊김
+  }
+};
 
 export const createQuizSfxPlayer = (deps: QuizSfxDeps = browserDeps()): ((kind: QuizRevealSoundKind) => void) => {
   const wake = (context: AudioContext) => {
@@ -80,7 +89,11 @@ export const createQuizSfxPlayer = (deps: QuizSfxDeps = browserDeps()): ((kind: 
         gain.gain.linearRampToValueAtTime(peak, start + 0.015);
         gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
 
-        osc.connect(gain).connect(context.destination);
+        osc.connect(gain).connect(masterOutputOf(context));
+        osc.onended = () => {
+          disconnectQuietly(osc);
+          disconnectQuietly(gain);
+        };
         osc.start(start);
         osc.stop(start + dur + 0.02);
       } catch {

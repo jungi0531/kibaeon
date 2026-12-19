@@ -14,7 +14,7 @@ export const keycapClass = (variant: KeycapVariant = "default", size: KeycapSize
 
 /**
  * 소리 없는 키캡: 모양은 .keycap 과 같지만 루트 KeycapSound 가 소리를 내지 않는다(.silentkey).
- * 설정 창 타건음 고르기처럼 버튼이 직접 "고른 팩" 소리를 내야 할 때 쓴다(이전 팩 소리·두 번 울림 방지).
+ * 내 정보 타건음 고르기·설정 창 소리 토글처럼 버튼이 직접 "고른 팩" 소리를 내야 할 때 쓴다(이전 팩 소리·두 번 울림 방지).
  * .keycap:focus-visible 규칙이 걸리지 않으므로 포커스 표시를 클래스로 붙인다.
  */
 export const silentKeycapClass = (variant: KeycapVariant = "default", size: KeycapSize = "md", extra = "") =>
