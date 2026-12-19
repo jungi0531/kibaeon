@@ -12,7 +12,7 @@
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { countJamo } from "@/lib/hangul";
 import { playKeySound, prepareSound } from "@/lib/sound";
-import { countdownLeftover } from "@/lib/battery/input-lock";
+import { countdownLeftover } from "@/lib/input-lock";
 import { enterSubmits, submitTarget } from "@/lib/battery/match";
 
 export function useWordInput(

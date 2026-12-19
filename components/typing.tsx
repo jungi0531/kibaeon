@@ -3,6 +3,9 @@
 /**
  * 연습·대결 공통 타자 입력: IME 조합 처리, 자모 채점, 키 소리.
  * CLAUDE.md 의 "한글 IME 조합 처리 원칙"을 여기 한 곳에서 지킨다.
+ * - accepting(기본 true)이 false 인 동안(대결 카운트다운)은 입력창에 친 글자를 화면에만 두고 세션
+ *   (글자 수·타수·진행도·오타·완료)에 반영하지 않는다. iOS 에서 미리 탭해 키보드를 열어 둘 수 있게 하려는 것.
+ *   true 로 바뀌는 순간 그 글자는 비운다(조합 중이면 IME 를 깨지 않게 조합이 끝난 뒤에, lib/input-lock.ts).
  */
 import { useRef, useState, type ComponentProps, type Ref } from "react";
 import {
@@ -16,6 +19,8 @@ import {
   type PracticeResult,
   type PracticeSession,
 } from "@/lib/practice";
+import { countJamo } from "@/lib/hangul";
+import { countdownInputRoute, countdownLeftover } from "@/lib/input-lock";
 import { playKeySound, prepareSound } from "@/lib/sound";
 
 export interface TypingOptions {
@@ -30,6 +35,8 @@ export interface TypingOptions {
    * 결과는 맞은 자모만 타수로 센다. 대결은 켜지 않는다(정확히 다 쳐야 완료).
    */
   allowSubmitWithTypos?: boolean;
+  /** 입력을 세션에 반영할지(기본 true). 대결 카운트다운 중에는 false: 입력창은 열어 두되 세는 건 시작 뒤부터 */
+  accepting?: boolean;
 }
 
 export function useTypingSession(target: string, options: TypingOptions) {
@@ -41,6 +48,24 @@ export function useTypingSession(target: string, options: TypingOptions) {
   const [composing, setComposing] = useState(false);
   const [done, setDone] = useState(false);
 
+  // 카운트다운 중 친 글자(세션 밖). 반영 불가 → 가능 전환은 렌더 중 상태 조정(effect 로 한 박자 늦게 비우지 않는다)
+  const accepting = options.accepting ?? true;
+  const [draft, setDraft] = useState("");
+  /** 시작 순간 조합 중이던 글자를 조합이 끝나면 비워야 함 */
+  const [pendingClear, setPendingClear] = useState(false);
+  const [prevAccepting, setPrevAccepting] = useState(accepting);
+  if (prevAccepting !== accepting) {
+    setPrevAccepting(accepting);
+    if (accepting) {
+      const leftover = countdownLeftover(draft, composing);
+      if (leftover === "clear") setDraft("");
+      if (leftover === "defer") setPendingClear(true);
+    }
+  }
+  const showDraft = !done && (!accepting || pendingClear);
+  /** 방금 비운 카운트다운 글자: Safari 가 같은 값으로 input 을 한 번 더 보내면 삼킨다 */
+  const clearedRef = useRef<string | null>(null);
+
   const complete = (next: PracticeSession, at: number) => {
     setDone(true);
     options.onComplete(allowTypos ? finishPracticeSession(next, at) : finishSession(next, at), next);
@@ -48,6 +73,21 @@ export function useTypingSession(target: string, options: TypingOptions) {
 
   const handleValue = (value: string, isComposing: boolean) => {
     if (done) return;
+    const route = countdownInputRoute({ accepting, pendingClear, composing: isComposing });
+    if (route === "draft") {
+      if (countJamo(value) > countJamo(draft)) playKeySound();
+      setDraft(value);
+      return;
+    }
+    if (route === "clear") {
+      setPendingClear(false);
+      setDraft("");
+      clearedRef.current = value === "" ? null : value;
+      return;
+    }
+    const cleared = clearedRef.current;
+    clearedRef.current = null;
+    if (cleared !== null && !isComposing && value === cleared) return;
     const at = Date.now();
     const { session: next, added } = applyInput(session, value, at);
     if (added > 0) playKeySound();
@@ -58,7 +98,7 @@ export function useTypingSession(target: string, options: TypingOptions) {
 
   /** Enter 제출: 정확히 같으면 완료, 연습에서는 끝까지 쳤으면 오타가 있어도 완료 */
   const submitByEnter = (value: string) => {
-    if (done) return;
+    if (done || showDraft) return;
     const at = Date.now();
     const { session: next } = applyInput(session, value, at);
     if (canFinish(target, value, false) || (allowTypos && canSubmitPractice(target, value, false))) {
@@ -69,7 +109,7 @@ export function useTypingSession(target: string, options: TypingOptions) {
   };
 
   const inputProps = {
-    value: session.value,
+    value: showDraft ? draft : session.value,
     lang: "ko",
     inputMode: "text",
     enterKeyHint: "done",

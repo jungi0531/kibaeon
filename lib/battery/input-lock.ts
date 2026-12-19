@@ -19,21 +19,8 @@ export const batteryInputLock = ({ phase, isPlayer, alive }: { phase: BatteryPha
   return { readOnly: !open, canSubmit: open && phase === "playing" };
 };
 
-/**
- * 경기가 시작되는 순간(제출 불가 → 가능) 카운트다운 중 친 글자를 어떻게 할지.
- * 조합 중에 값을 강제로 바꾸면 IME 가 깨지므로 조합이 끝난 뒤로 미룬다.
- */
-export const countdownLeftover = (value: string, composing: boolean): "none" | "clear" | "defer" => {
-  if (value === "") return "none";
-  return composing ? "defer" : "clear";
-};
-
-/**
- * 경기 화면 빈 곳을 눌렀을 때 입력창에 포커스할지(사용자 제스처 안에서 동기 focus → iOS 키보드가 열린다).
- * 입력창·버튼 같은 상호작용 요소 위는 기본 동작 그대로, 마우스는 건드리지 않는다(데스크톱 텍스트 선택 유지).
- */
-export const tapFocusesInput = ({ canFocus, pointerType, onInteractive }: { canFocus: boolean; pointerType: string; onInteractive: boolean }): boolean =>
-  canFocus && !onInteractive && pointerType !== "mouse";
+// 카운트다운 잔여 글자 정리·빈 곳 탭 포커스 판정은 맞대결과 공유한다(lib/input-lock.ts)
+export { countdownLeftover, tapFocusesInput } from "@/lib/input-lock";
 
 /** 입력창 안내 문구. coarse: 터치 기기(pointer: coarse) — 390px 에서 잘리지 않게 짧게 */
 export const batteryInputPlaceholder = ({ phase, isPlayer, out, coarse }: { phase: BatteryPhase; isPlayer: boolean; out: boolean; coarse: boolean }): string => {

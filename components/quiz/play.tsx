@@ -13,7 +13,7 @@ import { disambiguateNicknames } from "@/lib/duel/nicknames";
 import { hintTier } from "@/lib/quiz/chosung";
 import { QUESTION_MS } from "@/lib/quiz/config";
 import { canSkipReveal, isSoloQuizGame, revealSkipButtonLabel } from "@/lib/quiz/engine";
-import { quizInputKey, quizInputMode, type QuizInputMode } from "@/lib/quiz/input";
+import { quizInputKey, quizInputMode, quizInputPlaceholder, type QuizInputMode } from "@/lib/quiz/input";
 import { isQuizSpectator } from "@/lib/quiz/room";
 import {
   QUIZ_COPY_PROMPT,
@@ -27,6 +27,7 @@ import {
   quizTimeoutLabel,
 } from "@/lib/quiz/view";
 import { playQuizRevealSound, quizCountdownSnapshot } from "@/lib/sound";
+import { useCoarsePointer } from "@/components/use-coarse-pointer";
 import { useCountdownSound } from "@/components/use-countdown-sound";
 import { RevealTiles } from "./reveal-tiles";
 import { useQuizInput } from "./use-quiz-input";
@@ -72,6 +73,7 @@ export function QuizPlay({ room, now }: { room: QuizRoom; now: number }) {
   const playerCols = quizPlayerGridClass(game.players.length);
   const inputMode: QuizInputMode = spectator ? "idle" : quizInputMode(game);
   const shownIndex = game.questionIndex;
+  const coarse = useCoarsePointer();
   const { inputProps, submitFromButton, copyMissed } = useQuizInput({
     inputKey: quizInputKey(game),
     mode: inputMode,
@@ -292,7 +294,7 @@ export function QuizPlay({ room, now }: { room: QuizRoom; now: number }) {
             maxLength={20}
             aria-label="사자성어 입력"
             data-testid="quiz-input"
-            placeholder={inputPlaceholder(inputMode, game.phase)}
+            placeholder={quizInputPlaceholder(inputMode, game.phase, coarse)}
             className={textFieldBase + " min-w-0 flex-1 font-sans text-plain-base sm:text-plain-lg"}
           />
           <QuizSubmitButton />
@@ -300,13 +302,6 @@ export function QuizPlay({ room, now }: { room: QuizRoom; now: number }) {
       )}
     </div>
   );
-}
-
-function inputPlaceholder(mode: QuizInputMode, phase: string): string {
-  if (mode === "answer") return "사자성어 4글자 입력 후 Enter";
-  if (mode === "copy") return "정답을 따라 치고 Enter";
-  if (mode === "skip") return "빈 칸에서 Enter 누르면 다음";
-  return phase === "countdown" ? "곧 시작해요…" : "다음 문제 준비 중…";
 }
 
 /** 누를 때 기본 동작(포커스 이동)을 막아 입력창 포커스·모바일 가상 키보드를 지킨다 */
