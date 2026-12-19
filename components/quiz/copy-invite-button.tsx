@@ -3,19 +3,21 @@
 import { useState, type ReactNode } from "react";
 import { LinkIcon } from "@/components/paper/icons";
 import { Keycap } from "@/components/paper/keycap";
-import type { QuizQuestionCount } from "@/lib/quiz/config";
+import type { QuizPack, QuizQuestionCount } from "@/lib/quiz/config";
 import { quizInviteUrl } from "@/lib/quiz/view";
 
 /** 퀴즈 초대 링크 복사 키캡(대기실·혼자 판 결과 공용) */
 export function CopyInviteButton({
   code,
   count,
+  pack,
   children,
   size = "lg",
   testId = "quiz-copy-link",
 }: {
   code: string;
   count: QuizQuestionCount;
+  pack?: QuizPack;
   children: ReactNode;
   size?: "md" | "lg";
   testId?: string;
@@ -23,7 +25,7 @@ export function CopyInviteButton({
   const [copied, setCopied] = useState(false);
 
   const copy = async () => {
-    const url = quizInviteUrl(code, typeof window !== "undefined" ? window.location.origin : "", count);
+    const url = quizInviteUrl(code, typeof window !== "undefined" ? window.location.origin : "", count, pack);
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);

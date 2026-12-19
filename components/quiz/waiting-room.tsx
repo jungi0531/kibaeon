@@ -9,14 +9,15 @@ import { SketchPanel } from "@/components/paper/sketch-panel";
 import { titleClass } from "@/components/ui";
 import { DEFAULT_CHARACTER, characterById } from "@/lib/characters";
 import { disambiguateNicknames } from "@/lib/duel/nicknames";
-import { QUIZ_MAX_PLAYERS, type QuizQuestionCount } from "@/lib/quiz/config";
+import { QUIZ_MAX_PLAYERS, type QuizPack, type QuizQuestionCount } from "@/lib/quiz/config";
 import { hostOfQuizRoom, seatedQuizMembers } from "@/lib/quiz/room";
-import { quizStartLabel, quizWaitingHint } from "@/lib/quiz/view";
+import { QUIZ_RULES, quizPackBadge, quizStartLabel, quizWaitingHint } from "@/lib/quiz/view";
 import { CopyInviteButton } from "./copy-invite-button";
 import { QuizCountPicker } from "./quiz-count-picker";
+import { QuizPackPicker } from "./quiz-pack-picker";
 import type { QuizRoom } from "./use-quiz-room";
 
-/** 대기실: 초대 링크 복사 + 참가자 1~4명(혼자서도 시작) + 문제 수(방장) + 시작 버튼 */
+/** 대기실: 초대 링크 복사 + 참가자 1~4명(혼자서도 시작) + 팩·문제 수(방장) + 시작 버튼 */
 export function QuizWaiting({ code, room }: { code: string; room: QuizRoom }) {
   const { state, canStart, isHost } = room;
   const seats = seatedQuizMembers(state);
@@ -26,7 +27,7 @@ export function QuizWaiting({ code, room }: { code: string; room: QuizRoom }) {
 
   return (
     <div data-testid="quiz-waiting" className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_1.2fr] lg:gap-8">
-      <InviteCard code={code} count={room.questionCount} />
+      <InviteCard code={code} count={room.questionCount} pack={room.pack} />
 
       <SketchPanel className="flex flex-col gap-4 p-5 lg:p-8">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -37,7 +38,7 @@ export function QuizWaiting({ code, room }: { code: string; room: QuizRoom }) {
             data-testid="quiz-count-badge"
             className="inline-flex items-center rounded-full border-2 border-border bg-bg px-2.5 py-0.5 font-sans text-plain-xs font-semibold text-fg lg:text-plain-sm"
           >
-            사자성어 · {room.questionCount}문제
+            {quizPackBadge(room.pack, room.questionCount)}
           </span>
         </div>
 
@@ -73,7 +74,12 @@ export function QuizWaiting({ code, room }: { code: string; room: QuizRoom }) {
           ))}
         </ul>
 
-        {isHost && <QuizCountPicker value={room.questionCount} onChange={room.setQuestionCount} label="문제 수 선택" />}
+        {isHost && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <QuizPackPicker value={room.pack} onChange={room.setPack} label="사자성어 팩 선택" />
+            <QuizCountPicker value={room.questionCount} onChange={room.setQuestionCount} label="문제 수 선택" />
+          </div>
+        )}
 
         <p role="status" className="text-sm text-muted">
           {quizWaitingHint(seats.length, isHost)}
@@ -96,7 +102,7 @@ export function QuizWaiting({ code, room }: { code: string; room: QuizRoom }) {
   );
 }
 
-function InviteCard({ code, count }: { code: string; count: QuizQuestionCount }) {
+function InviteCard({ code, count, pack }: { code: string; count: QuizQuestionCount; pack: QuizPack }) {
   return (
     <SketchPanel className="flex flex-col gap-4 p-5 lg:p-8">
       <div>
@@ -108,17 +114,16 @@ function InviteCard({ code, count }: { code: string; count: QuizQuestionCount })
         </div>
       </div>
 
-      <CopyInviteButton code={code} count={count}>
+      <CopyInviteButton code={code} count={count} pack={pack}>
         초대 링크 복사
       </CopyInviteButton>
 
       <div className="rounded-xl border-2 border-border bg-bg/60 p-3.5 text-sm text-muted">
         <p className="font-semibold text-fg">게임 규칙</p>
         <ul className="mt-1.5 flex flex-col gap-1 font-sans text-plain-xs leading-relaxed lg:text-plain-sm">
-          <li>• 뜻을 보고 4글자 사자성어를 입력해 Enter!</li>
-          <li>• 5초·8초·11초·13초마다 초성이 한 글자씩 열려요.</li>
-          <li>• 초성 전 정답 +2점, 초성 후 정답 +1점!</li>
-          <li>• 친구가 친 오답은 캐릭터 위 말풍선으로 보여요.</li>
+          {QUIZ_RULES.map((rule) => (
+            <li key={rule}>• {rule}</li>
+          ))}
         </ul>
       </div>
     </SketchPanel>

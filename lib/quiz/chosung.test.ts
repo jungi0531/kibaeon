@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { QUESTION_MS } from "./config";
 import {
+  CHAR_HINT_STEPS_MS,
+  CHOSUNG_HINT_STEPS_MS,
   HINT_STEPS_MS,
   extractChosung,
   hintSlots,
+  hintSlotsDetailed,
+  hintTier,
+  revealedCharCount,
+  revealedChosungCount,
   revealedHintCount,
   scoreForAnswer,
 } from "./chosung";
@@ -21,33 +28,86 @@ describe("한글 초성 추출", () => {
   });
 });
 
-describe("초성 힌트 공개 단계 (5초·8초·11초·13초)", () => {
-  it("시간 경과에 따라 0 → 1 → 2 → 3 → 4글자 순차 공개", () => {
-    expect(HINT_STEPS_MS).toEqual([5_000, 8_000, 11_000, 13_000]);
-    expect(revealedHintCount(0)).toBe(0);
-    expect(revealedHintCount(4_999)).toBe(0);
-    expect(revealedHintCount(5_000)).toBe(1);
-    expect(revealedHintCount(7_999)).toBe(1);
-    expect(revealedHintCount(8_000)).toBe(2);
-    expect(revealedHintCount(10_999)).toBe(2);
-    expect(revealedHintCount(11_000)).toBe(3);
-    expect(revealedHintCount(12_999)).toBe(3);
-    expect(revealedHintCount(13_000)).toBe(4);
-    expect(revealedHintCount(15_000)).toBe(4);
+describe("힌트 2단계 타임라인 (21초)", () => {
+  it("초성은 5초부터 2.5초 간격, 글자는 15초부터 1.5초 간격으로 3글자까지", () => {
+    expect(CHOSUNG_HINT_STEPS_MS).toEqual([5_000, 7_500, 10_000, 12_500]);
+    expect(CHAR_HINT_STEPS_MS).toEqual([15_000, 16_500, 18_000]);
+    expect(HINT_STEPS_MS).toEqual(CHOSUNG_HINT_STEPS_MS);
   });
 
-  it("hintSlots는 공개된 초성과 미공개 □를 반환한다", () => {
+  it("마지막 글자 힌트 뒤에도 3초 입력 여유가 남는다", () => {
+    expect(QUESTION_MS - CHAR_HINT_STEPS_MS[CHAR_HINT_STEPS_MS.length - 1]).toBe(3_000);
+  });
+
+  it("초성 공개 수: 경계값마다 하나씩 늘어 4에서 멈춘다", () => {
+    expect(revealedChosungCount(0)).toBe(0);
+    expect(revealedChosungCount(4_999)).toBe(0);
+    expect(revealedChosungCount(5_000)).toBe(1);
+    expect(revealedChosungCount(7_499)).toBe(1);
+    expect(revealedChosungCount(7_500)).toBe(2);
+    expect(revealedChosungCount(9_999)).toBe(2);
+    expect(revealedChosungCount(10_000)).toBe(3);
+    expect(revealedChosungCount(12_499)).toBe(3);
+    expect(revealedChosungCount(12_500)).toBe(4);
+    expect(revealedChosungCount(21_000)).toBe(4);
+    expect(revealedChosungCount(-100)).toBe(0);
+    expect(revealedHintCount(7_500)).toBe(2);
+  });
+
+  it("글자 공개 수: 1~3글자, 4번째 글자는 절대 열지 않는다", () => {
+    expect(revealedCharCount(14_999)).toBe(0);
+    expect(revealedCharCount(15_000)).toBe(1);
+    expect(revealedCharCount(16_499)).toBe(1);
+    expect(revealedCharCount(16_500)).toBe(2);
+    expect(revealedCharCount(17_999)).toBe(2);
+    expect(revealedCharCount(18_000)).toBe(3);
+    expect(revealedCharCount(21_000)).toBe(3);
+    expect(revealedCharCount(999_999)).toBe(3);
+  });
+
+  it("hintSlotsDetailed: 숨김 → 초성 → 앞글자부터 전체 음절", () => {
+    expect(hintSlotsDetailed("고진감래", 0)).toEqual([
+      { char: "□", kind: "hidden" },
+      { char: "□", kind: "hidden" },
+      { char: "□", kind: "hidden" },
+      { char: "□", kind: "hidden" },
+    ]);
+    expect(hintSlotsDetailed("고진감래", 7_500).map((s) => s.kind)).toEqual(["chosung", "chosung", "hidden", "hidden"]);
+    expect(hintSlotsDetailed("고진감래", 16_500)).toEqual([
+      { char: "고", kind: "char" },
+      { char: "진", kind: "char" },
+      { char: "ㄱ", kind: "chosung" },
+      { char: "ㄹ", kind: "chosung" },
+    ]);
+    const end = hintSlotsDetailed("고진감래", QUESTION_MS);
+    expect(end.map((s) => s.char)).toEqual(["고", "진", "감", "ㄹ"]);
+    expect(end[3].kind).toBe("chosung");
+    expect(hintSlotsDetailed("", 10_000)).toEqual([]);
+  });
+
+  it("hintSlots 는 글자 문자열만 돌려준다", () => {
     expect(hintSlots("고진감래", 0)).toEqual(["□", "□", "□", "□"]);
     expect(hintSlots("고진감래", 5_000)).toEqual(["ㄱ", "□", "□", "□"]);
-    expect(hintSlots("고진감래", 8_000)).toEqual(["ㄱ", "ㅈ", "□", "□"]);
-    expect(hintSlots("고진감래", 11_000)).toEqual(["ㄱ", "ㅈ", "ㄱ", "□"]);
-    expect(hintSlots("고진감래", 13_000)).toEqual(["ㄱ", "ㅈ", "ㄱ", "ㄹ"]);
+    expect(hintSlots("고진감래", 12_500)).toEqual(["ㄱ", "ㅈ", "ㄱ", "ㄹ"]);
+    expect(hintSlots("고진감래", 15_000)).toEqual(["고", "ㅈ", "ㄱ", "ㄹ"]);
+    expect(hintSlots("고진감래", 18_000)).toEqual(["고", "진", "감", "ㄹ"]);
+  });
+});
+
+describe("3/2/1 점수", () => {
+  it("5초 전 3점, 15초 전 2점, 그 뒤 1점", () => {
+    expect(scoreForAnswer(0)).toBe(3);
+    expect(scoreForAnswer(4_999)).toBe(3);
+    expect(scoreForAnswer(5_000)).toBe(2);
+    expect(scoreForAnswer(14_999)).toBe(2);
+    expect(scoreForAnswer(15_000)).toBe(1);
+    expect(scoreForAnswer(20_999)).toBe(1);
   });
 
-  it("힌트 공개 전(5초 미만)은 +2점, 힌트 공개 후(5초 이상)는 +1점", () => {
-    expect(scoreForAnswer(0)).toBe(2);
-    expect(scoreForAnswer(4_999)).toBe(2);
-    expect(scoreForAnswer(5_000)).toBe(1);
-    expect(scoreForAnswer(14_999)).toBe(1);
+  it("hintTier 는 점수·문구·종류를 함께 준다", () => {
+    expect(hintTier(0)).toEqual({ score: 3, label: "노힌트 +3점", kind: "none" });
+    expect(hintTier(5_000)).toEqual({ score: 2, label: "초성 힌트 +2점", kind: "chosung" });
+    expect(hintTier(14_999).score).toBe(2);
+    expect(hintTier(15_000)).toEqual({ score: 1, label: "글자 힌트 +1점", kind: "char" });
   });
 });

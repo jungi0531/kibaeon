@@ -4,8 +4,17 @@ import { QUIZ_MIN_ACTIVE_PLAYERS, QUIZ_MIN_START_PLAYERS } from "./config";
 import {
   COUNTDOWN_MS,
   QUESTION_MS,
-  REVEAL_SOLVED_MS,
+  REVEAL_MULTI_MS,
+  REVEAL_SKIP_LOCK_MS,
+  REVEAL_SOLO_SOLVED_MS,
   advanceQuizGame,
+  advanceReveal,
+  canSkipReveal,
+  isRevealAutoAdvance,
+  isRevealCopyToContinue,
+  nextTransitionDelayMs,
+  revealSkipButtonLabel,
+  submitCopyAnswer,
   createQuizGame,
   dropQuizLeavers,
   isSoloQuizGame,
@@ -161,7 +170,7 @@ describe("혼자 판 템포", () => {
     expect(res.kind).toBe("correct");
     if (res.kind !== "correct") return;
     expect(res.game.phase).toBe("reveal");
-    expect(res.game.revealDurationMs).toBe(REVEAL_SOLVED_MS);
+    expect(res.game.revealDurationMs).toBe(REVEAL_SOLO_SOLVED_MS);
     expect(res.game.records[0].solvedBy).toBe("a");
   });
 
@@ -206,8 +215,8 @@ describe("혼자 판 진행 문구", () => {
     expect(quizSolvedLabel("준기", false)).toBe("준기 정답!");
   });
 
-  it("시간 초과: 혼자면 '시간 초과예요', 여럿이면 '아무도 못 맞혔어요'", () => {
-    expect(quizTimeoutLabel(true)).toBe("시간 초과예요 · 다음 문제로 넘어가요");
+  it("시간 초과: 혼자면 '시간 초과예요'(따라 치고 넘어감), 여럿이면 '아무도 못 맞혔어요'", () => {
+    expect(quizTimeoutLabel(true)).toBe("시간 초과예요");
     expect(quizTimeoutLabel(false)).toBe("아무도 못 맞혔어요 · 다음 문제로 넘어가요");
   });
 
@@ -229,7 +238,9 @@ describe("혼자 판 결과 요약", () => {
         word: q.word,
         meaning: q.meaning,
         solvedBy: ms === null ? null : "a",
-        points: ms === null ? (0 as const) : ms < 5_000 ? (2 as const) : (1 as const),
+        hanja: "",
+        eumhun: null,
+        points: ms === null ? (0 as const) : ms < 5_000 ? (3 as const) : (2 as const),
         elapsedMs: ms,
         solvedAt: ms,
       };
@@ -243,7 +254,7 @@ describe("혼자 판 결과 요약", () => {
       players: base.players.map((p) => ({
         ...p,
         score: records.reduce((sum, r) => sum + r.points, 0),
-        noHintCount: records.filter((r) => r.points === 2).length,
+        noHintCount: records.filter((r) => r.points === 3).length,
         correctCount: solvedMs.length,
         totalCorrectElapsedMs: solvedMs.reduce((a, b) => a + b, 0),
       })),
@@ -257,7 +268,7 @@ describe("혼자 판 결과 요약", () => {
       total: 3,
       correct: 2,
       missed: 1,
-      score: 3,
+      score: 5,
       noHintCount: 1,
       avgElapsedMs: 4_000,
     });
@@ -284,3 +295,179 @@ describe("혼자 판 결과 요약", () => {
     expect(quizSoloRematchLabel(2)).toBe("친구와 함께 다시 하기");
   });
 });
+
+describe("정답 공개 체류 시간", () => {
+  it("여럿 판은 정답·시간 초과 모두 3초 자동 진행", () => {
+    const g = gameOf(["a", "b"]);
+    const solved = submitAnswer(g, { playerId: "b", questionIndex: 0, text: "고진감래" }, g.questionStartedAt + 1_000);
+    if (solved.kind !== "correct") throw new Error("정답이어야 함");
+    expect(solved.game.revealDurationMs).toBe(REVEAL_MULTI_MS);
+    expect(isRevealAutoAdvance(solved.game)).toBe(true);
+    const timedOut = advanceQuizGame(g, g.questionStartedAt + QUESTION_MS);
+    expect(timedOut.revealDurationMs).toBe(REVEAL_MULTI_MS);
+    expect(isRevealCopyToContinue(timedOut)).toBe(false);
+    expect(isRevealAutoAdvance(timedOut)).toBe(true);
+  });
+
+  it("여럿 판은 직접 넘기기를 허용하지 않는다", () => {
+    const g = gameOf(["a", "b"]);
+    const timedOut = advanceQuizGame(g, g.questionStartedAt + QUESTION_MS);
+    expect(canSkipReveal(timedOut, timedOut.revealStartedAt! + 2_000)).toBe(false);
+    expect(advanceReveal(timedOut, timedOut.revealStartedAt! + 2_000, 0)).toBeNull();
+  });
+});
+
+describe("혼자 판 정답: 4초 자동 진행 + 0.5초 뒤 넘기기", () => {
+  const solvedSolo = () => {
+    const g = gameOf(["a"]);
+    const res = submitAnswer(g, { playerId: "a", questionIndex: 0, text: "고진감래" }, g.questionStartedAt + 2_000);
+    if (res.kind !== "correct") throw new Error("정답이어야 함");
+    return res.game;
+  };
+
+  it("4초가 지나면 자동으로 다음 문제", () => {
+    const g = solvedSolo();
+    expect(isRevealAutoAdvance(g)).toBe(true);
+    expect(nextTransitionDelayMs(g, g.revealStartedAt!)).toBe(REVEAL_SOLO_SOLVED_MS);
+    expect(advanceQuizGame(g, g.revealStartedAt! + REVEAL_SOLO_SOLVED_MS - 1).phase).toBe("reveal");
+    expect(advanceQuizGame(g, g.revealStartedAt! + REVEAL_SOLO_SOLVED_MS).questionIndex).toBe(1);
+  });
+
+  it("0.5초 잠금 전에는 넘길 수 없고, 뒤에는 바로 넘어간다", () => {
+    const g = solvedSolo();
+    const t = g.revealStartedAt!;
+    expect(canSkipReveal(g, t + REVEAL_SKIP_LOCK_MS - 1)).toBe(false);
+    expect(advanceReveal(g, t + REVEAL_SKIP_LOCK_MS - 1, 0)).toBeNull();
+    expect(canSkipReveal(g, t + REVEAL_SKIP_LOCK_MS)).toBe(true);
+    const next = advanceReveal(g, t + 1_200, 0);
+    expect(next?.phase).toBe("question");
+    expect(next?.questionIndex).toBe(1);
+    expect(next?.questionStartedAt).toBe(t + 1_200);
+    expect(next?.revealStartedAt).toBeNull();
+    expect(next && next.version > g.version).toBe(true);
+  });
+
+  it("문제 번호가 다르면(이미 넘어감) 아무것도 하지 않아 두 문제를 건너뛰지 않는다", () => {
+    const g = solvedSolo();
+    const t = g.revealStartedAt! + 1_000;
+    const next = advanceReveal(g, t, 0);
+    expect(next).not.toBeNull();
+    expect(advanceReveal(g, t, 1)).toBeNull();
+    // 넘어간 뒤 같은 번호(0)로 다시 눌러도 무시
+    expect(advanceReveal(next!, t + 600, 0)).toBeNull();
+    // 기대 번호를 생략하면 검사하지 않는다
+    expect(advanceReveal(g, t)?.questionIndex).toBe(1);
+  });
+
+  it("문제 출제 중·카운트다운·종료 상태에서는 넘기지 않는다", () => {
+    const g = gameOf(["a"]);
+    expect(canSkipReveal(g, g.questionStartedAt + 5_000)).toBe(false);
+    expect(advanceReveal(g, g.questionStartedAt + 5_000, 0)).toBeNull();
+    expect(advanceReveal({ ...g, phase: "finished" }, 99_000)).toBeNull();
+  });
+
+  it("마지막 문제에서 넘기면 끝난다", () => {
+    let g = gameOf(["a"]);
+    for (let i = 0; i < 2; i += 1) {
+      const res = submitAnswer(g, { playerId: "a", questionIndex: i, text: QUESTIONS[i].word }, g.questionStartedAt + 1_000);
+      if (res.kind !== "correct") throw new Error("정답이어야 함");
+      g = advanceReveal(res.game, res.game.revealStartedAt! + 600, i)!;
+    }
+    const last = submitAnswer(g, { playerId: "a", questionIndex: 2, text: "전화위복" }, g.questionStartedAt + 1_000);
+    if (last.kind !== "correct") throw new Error("정답이어야 함");
+    expect(revealSkipButtonLabel(last.game)).toBe("결과 보기");
+    const done = advanceReveal(last.game, last.game.revealStartedAt! + 700, 2);
+    expect(done?.phase).toBe("finished");
+    expect(done?.endedAt).toBe(last.game.revealStartedAt! + 700);
+  });
+});
+
+describe("혼자 판 시간 초과: 정답 한 번 따라 치기", () => {
+  const timedOutSolo = () => {
+    const g = gameOf(["a"]);
+    return advanceQuizGame(g, g.questionStartedAt + QUESTION_MS);
+  };
+
+  it("자동 진행하지 않는다(revealDurationMs 0, 타이머 없음)", () => {
+    const g = timedOutSolo();
+    expect(g.phase).toBe("reveal");
+    expect(g.revealDurationMs).toBe(0);
+    expect(isRevealCopyToContinue(g)).toBe(true);
+    expect(isRevealAutoAdvance(g)).toBe(false);
+    expect(nextTransitionDelayMs(g, g.revealStartedAt! + 10_000)).toBeNull();
+    expect(advanceQuizGame(g, g.revealStartedAt! + 60_000)).toBe(g);
+  });
+
+  it("정답을 그대로 치면 바로 다음 문제로, 점수·기록은 그대로", () => {
+    const g = timedOutSolo();
+    const res = submitCopyAnswer(g, { playerId: "a", questionIndex: 0, text: " 고진감래 " }, g.revealStartedAt! + 3_000);
+    expect(res.kind).toBe("advanced");
+    if (res.kind !== "advanced") return;
+    expect(res.game.phase).toBe("question");
+    expect(res.game.questionIndex).toBe(1);
+    expect(res.game.players[0].score).toBe(0);
+    expect(res.game.players[0].wrongCount).toBe(0);
+    expect(res.game.records).toEqual(g.records);
+    expect(res.game.records[0].solvedBy).toBeNull();
+  });
+
+  it("틀리게 치면 그대로 머물고 오답 수도 늘지 않는다", () => {
+    const g = timedOutSolo();
+    const res = submitCopyAnswer(g, { playerId: "a", questionIndex: 0, text: "고진감레" }, g.revealStartedAt! + 3_000);
+    expect(res.kind).toBe("wrong");
+    expect(g.players[0].wrongCount).toBe(0);
+  });
+
+  it("0.5초 잠금·문제 번호 불일치·남의 입력·빈 입력은 무시", () => {
+    const g = timedOutSolo();
+    const t = g.revealStartedAt!;
+    expect(submitCopyAnswer(g, { playerId: "a", questionIndex: 0, text: "고진감래" }, t + REVEAL_SKIP_LOCK_MS - 1).kind).toBe("ignored");
+    expect(submitCopyAnswer(g, { playerId: "a", questionIndex: 1, text: "고진감래" }, t + 1_000).kind).toBe("ignored");
+    expect(submitCopyAnswer(g, { playerId: "zz", questionIndex: 0, text: "고진감래" }, t + 1_000).kind).toBe("ignored");
+    expect(submitCopyAnswer(g, { playerId: "a", questionIndex: 0, text: "   " }, t + 1_000).kind).toBe("ignored");
+  });
+
+  it("정답을 맞힌 reveal 이나 출제 중에는 따라 치기를 받지 않는다", () => {
+    const g = gameOf(["a"]);
+    expect(submitCopyAnswer(g, { playerId: "a", questionIndex: 0, text: "고진감래" }, g.questionStartedAt + 1_000).kind).toBe("ignored");
+    const solved = submitAnswer(g, { playerId: "a", questionIndex: 0, text: "고진감래" }, g.questionStartedAt + 1_000);
+    if (solved.kind !== "correct") throw new Error("정답이어야 함");
+    expect(isRevealCopyToContinue(solved.game)).toBe(false);
+    expect(
+      submitCopyAnswer(solved.game, { playerId: "a", questionIndex: 0, text: "고진감래" }, solved.game.revealStartedAt! + 1_000).kind,
+    ).toBe("ignored");
+  });
+
+  it("'그냥 넘어가기'(advanceReveal)로도 0.5초 뒤 넘어갈 수 있다", () => {
+    const g = timedOutSolo();
+    expect(advanceReveal(g, g.revealStartedAt! + 100, 0)).toBeNull();
+    expect(advanceReveal(g, g.revealStartedAt! + 800, 0)?.questionIndex).toBe(1);
+  });
+
+  it("넘기기 버튼 문구: 따라 치기 중 '그냥 넘어가기', 정답 뒤 '다음', 마지막 문제 '결과 보기'", () => {
+    const g = timedOutSolo();
+    expect(revealSkipButtonLabel(g)).toBe("그냥 넘어가기");
+    const solved = submitAnswer(gameOf(["a"]), { playerId: "a", questionIndex: 0, text: "고진감래" }, COUNTDOWN_MS + 1_000);
+    if (solved.kind !== "correct") throw new Error("정답이어야 함");
+    expect(revealSkipButtonLabel(solved.game)).toBe("다음");
+    expect(revealSkipButtonLabel({ ...g, questionIndex: 2 })).toBe("결과 보기");
+  });
+
+  it("마지막 문제 따라 치기를 마치면 바로 결과(finished)", () => {
+    let g = timedOutSolo();
+    g = submitCopyAnswerOrThrow(g, 0, "고진감래", g.revealStartedAt! + 600);
+    g = advanceQuizGame(g, g.questionStartedAt + QUESTION_MS);
+    g = submitCopyAnswerOrThrow(g, 1, "일석이조", g.revealStartedAt! + 600);
+    g = advanceQuizGame(g, g.questionStartedAt + QUESTION_MS);
+    expect(isRevealCopyToContinue(g)).toBe(true);
+    const end = submitCopyAnswer(g, { playerId: "a", questionIndex: 2, text: "전화위복" }, g.revealStartedAt! + 600);
+    expect(end.kind).toBe("advanced");
+    if (end.kind === "advanced") expect(end.game.phase).toBe("finished");
+  });
+});
+
+function submitCopyAnswerOrThrow(g: QuizGame, questionIndex: number, text: string, now: number): QuizGame {
+  const res = submitCopyAnswer(g, { playerId: "a", questionIndex, text }, now);
+  if (res.kind !== "advanced") throw new Error("넘어가야 함");
+  return res.game;
+}

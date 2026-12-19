@@ -10,13 +10,18 @@ import { SketchPanel } from "@/components/paper/sketch-panel";
 import { textFieldBase, titleClass } from "@/components/ui";
 import { characterById } from "@/lib/characters";
 import { disambiguateNicknames } from "@/lib/duel/nicknames";
-import { HINT_STEPS_MS, revealedHintCount, scoreForAnswer } from "@/lib/quiz/chosung";
+import { hintTier } from "@/lib/quiz/chosung";
 import { QUESTION_MS } from "@/lib/quiz/config";
-import { isSoloQuizGame } from "@/lib/quiz/engine";
+import { canSkipReveal, isSoloQuizGame, revealSkipButtonLabel } from "@/lib/quiz/engine";
+import { quizInputKey, quizInputMode, type QuizInputMode } from "@/lib/quiz/input";
 import { isQuizSpectator } from "@/lib/quiz/room";
 import {
+  QUIZ_COPY_PROMPT,
+  QUIZ_COPY_RETRY_HINT,
+  QUIZ_SKIP_ENTER_HINT,
   QUIZ_SPECTATOR_NOTICE,
   formatElapsedSec,
+  quizHintStatus,
   quizPlayerGridClass,
   quizSolvedLabel,
   quizTimeoutLabel,
@@ -45,8 +50,7 @@ export function QuizPlay({ room, now }: { room: QuizRoom; now: number }) {
     game.phase === "question" ? Math.max(0, Math.min(QUESTION_MS, hostNow - game.questionStartedAt)) : QUESTION_MS;
   const remainingMs = Math.max(0, QUESTION_MS - elapsedMs);
   const remainingRatio = game.phase === "question" ? remainingMs / QUESTION_MS : 0;
-  const potentialPoints = scoreForAnswer(elapsedMs);
-  const hintCount = revealedHintCount(elapsedMs);
+  const tier = hintTier(elapsedMs);
 
   const countdownSec = Math.max(1, Math.ceil((game.startedAt - hostNow) / 1000));
   // 경기 시작 카운트다운 효과음: 화면 숫자와 같은 countdownSec, 판 구분은 게임 번호(문제 사이 reveal 에서는 울리지 않음)
@@ -63,15 +67,19 @@ export function QuizPlay({ room, now }: { room: QuizRoom; now: number }) {
   }, [revealKey, currentRecord?.solvedBy]);
 
   const questionKey = game.game + "-" + game.questionIndex;
-  const { inputProps, submitFromButton } = useQuizInput({
-    questionKey,
-    canSubmit: game.phase === "question",
-    onSubmit: room.submitGuess,
-  });
-
   const solo = isSoloQuizGame(game);
   const spectator = isQuizSpectator(state);
   const playerCols = quizPlayerGridClass(game.players.length);
+  const inputMode: QuizInputMode = spectator ? "idle" : quizInputMode(game);
+  const shownIndex = game.questionIndex;
+  const { inputProps, submitFromButton, copyMissed } = useQuizInput({
+    inputKey: quizInputKey(game),
+    mode: inputMode,
+    onSubmit: room.submitGuess,
+    onSkip: () => room.skipReveal(shownIndex),
+    onCopy: (text) => room.submitCopy(text, shownIndex),
+  });
+  const soloReveal = inputMode === "skip" || inputMode === "copy";
 
   return (
     <div data-testid="quiz-play" className="mx-auto flex w-full max-w-3xl flex-col gap-3 lg:gap-4">
@@ -85,15 +93,17 @@ export function QuizPlay({ room, now }: { room: QuizRoom; now: number }) {
           <div className="flex items-center gap-2">
             {game.phase === "question" && (
               <span
+                data-testid="quiz-score-tier"
+                data-score={tier.score}
                 className={
                   "rounded-full border px-2 py-0.5 font-sans text-plain-xs font-semibold " +
-                  (potentialPoints === 2
+                  (tier.kind === "none"
                     ? "border-fg bg-key-primary/80 text-key-primary-ink"
-                    : "border-border bg-surface text-muted")
+                    : tier.kind === "chosung"
+                      ? "border-fg/70 bg-surface text-fg"
+                      : "border-accent bg-accent/20 text-fg")
                 }
-              >
-                {potentialPoints === 2 ? "노힌트 +2점" : "초성 힌트 +1점"}
-              </span>
+              >{tier.label}</span>
             )}
             <span className="font-mono text-plain-sm font-semibold text-fg tabular-nums">
               {game.phase === "question" ? (remainingMs / 1000).toFixed(1) + "초" : game.phase === "reveal" ? "정답 공개" : "준비"}
@@ -199,6 +209,8 @@ export function QuizPlay({ room, now }: { room: QuizRoom; now: number }) {
 
             <RevealTiles
               word={current.word}
+              hanja={current.hanja}
+              eumhun={current.eumhun}
               questionKey={questionKey}
               phase={game.phase === "reveal" ? "reveal" : "question"}
               elapsedMs={elapsedMs}
@@ -227,13 +239,31 @@ export function QuizPlay({ room, now }: { room: QuizRoom; now: number }) {
                   </p>
                 )
               ) : (
-                <p className="font-sans text-plain-xs text-muted sm:text-plain-sm">
-                  {hintCount === 0
-                    ? Math.max(1, Math.ceil((HINT_STEPS_MS[0] - elapsedMs) / 1000)) + "초 뒤 첫 초성 공개"
-                    : "초성 " + hintCount + "/4 공개"}
-                </p>
+                <p className="font-sans text-plain-xs text-muted sm:text-plain-sm">{quizHintStatus(elapsedMs)}</p>
               )}
             </div>
+
+            {/* 혼자 판 정답 공개: 직접 넘기기 / 시간 초과 뒤 정답 따라 치기 */}
+            {soloReveal && (
+              <div data-testid="quiz-solo-reveal" className="flex flex-col items-center gap-2">
+                {inputMode === "copy" ? (
+                  <p
+                    role="status"
+                    data-testid="quiz-copy-prompt"
+                    className="font-sans text-plain-sm font-semibold text-fg sm:text-plain-base"
+                  >
+                    {copyMissed ? QUIZ_COPY_RETRY_HINT : QUIZ_COPY_PROMPT}
+                  </p>
+                ) : (
+                  <p className="hidden font-sans text-plain-xs text-muted lg:block">{QUIZ_SKIP_ENTER_HINT}</p>
+                )}
+                <RevealSkipButton
+                  label={revealSkipButtonLabel(game)}
+                  locked={!canSkipReveal(game, hostNow)}
+                  onSkip={() => room.skipReveal(shownIndex)}
+                />
+              </div>
+            )}
           </>
         ) : null}
       </SketchPanel>
@@ -262,26 +292,65 @@ export function QuizPlay({ room, now }: { room: QuizRoom; now: number }) {
             maxLength={20}
             aria-label="사자성어 입력"
             data-testid="quiz-input"
-            placeholder={
-              game.phase === "reveal"
-                ? "다음 문제 준비 중…"
-                : game.phase === "countdown"
-                  ? "곧 시작해요…"
-                  : "사자성어 4글자 입력 후 Enter"
-            }
+            placeholder={inputPlaceholder(inputMode, game.phase)}
             className={textFieldBase + " min-w-0 flex-1 font-sans text-plain-base sm:text-plain-lg"}
           />
-          <Keycap
-            type="submit"
-            variant="primary"
-            size="md"
-            data-testid="quiz-submit"
-            className="shrink-0 px-4 sm:px-6"
-          >
-            제출
-          </Keycap>
+          <QuizSubmitButton />
         </form>
       )}
     </div>
+  );
+}
+
+function inputPlaceholder(mode: QuizInputMode, phase: string): string {
+  if (mode === "answer") return "사자성어 4글자 입력 후 Enter";
+  if (mode === "copy") return "정답을 따라 치고 Enter";
+  if (mode === "skip") return "빈 칸에서 Enter 누르면 다음";
+  return phase === "countdown" ? "곧 시작해요…" : "다음 문제 준비 중…";
+}
+
+/** 누를 때 기본 동작(포커스 이동)을 막아 입력창 포커스·모바일 가상 키보드를 지킨다 */
+const keepInputFocus = (e: { preventDefault: () => void }) => e.preventDefault();
+
+/** 입력 폼 제출 키캡. 탭해도 입력창 포커스를 지켜 모바일 가상 키보드가 닫히지 않게 한다 */
+export function QuizSubmitButton() {
+  return (
+    <Keycap
+      type="submit"
+      variant="primary"
+      size="md"
+      data-testid="quiz-submit"
+      onPointerDown={keepInputFocus}
+      onMouseDown={keepInputFocus}
+      className="shrink-0 px-4 sm:px-6"
+    >
+      제출
+    </Keycap>
+  );
+}
+
+/**
+ * 혼자 판 정답 공개 넘기기 버튼(다음 / 그냥 넘어가기 / 결과 보기).
+ * 0.5초 잠금 중에는 aria-disabled 로만 표시하고(진짜 disabled 는 포커스 흐름을 바꾸지 않게 피한다),
+ * 실제 판정은 엔진(advanceReveal)이 한 번 더 한다.
+ */
+export function RevealSkipButton({ label, locked, onSkip }: { label: string; locked: boolean; onSkip: () => void }) {
+  return (
+    <button
+      type="button"
+      data-testid="quiz-reveal-skip"
+      aria-disabled={locked}
+      onPointerDown={keepInputFocus}
+      onMouseDown={keepInputFocus}
+      onClick={() => {
+        if (!locked) onSkip();
+      }}
+      className={
+        "cursor-pointer rounded-lg border-2 border-fg/70 bg-surface px-4 py-1.5 font-sans text-plain-sm font-semibold text-fg shadow-[0_2px_0_var(--color-fg)] transition-[transform,opacity] select-none active:translate-y-0.5 active:shadow-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg " +
+        (locked ? "opacity-50" : "")
+      }
+    >
+      {label}
+    </button>
   );
 }
