@@ -9,7 +9,7 @@ export type RoomMode = CreateMode;
 export const ROOM_MODES: readonly { id: RoomMode; label: string; detail: string; subtitle?: string }[] = [
   { id: "duel", label: "맞대결", detail: seriesLabel() + " · 2명" },
   { id: "battery", label: "배터리 쟁탈전", detail: "파티전 · 2~4명" },
-  { id: "quiz", label: "단어 퀴즈전", detail: "파티전 · 2~4명", subtitle: "뜻 보고 사자성어 맞히기" },
+  { id: "quiz", label: "단어 퀴즈전", detail: "혼자 또는 2~4명", subtitle: "뜻 보고 사자성어 맞히기" },
 ];
 
 /** 코드로 참가할 때 모드에 맞는 방 주소 */

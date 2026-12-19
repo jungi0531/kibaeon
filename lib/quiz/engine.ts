@@ -11,7 +11,7 @@ import {
   MIN_MISSED_REMATCH,
   QUESTION_MS,
   QUIZ_MAX_PLAYERS,
-  QUIZ_MIN_PLAYERS,
+  QUIZ_MIN_ACTIVE_PLAYERS,
   REVEAL_SOLVED_MS,
   REVEAL_TIMEOUT_MS,
   WRONG_MAX_CHARS,
@@ -22,7 +22,7 @@ export {
   MIN_MISSED_REMATCH,
   QUESTION_MS,
   QUIZ_MAX_PLAYERS,
-  QUIZ_MIN_PLAYERS,
+  QUIZ_MIN_ACTIVE_PLAYERS,
   REVEAL_SOLVED_MS,
   REVEAL_TIMEOUT_MS,
 };
@@ -322,7 +322,16 @@ export const nextTransitionDelayMs = (game: QuizGame, now: number): number | nul
   return Math.max(0, start + game.revealDurationMs - now);
 };
 
-/** 장시간 이탈한 비방장 참가자를 left 처리하고, 남은 인원이 2명 미만이면 경기 종료 */
+/**
+ * 혼자 판 여부: 시작 시점 로스터가 1명. 로스터에서 바로 나오므로 프로토콜에 새 필드가 필요 없다
+ * (구버전 클라이언트도 같은 판정을 할 수 있다).
+ */
+export const isSoloQuizGame = (game: Pick<QuizGame, "players">): boolean => game.players.length === 1;
+
+/**
+ * 장시간 이탈한 비방장 참가자를 left 처리하고, 여럿이 시작한 판에서 남은 인원이 2명 미만이면 경기 종료.
+ * 혼자 시작한 판은 이탈 종료 규칙을 적용하지 않는다.
+ */
 export const dropQuizLeavers = (game: QuizGame, absentIds: ReadonlySet<string>, now: number): QuizGame => {
   if (game.phase === "finished" || absentIds.size === 0) return game;
   let changed = false;
@@ -333,7 +342,8 @@ export const dropQuizLeavers = (game: QuizGame, absentIds: ReadonlySet<string>, 
   });
   if (!changed) return game;
   const activeCount = players.filter((p) => !p.left).length;
-  if (activeCount < QUIZ_MIN_PLAYERS) {
+  const startedAsMulti = game.players.length >= QUIZ_MIN_ACTIVE_PLAYERS;
+  if (startedAsMulti && activeCount < QUIZ_MIN_ACTIVE_PLAYERS) {
     return {
       ...game,
       version: game.version + 1,

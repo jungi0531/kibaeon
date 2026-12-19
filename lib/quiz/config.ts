@@ -19,7 +19,13 @@ export const parseQuizCountParam = (raw: string | string[] | null | undefined): 
 
 export const serializeQuizCountParam = (count: QuizQuestionCount): string => String(count);
 
-export const QUIZ_MIN_PLAYERS = 2;
+/** 시작 최소 인원: 방장 혼자서도 시작할 수 있다 */
+export const QUIZ_MIN_START_PLAYERS = 1;
+/**
+ * 경기 중 이탈 종료 기준(여럿이 시작한 판에만 적용): 남은 인원이 이보다 적으면 경기를 끝낸다.
+ * 혼자 시작한 판(로스터 1명)은 이 규칙을 적용하지 않는다.
+ */
+export const QUIZ_MIN_ACTIVE_PLAYERS = 2;
 export const QUIZ_MAX_PLAYERS = 4;
 
 export const COUNTDOWN_MS = 3_000;

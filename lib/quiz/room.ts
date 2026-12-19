@@ -8,7 +8,7 @@ import type { PresenceMeta } from "@/lib/duel/protocol";
 import {
   COUNTDOWN_MS,
   QUIZ_MAX_PLAYERS,
-  QUIZ_MIN_PLAYERS,
+  QUIZ_MIN_START_PLAYERS,
   WRONG_COOLDOWN_MS,
   WRONG_TTL_MS,
   type QuizQuestionCount,
@@ -110,7 +110,16 @@ export const quizRosterOf = (s: QuizRoomState): QuizRosterEntry[] =>
   }));
 
 export const canStartQuiz = (s: QuizRoomState): boolean =>
-  isQuizRoomHost(s) && seatedQuizMembers(s).length >= QUIZ_MIN_PLAYERS && activeGame(s) === null;
+  isQuizRoomHost(s) && seatedQuizMembers(s).length >= QUIZ_MIN_START_PLAYERS && activeGame(s) === null;
+
+/**
+ * 관전자: 진행 중인 판의 로스터(시작 시점 인원)에 내가 없다 — 카운트다운·경기 중에 늦게 들어온 사람.
+ * 방장은 로스터 밖의 답을 무시하므로 입력 대신 관전 안내를 보여 준다. 다음 판부터 함께한다.
+ */
+export const isQuizSpectator = (s: QuizRoomState): boolean => {
+  const active = activeGame(s);
+  return active !== null && !active.players.some((p) => p.id === s.meId);
+};
 
 export type QuizRoomPhase = "waiting" | "playing" | "finished" | "hostLeft";
 
@@ -303,7 +312,7 @@ export const buildQuizStart = (
 ): QuizStartEvent | null => {
   if (!isQuizRoomHost(state)) return null;
   const roster = quizRosterOf(state);
-  if (roster.length < QUIZ_MIN_PLAYERS) return null;
+  if (roster.length < QUIZ_MIN_START_PLAYERS) return null;
 
   const nextGameNo = nextQuizGameNumber(state.game?.game ?? null, now);
   let questions;

@@ -12,7 +12,15 @@ import { characterById } from "@/lib/characters";
 import { disambiguateNicknames } from "@/lib/duel/nicknames";
 import { HINT_STEPS_MS, revealedHintCount, scoreForAnswer } from "@/lib/quiz/chosung";
 import { QUESTION_MS } from "@/lib/quiz/config";
-import { formatElapsedSec } from "@/lib/quiz/view";
+import { isSoloQuizGame } from "@/lib/quiz/engine";
+import { isQuizSpectator } from "@/lib/quiz/room";
+import {
+  QUIZ_SPECTATOR_NOTICE,
+  formatElapsedSec,
+  quizPlayerGridClass,
+  quizSolvedLabel,
+  quizTimeoutLabel,
+} from "@/lib/quiz/view";
 import { playQuizRevealSound, quizCountdownSnapshot } from "@/lib/sound";
 import { useCountdownSound } from "@/components/use-countdown-sound";
 import { RevealTiles } from "./reveal-tiles";
@@ -61,12 +69,9 @@ export function QuizPlay({ room, now }: { room: QuizRoom; now: number }) {
     onSubmit: room.submitGuess,
   });
 
-  const playerCols =
-    game.players.length <= 2
-      ? "grid-cols-2"
-      : game.players.length === 3
-        ? "grid-cols-3"
-        : "grid-cols-2 sm:grid-cols-4";
+  const solo = isSoloQuizGame(game);
+  const spectator = isQuizSpectator(state);
+  const playerCols = quizPlayerGridClass(game.players.length);
 
   return (
     <div data-testid="quiz-play" className="mx-auto flex w-full max-w-3xl flex-col gap-3 lg:gap-4">
@@ -205,19 +210,20 @@ export function QuizPlay({ room, now }: { room: QuizRoom; now: number }) {
               {game.phase === "reveal" && currentRecord ? (
                 currentRecord.solvedBy ? (
                   <p className="font-sans text-plain-sm font-semibold text-fg sm:text-plain-base">
-                    <span className="text-fg">
-                      {names.get(currentRecord.solvedBy) ??
+                    {quizSolvedLabel(
+                      names.get(currentRecord.solvedBy) ??
                         game.players.find((p) => p.id === currentRecord.solvedBy)?.nickname ??
-                        "참가자"}
-                    </span>{" "}
-                    정답! · {formatElapsedSec(currentRecord.elapsedMs ?? 0)} ·{" "}
+                        "참가자",
+                      solo,
+                    )}{" "}
+                    · {formatElapsedSec(currentRecord.elapsedMs ?? 0)} ·{" "}
                     <span className="rounded bg-key-primary px-1.5 py-0.5 text-key-primary-ink">
                       +{currentRecord.points}점
                     </span>
                   </p>
                 ) : (
                   <p className="font-sans text-plain-sm font-medium text-muted sm:text-plain-base">
-                    아무도 못 맞혔어요 · 다음 문제로 넘어가요
+                    {quizTimeoutLabel(solo)}
                   </p>
                 )
               ) : (
@@ -232,39 +238,50 @@ export function QuizPlay({ room, now }: { room: QuizRoom; now: number }) {
         ) : null}
       </SketchPanel>
 
-      {/* 하단 입력창: reveal 중에도 절대 disabled 하지 않음(모바일 키보드 유지) */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          submitFromButton();
-        }}
-        className="flex items-center gap-2"
-      >
-        <input
-          type="text"
-          {...inputProps}
-          maxLength={20}
-          aria-label="사자성어 입력"
-          data-testid="quiz-input"
-          placeholder={
-            game.phase === "reveal"
-              ? "다음 문제 준비 중…"
-              : game.phase === "countdown"
-                ? "곧 시작해요…"
-                : "사자성어 4글자 입력 후 Enter"
-          }
-          className={textFieldBase + " min-w-0 flex-1 font-sans text-plain-base sm:text-plain-lg"}
-        />
-        <Keycap
-          type="submit"
-          variant="primary"
-          size="md"
-          data-testid="quiz-submit"
-          className="shrink-0 px-4 sm:px-6"
+      {/* 늦게 들어온 관전자: 방장이 로스터 밖 답을 무시하므로 입력창 대신 안내 */}
+      {spectator ? (
+        <p
+          role="status"
+          data-testid="quiz-spectator"
+          className="rounded-xl border-2 border-dashed border-border bg-bg/60 px-3 py-3 text-center font-sans text-plain-sm text-muted"
         >
-          제출
-        </Keycap>
-      </form>
+          {QUIZ_SPECTATOR_NOTICE}
+        </p>
+      ) : (
+        // 하단 입력창: reveal 중에도 절대 disabled 하지 않음(모바일 키보드 유지)
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            submitFromButton();
+          }}
+          className="flex items-center gap-2"
+        >
+          <input
+            type="text"
+            {...inputProps}
+            maxLength={20}
+            aria-label="사자성어 입력"
+            data-testid="quiz-input"
+            placeholder={
+              game.phase === "reveal"
+                ? "다음 문제 준비 중…"
+                : game.phase === "countdown"
+                  ? "곧 시작해요…"
+                  : "사자성어 4글자 입력 후 Enter"
+            }
+            className={textFieldBase + " min-w-0 flex-1 font-sans text-plain-base sm:text-plain-lg"}
+          />
+          <Keycap
+            type="submit"
+            variant="primary"
+            size="md"
+            data-testid="quiz-submit"
+            className="shrink-0 px-4 sm:px-6"
+          >
+            제출
+          </Keycap>
+        </form>
+      )}
     </div>
   );
 }
