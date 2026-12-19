@@ -19,6 +19,7 @@ export {
 export { playQuizRevealSound, type QuizRevealSoundKind } from "./quiz-sfx";
 export { playCountdownSound } from "./countdown-sfx";
 export { playStampSound, preloadStampSound, prepareStampSound } from "./stamp-sfx";
+export { playWallSound, type WallSoundKind } from "./wall-sfx";
 export {
   INITIAL_COUNTDOWN_CUE_STATE,
   stepCountdownCue,
