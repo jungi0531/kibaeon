@@ -110,4 +110,129 @@ describe("공유 AudioContext 매니저", () => {
     const shared = createSharedAudioContext({ createContext: () => null });
     await expect(shared.prepare()).resolves.toBeUndefined();
   });
+
+  describe("제스처 없는 resume 이 영원히 pending 이어도 다음 제스처에서 깨어난다(회귀: 5종 타건음 영구 무음)", () => {
+    /** 크롬·사파리: 사용자 제스처 없는 resume() 은 거부되지 않고 영원히 끝나지 않는다 */
+    const never = () => new Promise<void>(() => {});
+
+    it("unlock: 첫 resume 이 pending 이면 다음 unlock 때 resume 을 새로 불러 running 으로 깨어난다", async () => {
+      const c = fakeContext("suspended");
+      c.resumeImpl = never;
+      const shared = createSharedAudioContext({ createContext: () => asCtx(c) });
+      shared.context();
+      shared.unlock(); // 페이지 로드(pageshow·focus): 제스처 없음
+      await flush();
+      expect(c.state).toBe("suspended");
+      c.resumeImpl = async () => {
+        c.state = "running";
+      };
+      shared.unlock(); // 사용자 클릭
+      expect(c.resume).toHaveBeenCalledTimes(2);
+      await flush();
+      expect(c.state).toBe("running");
+    });
+
+    it("prepare: 옛 pending 시도에 묶이지 않고 새 resume 이 끝나면 끝난다", async () => {
+      const c = fakeContext("suspended");
+      c.resumeImpl = never;
+      const shared = createSharedAudioContext({ createContext: () => asCtx(c) });
+      shared.context();
+      shared.unlock();
+      c.resumeImpl = async () => {
+        c.state = "running";
+      };
+      let done = false;
+      void shared.prepare().then(() => {
+        done = true;
+      });
+      await flush();
+      expect(c.resume).toHaveBeenCalledTimes(2);
+      expect(done).toBe(true);
+      expect(c.state).toBe("running");
+    });
+
+    it("prepare: 새 시도가 거부돼도 끝난다(영원히 pending 아님)", async () => {
+      const c = fakeContext("suspended");
+      c.resumeImpl = never;
+      const shared = createSharedAudioContext({ createContext: () => asCtx(c) });
+      shared.context();
+      shared.unlock();
+      c.resumeImpl = async () => {
+        throw new Error("denied");
+      };
+      await expect(shared.prepare()).resolves.toBeUndefined();
+    });
+
+    it("같은 제스처 안에서 여러 번 불러도 예외 없이 깨어나고, 깨어난 뒤에는 resume 을 더 부르지 않는다", async () => {
+      const c = fakeContext("suspended");
+      const shared = createSharedAudioContext({ createContext: () => asCtx(c) });
+      shared.context();
+      shared.unlock();
+      shared.unlock();
+      await Promise.all([shared.prepare(), shared.prepare()]);
+      expect(c.state).toBe("running");
+      const calls = c.resume.mock.calls.length;
+      shared.unlock();
+      await shared.prepare();
+      expect(c.resume).toHaveBeenCalledTimes(calls);
+    });
+
+    it("옛(stale) 시도가 나중에 거부돼도 새로 만든 컨텍스트를 닫거나 비우지 않는다", async () => {
+      let rejectStale: (e: Error) => void = () => {};
+      const first = fakeContext("suspended");
+      const fresh = fakeContext("suspended");
+      first.resumeImpl = () =>
+        new Promise<void>((_, reject) => {
+          rejectStale = reject;
+        });
+      const createContext = vi.fn().mockReturnValueOnce(asCtx(first)).mockReturnValueOnce(asCtx(fresh));
+      const shared = createSharedAudioContext({ createContext });
+      shared.context();
+      shared.unlock(); // 시도 1: pending
+      first.resumeImpl = async () => {
+        throw new Error("denied");
+      };
+      shared.unlock(); // 시도 2: 거부 → first 를 버리고 닫는다
+      await flush();
+      expect(first.close).toHaveBeenCalledTimes(1);
+      expect(shared.context()).toBe(fresh);
+      await shared.prepare(); // fresh 를 깨운다
+      expect(fresh.state).toBe("running");
+      rejectStale(new Error("late"));
+      await flush();
+      expect(fresh.close).not.toHaveBeenCalled();
+      expect(shared.context()).toBe(fresh);
+      expect(createContext).toHaveBeenCalledTimes(2);
+    });
+
+    it("같은 컨텍스트의 옛 시도가 거부돼도, 더 새 시도가 진행 중이면 컨텍스트를 버리지 않는다", async () => {
+      let rejectStale: (e: Error) => void = () => {};
+      let resolveLatest: () => void = () => {};
+      const c = fakeContext("suspended");
+      c.resumeImpl = () =>
+        new Promise<void>((_, reject) => {
+          rejectStale = reject;
+        });
+      const createContext = vi.fn(() => asCtx(c));
+      const shared = createSharedAudioContext({ createContext });
+      shared.context();
+      shared.unlock(); // 시도 1
+      c.resumeImpl = () =>
+        new Promise<void>((resolve) => {
+          resolveLatest = () => {
+            c.state = "running";
+            resolve();
+          };
+        });
+      shared.unlock(); // 시도 2(현재 제스처)
+      rejectStale(new Error("stale"));
+      await flush();
+      expect(c.close).not.toHaveBeenCalled();
+      expect(shared.context()).toBe(c);
+      resolveLatest();
+      await flush();
+      expect(c.state).toBe("running");
+      expect(createContext).toHaveBeenCalledTimes(1);
+    });
+  });
 });
