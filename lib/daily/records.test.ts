@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   DAILY_TABLE,
   fetchDailyRecords,
+  loadDailyRecords,
   parseDailyRecord,
   saveDailyRecord,
   stampedDateSet,
@@ -112,6 +113,40 @@ describe("fetchDailyRecords", () => {
   it("userId 가 비었으면 부르지 않는다", async () => {
     const { client } = fakeClient({ data: [] });
     expect(await fetchDailyRecords("", client)).toEqual([]);
+    expect(client.from).not.toHaveBeenCalled();
+  });
+});
+
+describe("loadDailyRecords", () => {
+  it("fetchDailyRecords 와 같은 쿼리로 읽고 성공을 알려 준다", async () => {
+    const { client, calls } = fakeClient({
+      data: [
+        { date_kst: "2026-12-19", quote_id: "q02", completed_at: "2026-12-19T01:00:00Z" },
+        { date_kst: "broken", quote_id: "q01" },
+      ],
+    });
+    expect(await loadDailyRecords("user-1", client)).toEqual({ ok: true, records: [rec("2026-12-19", "q02", "2026-12-19T01:00:00Z")] });
+    expect(calls[0]).toEqual({ method: "from", args: [DAILY_TABLE] });
+    expect(calls).toContainEqual({ method: "select", args: ["date_kst, quote_id, completed_at"] });
+    expect(calls).toContainEqual({ method: "eq", args: ["user_id", "user-1"] });
+    expect(calls).toContainEqual({ method: "order", args: ["date_kst", { ascending: false }] });
+  });
+
+  it("빈 기록도 성공", async () => {
+    expect(await loadDailyRecords("user-1", fakeClient({ data: [] }).client)).toEqual({ ok: true, records: [] });
+  });
+
+  it("오류·예외·이상한 data 는 실패로 구분한다(던지지 않는다)", async () => {
+    expect(await loadDailyRecords("user-1", fakeClient({ error: { message: "rls" } }).client)).toEqual({ ok: false });
+    expect(await loadDailyRecords("user-1", fakeClient({}, { throwOn: "from" }).client)).toEqual({ ok: false });
+    expect(await loadDailyRecords("user-1", fakeClient({}, { throwOn: "await" }).client)).toEqual({ ok: false });
+    expect(await loadDailyRecords("user-1", fakeClient({ data: { nope: true } }).client)).toEqual({ ok: false });
+  });
+
+  it("클라이언트·userId 가 없으면 부르지 않고 실패", async () => {
+    expect(await loadDailyRecords("user-1", null)).toEqual({ ok: false });
+    const { client } = fakeClient({ data: [] });
+    expect(await loadDailyRecords("", client)).toEqual({ ok: false });
     expect(client.from).not.toHaveBeenCalled();
   });
 });

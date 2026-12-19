@@ -4,7 +4,7 @@ import { titleClass } from "@/components/ui";
 
 /**
  * 내 정보(/me) 페이지의 한 칸. 손글씨 제목(h2) + 손그림 패널.
- * 꾸미기 탭의 "내 캐릭터"·"타건음", 내 기록 탭의 "내 기록"이 이 틀을 쓴다.
+ * 꾸미기 탭의 "내 캐릭터"·"타건음", 내 기록 탭의 "내 기록"·"필사 달력"이 이 틀을 쓴다.
  */
 export function MyRoomSection({
   id,
@@ -22,7 +22,7 @@ export function MyRoomSection({
   return (
     <SketchPanel aria-labelledby={id} className={`flex flex-col gap-4 p-5 lg:gap-5 lg:p-8 ${className}`}>
       <div className="flex flex-col gap-1">
-        <h2 id={id} className={`${titleClass} text-2xl lg:text-3xl`}>
+        <h2 id={id} className={`${titleClass} text-2xl break-keep lg:text-3xl`}>
           {title}
         </h2>
         {description && <p className="text-sm text-muted lg:text-base">{description}</p>}

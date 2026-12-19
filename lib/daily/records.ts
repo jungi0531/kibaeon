@@ -42,12 +42,17 @@ export const withDailyRecord = (records: readonly DailyRecord[], record: DailyRe
 
 export const stampedDateSet = (records: readonly DailyRecord[]): Set<string> => new Set(records.map((r) => r.dateKst));
 
-/** 내 출석 기록(최신순). 어떤 실패에도 빈 배열 */
-export const fetchDailyRecords = async (
+export type DailyRecordsLoad = { ok: true; records: DailyRecord[] } | { ok: false };
+
+/**
+ * 내 출석 기록(최신순)을 성공·실패로 구분해 읽는다(던지지 않는다).
+ * 화면이 "다시 시도"를 보여 줘야 할 때 쓴다. 클라이언트·userId 가 없으면 부르지 않고 실패.
+ */
+export const loadDailyRecords = async (
   userId: string,
   client: DailyRecordsClient | null = getSupabaseClient(),
-): Promise<DailyRecord[]> => {
-  if (!client || !userId) return [];
+): Promise<DailyRecordsLoad> => {
+  if (!client || !userId) return { ok: false };
   try {
     const { data, error } = await client
       .from(DAILY_TABLE)
@@ -55,11 +60,20 @@ export const fetchDailyRecords = async (
       .eq("user_id", userId)
       .order("date_kst", { ascending: false })
       .limit(FETCH_LIMIT);
-    if (error || !Array.isArray(data)) return [];
-    return data.map(parseDailyRecord).filter((r): r is DailyRecord => r !== null);
+    if (error || !Array.isArray(data)) return { ok: false };
+    return { ok: true, records: data.map(parseDailyRecord).filter((r): r is DailyRecord => r !== null) };
   } catch {
-    return [];
+    return { ok: false };
   }
+};
+
+/** 내 출석 기록(최신순). 어떤 실패에도 빈 배열 */
+export const fetchDailyRecords = async (
+  userId: string,
+  client: DailyRecordsClient | null = getSupabaseClient(),
+): Promise<DailyRecord[]> => {
+  const result = await loadDailyRecords(userId, client);
+  return result.ok ? result.records : [];
 };
 
 /**
