@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { previewSoundPack } from "./index";
-import { canPreviewPack, soundPackOptions, withSoundPack } from "./pack-options";
+import { canPreviewPack, canPreviewSound, shouldPreviewOnChoose, soundPackOptions, soundPackStatus, soundStatusText, withSoundPack } from "./pack-options";
 import { OFF, SOUND_PACKS, getSoundPack } from "./packs";
 import { DEFAULT_SOUND_SETTINGS, parseSoundSettings } from "./settings";
 
@@ -65,5 +65,34 @@ describe("설정 창 팩 고르기(순수)", () => {
 describe("previewSoundPack (고른 팩 소리 한 번)", () => {
   it("SSR 이나 off·모르는 팩이면 조용히 넘어간다", () => {
     for (const id of ["retro", "pencil", OFF, "laser"]) expect(() => previewSoundPack(id)).not.toThrow();
+  });
+});
+
+describe("내 정보 타건음: 미리듣기·상태 안내", () => {
+  it("canPreviewSound: 소리가 켜져 있고 음량이 0 보다 클 때만", () => {
+    expect(canPreviewSound({ pack: "wood", volume: 0.3 })).toBe(true);
+    expect(canPreviewSound({ pack: OFF, volume: 0.3 })).toBe(false);
+    expect(canPreviewSound({ pack: "wood", volume: 0 })).toBe(false);
+    expect(canPreviewSound({ pack: "laser", volume: 0.3 })).toBe(false);
+  });
+
+  it("soundPackStatus: 꺼짐 → off, 음량 0 → muted, 그 밖 → ready(꺼짐이 우선)", () => {
+    expect(soundPackStatus({ pack: OFF, volume: 0.3 })).toBe("off");
+    expect(soundPackStatus({ pack: OFF, volume: 0 })).toBe("off");
+    expect(soundPackStatus({ pack: "pebble", volume: 0 })).toBe("muted");
+    expect(soundPackStatus({ pack: "pebble", volume: 0.01 })).toBe("ready");
+  });
+
+  it("soundStatusText: 꺼짐·0% 일 때만 짧은 안내(해요체, 이모지 없음)", () => {
+    expect(soundStatusText("off")).toBe("소리가 꺼져 있어요. 타건음을 고르면 바로 켜져요.");
+    expect(soundStatusText("muted")).toBe("설정에서 음량을 올리면 미리들을 수 있어요.");
+    expect(soundStatusText("ready")).toBeNull();
+    for (const s of ["off", "muted"] as const) expect(soundStatusText(s)).not.toMatch(/\p{Extended_Pictographic}/u);
+  });
+
+  it("shouldPreviewOnChoose: 꺼져 있었더라도 고르면 켜지므로, 음량이 0 보다 크면 들려준다", () => {
+    expect(shouldPreviewOnChoose({ pack: OFF, volume: 0.3 })).toBe(true);
+    expect(shouldPreviewOnChoose({ pack: "retro", volume: 0.3 })).toBe(true);
+    expect(shouldPreviewOnChoose({ pack: OFF, volume: 0 })).toBe(false);
   });
 });

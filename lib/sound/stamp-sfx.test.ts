@@ -1,6 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
+import { masterOutputOf } from "./master-bus";
 import { OFF } from "./packs";
-import { STAMP_SFX, createStampSfxPlayer, stampPeakLevel, type StampSfxDeps } from "./stamp-sfx";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import {
+  STAMP_DELAY_SEC,
+  STAMP_SAMPLE_LEVEL,
+  STAMP_SAMPLE_URL,
+  STAMP_SFX,
+  STAMP_WAKE_RETRY_MS,
+  createStampSfxPlayer,
+  preloadStampSound,
+  prepareStampSound,
+  stampPeakLevel,
+  type StampSfxDeps,
+} from "./stamp-sfx";
 
 type Param = {
   setValueAtTime: ReturnType<typeof vi.fn>;
@@ -89,7 +103,11 @@ const makeFakeAudioContext = () => {
       return s;
     },
   };
-  return { ctx, audio: ctx as unknown as AudioContext, oscs, gains, filters, noises, destination, createBuffer };
+  const audio = ctx as unknown as AudioContext;
+  // 공유 마스터 버스(오래 사는 노드)는 미리 만들고 효과음 노드 목록에서 뺀다
+  const bus = masterOutputOf(audio);
+  gains.length = 0;
+  return { ctx, audio, oscs, gains, filters, noises, destination, bus, createBuffer };
 };
 
 const depsFor = (audio: AudioContext | null, settings = { pack: "retro", volume: 1 }, extra: Partial<StampSfxDeps> = {}): StampSfxDeps => ({
@@ -152,9 +170,19 @@ describe("출석 도장 효과음(쾅!)", () => {
     play();
     play();
     expect(getContext).toHaveBeenCalledTimes(2);
-    // 모든 노드가 같은 컨텍스트의 destination 으로 모인다
-    const toDestination = [...fake.gains, ...fake.filters].filter((n) => n.outputs.includes(fake.destination));
-    expect(toDestination.length).toBe(2); // 효과음마다 버스 하나
+    // 모든 노드가 같은 컨텍스트의 마스터 버스로 모인다
+    const toBus = [...fake.gains, ...fake.filters].filter((n) => n.outputs.includes(fake.bus));
+    expect(toBus.length).toBe(2); // 효과음마다 버스 하나
+  });
+
+  it("출력은 ctx.destination 이 아니라 마스터 버스(헤드룸 + 리미터)로 간다", () => {
+    const fake = makeFakeAudioContext();
+    const bus: unknown = masterOutputOf(fake.audio);
+    createStampSfxPlayer(depsFor(fake.audio))();
+    const intoBus = [...fake.gains, ...fake.filters].filter((n) => n !== bus && n.outputs.includes(bus));
+    expect(intoBus).toHaveLength(1);
+    const direct = [...fake.gains, ...fake.filters].filter((n) => n !== bus && n.outputs.includes(fake.destination));
+    expect(direct).toHaveLength(0);
   });
 
   it("노이즈 버퍼는 컨텍스트마다 한 번만 만든다", () => {
@@ -219,8 +247,8 @@ describe("출석 도장 효과음(쾅!)", () => {
   it("실제로 예약한 게인 값도 마스터 × (부분 최고값 합) < 1", () => {
     const fake = makeFakeAudioContext();
     createStampSfxPlayer(depsFor(fake.audio, { pack: "retro", volume: 1 }))();
-    const bus = fake.filters.find((f) => f.outputs.includes(fake.destination));
-    const master = fake.gains.find((g) => g.outputs.includes(bus) || g.outputs.includes(fake.destination));
+    const bus = fake.filters.find((f) => f.outputs.includes(fake.bus));
+    const master = fake.gains.find((g) => g.outputs.includes(bus) || g.outputs.includes(fake.bus));
     expect(master).toBeDefined();
     const partGains = fake.gains.filter((g) => g !== master);
     const sum = partGains.reduce((acc, g) => acc + peakOf(g), 0);
@@ -309,6 +337,125 @@ describe("출석 도장 효과음(쾅!)", () => {
         createStampSfxPlayer(depsFor(retro.audio, { pack: "retro", volume: 0.5 }, { getSharedContext: () => null }))({ pencilOn: true }),
       ).not.toThrow();
       expect(nodesOn(retro)).toBe(0);
+    });
+  });
+
+  describe("녹음 샘플(stamp.wav) 우선 재생", () => {
+    const sampleBuffer = { duration: 0.4 } as unknown as AudioBuffer;
+    const readySample = () => ({ buffers: () => [sampleBuffer], load: vi.fn(async () => {}) });
+    const emptySample = () => ({ buffers: () => null, load: vi.fn(async () => {}) });
+
+    it("샘플 파일이 저장소에 있다", () => {
+      expect(STAMP_SAMPLE_URL).toBe("/sounds/stamp/stamp.wav");
+      expect(existsSync(join(process.cwd(), "public", STAMP_SAMPLE_URL))).toBe(true);
+    });
+
+    it("샘플이 준비됐으면 합성 대신 샘플을 마스터 버스로 낸다", () => {
+      const fake = makeFakeAudioContext();
+      createStampSfxPlayer(depsFor(fake.audio, { pack: "retro", volume: 0.5 }, { sample: readySample() }))();
+      expect(fake.oscs).toHaveLength(0);
+      expect(fake.noises).toHaveLength(1);
+      const src = fake.noises[0];
+      expect(src.buffer).toBe(sampleBuffer);
+      const gain = fake.gains.find((g) => src.outputs.includes(g));
+      expect(gain).toBeDefined();
+      expect(gain!.outputs).toContain(fake.bus);
+      expect(peakOf(gain!)).toBeCloseTo(0.5 * STAMP_SAMPLE_LEVEL);
+      expect(peakOf(gain!)).toBeLessThanOrEqual(1);
+    });
+
+    it("마지막 타건음에 묻히지 않게 60ms 뒤에 예약한다(사각 → 쾅!)", () => {
+      expect(STAMP_DELAY_SEC).toBeCloseTo(0.06);
+      const sampled = makeFakeAudioContext();
+      createStampSfxPlayer(depsFor(sampled.audio, undefined, { sample: readySample() }))();
+      expect(Number(sampled.noises[0].start.mock.calls[0][0])).toBeCloseTo(sampled.ctx.currentTime + STAMP_DELAY_SEC);
+      const synth = makeFakeAudioContext();
+      createStampSfxPlayer(depsFor(synth.audio))();
+      for (const s of [...synth.oscs, ...synth.noises]) {
+        expect(Number(s.start.mock.calls[0][0])).toBeGreaterThanOrEqual(synth.ctx.currentTime + STAMP_DELAY_SEC - 1e-9);
+      }
+    });
+
+    it("샘플 재생이 끝나면 노드를 정리한다", () => {
+      const fake = makeFakeAudioContext();
+      createStampSfxPlayer(depsFor(fake.audio, undefined, { sample: readySample() }))();
+      expect(fake.noises[0].stop).toHaveBeenCalled();
+      fake.noises[0].onended?.();
+      expect(fake.noises[0].disconnect).toHaveBeenCalled();
+      for (const g of fake.gains) expect(g.disconnect).toHaveBeenCalled();
+    });
+
+    it("샘플이 아직 없으면 합성으로 폴백하고 샘플 받기를 시작한다", () => {
+      const fake = makeFakeAudioContext();
+      const sample = emptySample();
+      createStampSfxPlayer(depsFor(fake.audio, undefined, { sample }))();
+      expect(fake.oscs.length).toBeGreaterThan(0);
+      expect(sample.load).toHaveBeenCalledWith(fake.audio);
+    });
+
+    it("합성 폴백은 폰 스피커 대역(220~900Hz) 펀치를 함께 낸다", () => {
+      const fake = makeFakeAudioContext();
+      createStampSfxPlayer(depsFor(fake.audio))();
+      const { startHz, endHz } = STAMP_SFX.punch;
+      expect(startHz).toBeLessThanOrEqual(900);
+      expect(endHz).toBeGreaterThanOrEqual(220);
+      const punch = fake.oscs.find((o) => Number(o.frequency.setValueAtTime.mock.calls[0]?.[0]) === startHz);
+      expect(punch).toBeDefined();
+      expect(Number(punch!.frequency.exponentialRampToValueAtTime.mock.calls[0][0])).toBe(endHz);
+    });
+
+    it.each([
+      ["전역 소리 끔(OFF) + 연필 켬", { pack: OFF, volume: 0.5 }, true],
+      ["전역 레트로 + 연필 켬", { pack: "retro", volume: 0.5 }, true],
+      ["일반 팩(나무)", { pack: "wood", volume: 0.5 }, false],
+      ["일반 팩(레트로)", { pack: "retro", volume: 0.5 }, false],
+    ])("%s: 샘플 도장음이 확실히 난다", (_name, settings, pencilOn) => {
+      const global = makeFakeAudioContext();
+      const shared = makeFakeAudioContext();
+      createStampSfxPlayer(depsFor(global.audio, settings, { sample: readySample(), getSharedContext: () => shared.audio }))({ pencilOn });
+      expect(global.noises.length + shared.noises.length).toBe(1);
+    });
+
+    it.each([true, false])("음량 0 이면 연필 %s 여도 무음", (pencilOn) => {
+      const global = makeFakeAudioContext();
+      const shared = makeFakeAudioContext();
+      createStampSfxPlayer(depsFor(global.audio, { pack: "wood", volume: 0 }, { sample: readySample(), getSharedContext: () => shared.audio }))({ pencilOn });
+      expect(global.noises.length + shared.noises.length + global.oscs.length + shared.oscs.length).toBe(0);
+    });
+
+    it("잠든 컨텍스트를 깨운 뒤 곧 깨어나면 그때 한 번 낸다", () => {
+      const fake = makeFakeAudioContext();
+      fake.ctx.state = "suspended";
+      const later: { fn: () => void; ms: number }[] = [];
+      const unlock = vi.fn(() => {
+        fake.ctx.state = "running";
+      });
+      createStampSfxPlayer(
+        depsFor(fake.audio, undefined, { unlock, sample: readySample(), schedule: (fn, ms) => later.push({ fn, ms }) }),
+      )();
+      expect(unlock).toHaveBeenCalledTimes(1);
+      expect(fake.noises).toHaveLength(0);
+      expect(later).toHaveLength(1);
+      expect(later[0].ms).toBe(STAMP_WAKE_RETRY_MS);
+      later[0].fn();
+      expect(fake.noises).toHaveLength(1);
+    });
+
+    it("깨우기를 기다려도 계속 잠들어 있으면 조용히 넘어간다(밀린 소리 없음)", () => {
+      const fake = makeFakeAudioContext();
+      fake.ctx.state = "suspended";
+      const later: (() => void)[] = [];
+      createStampSfxPlayer(depsFor(fake.audio, undefined, { unlock: vi.fn(), sample: readySample(), schedule: (fn) => later.push(fn) }))();
+      later[0]();
+      expect(fake.noises).toHaveLength(0);
+    });
+
+    it("preloadStampSound 는 SSR(window 없음)에서도 예외 없이 끝난다", async () => {
+      await expect(preloadStampSound()).resolves.toBeUndefined();
+    });
+
+    it("prepareStampSound(제스처 때 프리로드)도 SSR 에서 예외 없이 끝난다", async () => {
+      await expect(prepareStampSound()).resolves.toBeUndefined();
     });
   });
 });

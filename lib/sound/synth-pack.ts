@@ -1,6 +1,6 @@
 /**
  * 합성 타건음 팩(Web Audio). 프리셋(synth-presets) 수치로 매 타건 짧은 소리를 만든다.
- *   레이어: 음원(사인 스윕 / 노이즈) → [필터] → 엔벨로프 게인 → 마스터 게인 → 마스터 로우패스 → 출력
+ *   레이어: 음원(사인 스윕 / 노이즈) → [필터] → 엔벨로프 게인 → 마스터 게인 → 마스터 로우패스 → 마스터 버스(리미터)
  * 오프라인 렌더러(synth-render)가 같은 그래프를 흉내 내서, 음량·대역은 단위 테스트로 검증한다.
  *
  * - 매 타건 미세 변주(varyVoice)로 머신건 효과를 막는다.
@@ -12,6 +12,7 @@
  * - SSR·미지원·부분 지원 브라우저에서는 조용히 넘어간다.
  */
 import { LATE_PLAY_MS, MAX_VOICES } from "./audio";
+import { masterOutputOf } from "./master-bus";
 import { createSharedAudioContext, type SharedAudioContext } from "./shared-context";
 import { LOWPASS_Q_DB, SILENCE, TAIL_SEC, type NoiseLayer, type SynthPreset, type SynthVoice, type ToneLayer } from "./synth-presets";
 import { holdEndSec } from "./synth-render";
@@ -154,7 +155,7 @@ const buildVoice = (ctx: AudioContext, voice: SynthVoice, volume: number, random
     g.nodes.push(gain);
     gain.gain.setValueAtTime(voice.masterGain * volume, t0);
     gain.connect(master);
-    master.connect(ctx.destination);
+    master.connect(masterOutputOf(ctx));
     for (const t of voice.tones) buildTone(ctx, g, t, t0, gain);
     for (const n of voice.noises) buildNoise(ctx, g, n, t0, gain, random);
     return g;
